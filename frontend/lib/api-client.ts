@@ -26,6 +26,23 @@ function getToken(): string | null {
   return localStorage.getItem("access_token");
 }
 
+/** Set once, from app/providers.tsx, to the one place that can actually
+ * force a refetch of the logged-in user's own capabilities: the
+ * react-query client. Capabilities (custom role, or Team Lead/Learner's
+ * org-level override) can change for an ALREADY-LOGGED-IN user with no
+ * push mechanism to tell their open tab — so without this, a 403 from a
+ * capability that got revoked (or one that was just granted but this
+ * tab's cached /auth/me hasn't caught up to yet) would otherwise just
+ * sit there: the sidebar/buttons keep reflecting the stale capability
+ * set, and clicking the same thing fails the same way again. Calling
+ * this on every 403 means the very next render reflects reality,
+ * instead of waiting on react-query's own staleTime/window-focus
+ * refetch to eventually catch up. */
+let onForbidden: (() => void) | null = null;
+export function setForbiddenHandler(fn: (() => void) | null): void {
+  onForbidden = fn;
+}
+
 /** For the rare request that can't carry an Authorization header — e.g. an
  * <iframe src=...> navigation, like the SCORM player — and has to pass the
  * token in the URL instead. Never use this where a header is an option. */
@@ -63,6 +80,19 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
       if (!window.location.pathname.startsWith("/login")) {
         window.location.href = "/login";
       }
+    }
+
+    if (res.status === 403) {
+      // The backend always re-checks capabilities fresh per request —
+      // a 403 here means this tab's own idea of what it can do (the
+      // cached /auth/me capabilities the sidebar/buttons were built
+      // from) is now out of date, in EITHER direction: a capability
+      // that was just granted and hasn't been picked up yet, or one
+      // that was just revoked. Re-fetching /auth/me now means the next
+      // render already reflects the real, current permission set,
+      // instead of the user seeing (and retrying) the same stale
+      // button again.
+      onForbidden?.();
     }
 
     throw new ApiError(detail, res.status, options.method || "GET", path);

@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
-import { ApiError } from "@/lib/api-client";
+import { ApiError, setForbiddenHandler } from "@/lib/api-client";
 import { pushDebugEntry } from "@/lib/debug-store";
 
 /** Turns a failed query/mutation into a debug-bar entry — see
@@ -32,6 +32,15 @@ export function Providers({ children }: { children: React.ReactNode }) {
         mutationCache: new MutationCache({ onError: reportToDebugBar }),
       })
   );
+
+  // Lets api-client.ts force a refetch of ["me"] (the logged-in user's
+  // own profile + capabilities) the moment any request 403s — see
+  // setForbiddenHandler's docstring. Registered/cleared with this
+  // provider's own lifetime, same as the window listeners below.
+  useEffect(() => {
+    setForbiddenHandler(() => queryClient.invalidateQueries({ queryKey: ["me"] }));
+    return () => setForbiddenHandler(null);
+  }, [queryClient]);
 
   // Anything that escapes React entirely (a render-time throw outside an
   // error boundary, an unhandled promise rejection) — same idea as the

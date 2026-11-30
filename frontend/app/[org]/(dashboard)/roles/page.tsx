@@ -51,7 +51,7 @@ function CapabilityChecklist({
             <div className="mb-2 flex items-center justify-between">
               <span className="text-sm font-medium text-ink">{group.group}</span>
               <button type="button" onClick={() => onToggleGroup(groupKeys, allSelected)} className="text-xs text-primary">
-                {allSelected ? "Clear all" : someSelected ? "Select all" : "Select all"}
+                {allSelected ? "Clear all" : someSelected ? "Select remaining" : "Select all"}
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -402,7 +402,7 @@ export default function RolesPage() {
                         onClick={() => toggleGroup(groupKeys, allSelected)}
                         className="text-xs text-primary"
                       >
-                        {allSelected ? "Clear all" : someSelected ? "Select all" : "Select all"}
+                        {allSelected ? "Clear all" : someSelected ? "Select remaining" : "Select all"}
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-2">

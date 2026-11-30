@@ -152,6 +152,19 @@ export function useCurrentUser(enabled: boolean = true) {
     queryFn: () => api.get<User>("/api/v1/auth/me"),
     retry: false,
     enabled,
+    // Capabilities (a custom role's, or a Team Lead/Learner org-level
+    // override) can be changed by an Org Admin at any time, for a user
+    // who's already logged in elsewhere with no way to push that change
+    // to their open tab. The sidebar and every capability-gated button
+    // read straight off this query's `capabilities`, so without some
+    // periodic refetch an already-open session could keep showing (or
+    // hiding) nav items long after the real permission set changed —
+    // the api-client's 403 handler (see setForbiddenHandler) catches
+    // the "acted on stale data" case immediately; this is the backstop
+    // for "never acted, so never got a 403 to react to" — a minute is
+    // short enough to feel like it "just works," long enough not to
+    // hammer the API from an idle tab.
+    refetchInterval: 60_000,
   });
 }
 
