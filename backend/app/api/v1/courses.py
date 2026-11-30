@@ -58,6 +58,7 @@ from app.services.course_transfer_service import duplicate_course, export_course
 from app.services import audit_log_service
 from app.services import learn_service as progress_svc
 from app.services import storage_service
+from app.services.permission_service import is_team_scoped, visible_team_ids
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +70,14 @@ async def get_courses(db: AsyncSession = Depends(get_db), current_user: User = D
     # A learner only ever sees what's assigned to them — not the org's whole catalogue.
     if current_user.role == RoleName.LEARNER:
         return await list_my_courses(db, current_user)
-    return await list_courses(db, current_user.org_id)
+    courses = await list_courses(db, current_user.org_id)
+    # A Team Lead (or a custom role scoped to "own team") only ever
+    # manages/assigns courses an Org Admin has actually published —
+    # an unpublished draft isn't ready for anyone outside the people
+    # building it to even see it exists.
+    if is_team_scoped(current_user):
+        courses = [c for c in courses if c.published]
+    return courses
 
 
 # Declared before "/{course_id}" on purpose — otherwise FastAPI would try to
@@ -733,6 +741,17 @@ async def delete_course(course_id: uuid.UUID, db: AsyncSession = Depends(get_db)
 @router.post("/{course_id}/assign", response_model=CourseOut, dependencies=[Depends(require_capability("courses.assign"))])
 async def assign(course_id: uuid.UUID, body: CourseAssignRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     course = await get_course_or_404(db, course_id, current_user.org_id)
+    # A Team Lead (or a custom role scoped to "own team") never even sees
+    # a draft course (get_courses filters it out) — enforce that here
+    # too, since this endpoint doesn't otherwise check published at all.
+    if is_team_scoped(current_user) and not course.published:
+        raise HTTPException(status_code=404, detail="Course not found")
+    # A Team Lead may only assign a team they actually manage — by
+    # default, for a Team Lead, every team in the org (see
+    # permission_service.visible_team_ids).
+    team_ids = visible_team_ids(current_user)
+    if team_ids is not None and any(tid not in team_ids for tid in body.team_ids):
+        raise HTTPException(status_code=403, detail="You can only assign a course to a team you manage")
     return await assign_course(db, course, body.team_ids, body.user_ids)
 
 

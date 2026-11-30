@@ -2,11 +2,15 @@
 
 import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Sparkles, Plus, UserPlus, X } from "lucide-react";
+import { Sparkles, Plus, X } from "lucide-react";
 import { Topbar } from "@/components/shell/topbar";
 import { PageLoader } from "@/components/ui/loading";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { PickUsersChecklist } from "@/components/shell/pick-users";
 import { useTeams } from "@/lib/hooks/use-teams";
-import { useUsers, useChangeTeam } from "@/lib/hooks/use-users";
+import { useUsers, useChangeTeam, useBulkChangeTeam } from "@/lib/hooks/use-users";
+import { useCourses, useAssignCourseToTeam } from "@/lib/hooks/use-courses";
 import { useSkills } from "@/lib/hooks/use-skills";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
 import { useLearnerProgress, useTeamSkillCoverage } from "@/lib/hooks/use-progress";
@@ -214,9 +218,17 @@ function TeamLeadTeamCard({
 }) {
   const { data: allUsers } = useUsers();
   const changeTeam = useChangeTeam();
-  const [addingId, setAddingId] = useState("");
-  const learners = members.filter((u) => u.role === "learner");
+  const bulkChangeTeam = useBulkChangeTeam();
+  const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
+  const [assigningCourse, setAssigningCourse] = useState(false);
   const candidates = (allUsers ?? []).filter((u) => u.team_id !== team.id);
+
+  const addSelected = () => {
+    bulkChangeTeam.mutate(
+      { user_ids: selectedCandidates, team_id: team.id },
+      { onSuccess: () => setSelectedCandidates([]) },
+    );
+  };
 
   return (
     <div className="mb-5 rounded-lg border border-line bg-surface">
@@ -233,7 +245,7 @@ function TeamLeadTeamCard({
             View report
           </button>
           <button
-            onClick={() => router.push(orgSlug ? `/${orgSlug}/courses` : "/courses")}
+            onClick={() => setAssigningCourse(true)}
             className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5"
           >
             <Plus size={12} className="text-white" />
@@ -284,27 +296,80 @@ function TeamLeadTeamCard({
           <div className="text-[12.5px] text-ink-faint">No one is on this team yet — add someone below.</div>
         )}
 
-        <div className="mt-1 flex items-center gap-2">
-          <select
-            value={addingId}
-            onChange={(e) => setAddingId(e.target.value)}
-            className="h-8 max-w-[280px] flex-1 rounded-md border border-line-soft bg-surface px-2 text-[12.5px]"
-          >
-            <option value="">Add a user to this team…</option>
-            {candidates.map((u) => (
-              <option key={u.id} value={u.id}>{u.full_name} ({u.email})</option>
-            ))}
-          </select>
-          <button
-            disabled={!addingId || changeTeam.isPending}
-            onClick={() => changeTeam.mutate({ id: addingId, team_id: team.id }, { onSuccess: () => setAddingId("") })}
-            className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-[11.5px] font-medium text-white disabled:opacity-50"
-          >
-            <UserPlus className="h-3.5 w-3.5" /> Add
-          </button>
+        <div className="mt-1">
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-[11px] text-ink-faint">Add to this team</span>
+            {selectedCandidates.length > 0 && (
+              <button
+                disabled={bulkChangeTeam.isPending}
+                onClick={addSelected}
+                className="rounded-md bg-primary px-3 py-1.5 text-[11.5px] font-medium text-white disabled:opacity-50"
+              >
+                {bulkChangeTeam.isPending ? "Adding…" : `Add ${selectedCandidates.length} selected`}
+              </button>
+            )}
+          </div>
+          <PickUsersChecklist
+            candidates={candidates}
+            selected={selectedCandidates}
+            onToggle={(id) => setSelectedCandidates((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))}
+          />
         </div>
       </div>
+
+      {assigningCourse && <AssignCourseDialog teamId={team.id} teamName={team.name} onClose={() => setAssigningCourse(false)} />}
     </div>
+  );
+}
+
+/** Published-courses-only picker (a Team Lead never even sees a draft —
+ * GET /courses already filters it out server-side) — selecting one
+ * enrols this whole team into it via the same POST /courses/{id}/assign
+ * the Org Admin's course page uses, scoped to just this one team. */
+function AssignCourseDialog({ teamId, teamName, onClose }: { teamId: string; teamName: string; onClose: () => void }) {
+  const { data: courses, isLoading } = useCourses();
+  const assignToTeam = useAssignCourseToTeam();
+  const [assignedId, setAssignedId] = useState<string | null>(null);
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Assign a course to {teamName}</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-3 p-6">
+          {isLoading && <p className="text-sm text-ink-faint">Loading courses…</p>}
+          {!isLoading && (courses ?? []).length === 0 && (
+            <p className="text-sm text-ink-faint">No published courses yet — ask your Org Admin to publish one first.</p>
+          )}
+          <div className="flex max-h-[320px] flex-col gap-1.5 overflow-y-auto">
+            {courses?.map((c) => {
+              const alreadyAssigned = assignedId === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  disabled={assignToTeam.isPending}
+                  onClick={() => assignToTeam.mutate({ course_id: c.id, team_id: teamId }, { onSuccess: () => setAssignedId(c.id) })}
+                  className={`flex items-center justify-between rounded-lg border p-3 text-left text-sm disabled:opacity-60 ${
+                    alreadyAssigned ? "border-success bg-success-soft" : "border-line hover:border-primary hover:bg-primary-soft"
+                  }`}
+                >
+                  <div>
+                    <div className="font-medium text-ink">{c.title}</div>
+                    <div className="text-xs text-ink-faint">{c.module_count} modules</div>
+                  </div>
+                  {alreadyAssigned && <span className="text-xs font-medium text-success">Assigned ✓</span>}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex justify-end">
+            <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

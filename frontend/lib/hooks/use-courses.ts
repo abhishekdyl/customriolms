@@ -135,6 +135,22 @@ export function useAssignCourse(courseId: string) {
   });
 }
 
+/** Same endpoint as useAssignCourse, but the course is picked at mutate
+ * time rather than fixed when the hook is created — for a dialog like
+ * "My Team"'s Assign course picker, where the course isn't known until
+ * the admin/lead selects one from a list. */
+export function useAssignCourseToTeam() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ course_id, team_id }: { course_id: string; team_id: string }) =>
+      api.post<Course>(`/api/v1/courses/${course_id}/assign`, { team_ids: [team_id], user_ids: [] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["courses"] });
+      qc.invalidateQueries({ queryKey: ["reports"] });
+    },
+  });
+}
+
 export function useBulkAssignCourses() {
   const qc = useQueryClient();
   return useMutation({

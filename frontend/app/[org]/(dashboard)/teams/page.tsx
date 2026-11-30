@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
-import { Plus, Pencil, Trash2, Users as UsersIcon, ChevronDown, ChevronUp, X, UserPlus } from "lucide-react";
+import { Plus, Pencil, Trash2, Users as UsersIcon, ChevronDown, ChevronUp, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useTeams, useCreateTeam, useRenameTeam, useDeleteTeam } from "@/lib/hooks/use-teams";
 import { useUsers, useChangeTeam, useBulkChangeTeam } from "@/lib/hooks/use-users";
+import { PickUsersChecklist } from "@/components/shell/pick-users";
 import { ApiError } from "@/lib/api-client";
 
 function errorText(e: unknown, fallback: string) {
@@ -16,17 +17,18 @@ function errorText(e: unknown, fallback: string) {
  * from the same org-wide useUsers() list the Users & Access page and
  * the Team Lead's own "My Team" dashboard already fetch — by team_id,
  * not by name, since team names aren't guaranteed unique) plus controls
- * to assign existing org users into this team or remove them from it —
- * one at a time (the dropdown/single-remove, kept for a quick single
- * change) or several at once via the checkboxes + bulk bar below, which
- * both call useBulkChangeTeam (PATCH /users/bulk-team) in one request
- * instead of one PATCH per selected user.
+ * to assign existing org users into this team or remove them from it.
+ * Adding is checkbox-select only (PickUsersChecklist, with its own
+ * search box) — a single-user dropdown next to it would just be a
+ * second way to do the exact same thing with one box checked, so there
+ * isn't one. Removing stays a quick single click per row, or select
+ * several and use the bulk bar — both call useBulkChangeTeam (PATCH
+ * /users/bulk-team) in one request instead of one PATCH per user.
  */
 function TeamMembers({ teamId }: { teamId: string }) {
   const { data: users, isLoading } = useUsers();
   const changeTeam = useChangeTeam();
   const bulkChangeTeam = useBulkChangeTeam();
-  const [addingId, setAddingId] = useState("");
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
 
@@ -95,56 +97,21 @@ function TeamMembers({ teamId }: { teamId: string }) {
         </>
       )}
 
-      <div className="flex items-center gap-2">
-        <select
-          value={addingId}
-          onChange={(e) => setAddingId(e.target.value)}
-          className="h-8 max-w-[260px] flex-1 rounded-md border border-line-soft bg-surface px-2 text-[12.5px]"
-        >
-          <option value="">Add a user to this team…</option>
-          {candidates.map((u) => (
-            <option key={u.id} value={u.id}>{u.full_name} ({u.email})</option>
-          ))}
-        </select>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!addingId || changeTeam.isPending}
-          onClick={() => changeTeam.mutate(
-            { id: addingId, team_id: teamId },
-            { onSuccess: () => setAddingId(""), onError: (e) => alert(errorText(e, "Couldn't add this member — try again.")) },
+      <div>
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="text-[11px] text-ink-faint">Add to this team</span>
+          {selectedCandidates.length > 0 && (
+            <Button size="sm" disabled={bulkChangeTeam.isPending} onClick={addSelected}>
+              {bulkChangeTeam.isPending ? "Adding…" : `Add ${selectedCandidates.length} selected`}
+            </Button>
           )}
-        >
-          <UserPlus className="h-3.5 w-3.5" /> Add
-        </Button>
-      </div>
-
-      {candidates.length > 0 && (
-        <div className="mt-3">
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-[11px] text-ink-faint">Or select several to add at once</span>
-            {selectedCandidates.length > 0 && (
-              <Button size="sm" disabled={bulkChangeTeam.isPending} onClick={addSelected}>
-                {bulkChangeTeam.isPending ? "Adding…" : `Add ${selectedCandidates.length} selected`}
-              </Button>
-            )}
-          </div>
-          <div className="flex max-h-[180px] flex-col gap-1 overflow-y-auto rounded-md border border-line-soft p-1.5">
-            {candidates.map((u) => (
-              <label key={u.id} className="flex items-center gap-2 rounded px-1.5 py-1 hover:bg-bg">
-                <input
-                  type="checkbox"
-                  checked={selectedCandidates.includes(u.id)}
-                  onChange={() => toggle(selectedCandidates, setSelectedCandidates, u.id)}
-                  className="h-3.5 w-3.5 rounded border-line shrink-0"
-                />
-                <span className="truncate text-[12px] text-ink">{u.full_name}</span>
-                <span className="truncate text-[11px] text-ink-faint">{u.email}</span>
-              </label>
-            ))}
-          </div>
         </div>
-      )}
+        <PickUsersChecklist
+          candidates={candidates}
+          selected={selectedCandidates}
+          onToggle={(id) => toggle(selectedCandidates, setSelectedCandidates, id)}
+        />
+      </div>
     </div>
   );
 }
