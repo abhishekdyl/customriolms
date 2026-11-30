@@ -80,9 +80,18 @@ class PlatformSettings(Base):
     company_city: Mapped[str | None] = mapped_column(String(100), nullable=True)
     company_pincode: Mapped[str | None] = mapped_column(String(20), nullable=True)
     company_gstin: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Full country name, from the same app.core.countries.ALL_COUNTRIES
+    # list the registration form's dropdown uses (not restricted to
+    # allowed_countries above — that subset is for what USERS may
+    # register with, this is just the platform operator's own address).
+    # State (below) only means anything, and is only shown on the Seller
+    # Details form, when this is "India".
+    company_country: Mapped[str | None] = mapped_column(String(100), nullable=True)
     # Full state name, e.g. "Delhi" — compared against Org.billing_state
     # (case-insensitively) to decide CGST+SGST (same state) vs IGST
-    # (different/unknown state) on an org's invoice.
+    # (different/unknown state) on an org's invoice. Only collected when
+    # company_country is India; outside India this is left null and the
+    # comparison above naturally falls through to IGST.
     company_state: Mapped[str | None] = mapped_column(String(100), nullable=True)
     # Shown wherever the platform needs to give a customer/learner a way
     # to reach Riosmart itself — currently just a plain contact line on

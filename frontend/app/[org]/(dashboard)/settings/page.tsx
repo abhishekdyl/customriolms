@@ -11,6 +11,7 @@ import {
 } from "@/lib/hooks/use-profile-fields";
 import type { Org, ProfileFieldType } from "@/lib/types";
 import { API_URL, ApiError } from "@/lib/api-client";
+import { ALL_COUNTRIES } from "@/lib/countries";
 
 const fieldTypeOptions: { value: ProfileFieldType; label: string }[] = [
   { value: "input", label: "Short text" },
@@ -209,7 +210,14 @@ function BillingDetailsCard({ org }: { org: Org }) {
           </div>
           <div>
             <Label className="mb-1 block text-[11.5px] text-ink-soft">Country</Label>
-            <Input value={country} onChange={(e) => setCountry(e.target.value)} placeholder="e.g. India" />
+            <select
+              className="h-9 w-full rounded-md border border-line-soft bg-surface px-2.5 text-[13px]"
+              value={country}
+              onChange={(e) => { setCountry(e.target.value); if (e.target.value !== "India") setBillingState(""); }}
+            >
+              <option value="">Select country…</option>
+              {ALL_COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -217,10 +225,12 @@ function BillingDetailsCard({ org }: { org: Org }) {
             <Label className="mb-1 block text-[11.5px] text-ink-soft">GSTIN (optional)</Label>
             <Input value={gstin} onChange={(e) => setGstin(e.target.value)} placeholder="29ABCDE1234F1Z5" />
           </div>
-          <div>
-            <Label className="mb-1 block text-[11.5px] text-ink-soft">State</Label>
-            <Input value={billingState} onChange={(e) => setBillingState(e.target.value)} placeholder="e.g. Karnataka" />
-          </div>
+          {country === "India" && (
+            <div>
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">State</Label>
+              <Input value={billingState} onChange={(e) => setBillingState(e.target.value)} placeholder="e.g. Karnataka" />
+            </div>
+          )}
         </div>
         <p className="text-[11px] text-ink-faint">
           Your subscription invoice shows CGST+SGST when your state matches Riosmart's own registered state, and IGST

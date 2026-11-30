@@ -11,6 +11,7 @@ import { useChangePassword, useCurrentUser, useLogoutAll, useUpdateProfile, useU
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import { useLearnerProfile, useUpdateLearnerProfile } from "@/lib/hooks/use-learner-profile";
 import { useMyCustomFields, useUpdateMyCustomFields } from "@/lib/hooks/use-profile-fields";
+import { ALL_COUNTRIES } from "@/lib/countries";
 
 const ROLE_LABEL: Record<string, string> = {
   super_admin: "Super Admin",
@@ -51,9 +52,9 @@ function DetailsCard() {
   const updateProfile = useUpdateLearnerProfile();
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
+  const [phone, setPhone] = useState("");
+  const [location, setLocation] = useState("");
   const [city, setCity] = useState("");
-  const [timezone, setTimezone] = useState("");
-  const [companyname, setCompanyname] = useState("");
   const [country, setCountry] = useState("");
   const [saved, setSaved] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -63,9 +64,9 @@ function DetailsCard() {
     if (user) {
       setName(user.full_name);
       setUsername(user.username);
+      setPhone(user.phone ?? "");
+      setLocation(user.location ?? "");
       setCity(user.city ?? "");
-      setTimezone(user.timezone ?? "");
-      setCompanyname(user.companyname ?? "");
     }
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -79,9 +80,9 @@ function DetailsCard() {
     (!!user &&
       (clean !== user.full_name ||
         cleanUsername !== user.username ||
-        city.trim() !== (user.city ?? "") ||
-        timezone.trim() !== (user.timezone ?? "") ||
-        companyname.trim() !== (user.companyname ?? ""))) ||
+        phone.trim() !== (user.phone ?? "") ||
+        location.trim() !== (user.location ?? "") ||
+        city.trim() !== (user.city ?? ""))) ||
     (!!profile && cleanCountry !== (profile.country ?? ""));
 
   const submit = (e: React.FormEvent) => {
@@ -99,9 +100,9 @@ function DetailsCard() {
           firstname,
           lastname: rest.join(" "),
           username: org?.allow_custom_username ? cleanUsername : undefined,
+          phone: phone.trim() || null,
+          location: location.trim() || null,
           city: city.trim() || null,
-          timezone: timezone.trim() || null,
-          companyname: companyname.trim() || null,
         },
         { onSuccess: (me) => { setName(me.full_name); setUsername(me.username); } }
       );
@@ -162,6 +163,25 @@ function DetailsCard() {
 
         <div className="grid grid-cols-2 gap-3">
           <div>
+            <Label htmlFor="phone">Phone</Label>
+            <Input
+              id="phone" value={phone} maxLength={30} placeholder="+91 98765 43210"
+              onChange={(e) => { setPhone(e.target.value); setSaved(false); setLocalError(null); }}
+              className="mt-1.5"
+            />
+          </div>
+          <div>
+            <Label htmlFor="location">Location</Label>
+            <Input
+              id="location" value={location} maxLength={120} placeholder="e.g. Head Office, Sector 5"
+              onChange={(e) => { setLocation(e.target.value); setSaved(false); setLocalError(null); }}
+              className="mt-1.5"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
             <Label htmlFor="city">City</Label>
             <Input
               id="city" value={city} maxLength={100}
@@ -171,36 +191,17 @@ function DetailsCard() {
           </div>
           <div>
             <Label htmlFor="country">Country</Label>
-            <Input
-              id="country"
-              value={country}
-              maxLength={100}
-              placeholder="e.g. China"
+            <select
+              id="country" value={country}
               onChange={(e) => { setCountry(e.target.value); setSaved(false); setLocalError(null); }}
-              className="mt-1.5"
-            />
+              className="mt-1.5 h-9 w-full rounded-md border border-line-soft bg-surface px-2.5 text-[13px]"
+            >
+              <option value="">Select country…</option>
+              {ALL_COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
           </div>
         </div>
         <p className="-mt-2 text-[11.5px] text-ink-faint">Some course modules are only available to learners from a specific country.</p>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <Label htmlFor="timezone">Timezone</Label>
-            <Input
-              id="timezone" value={timezone} maxLength={50} placeholder="e.g. Asia/Kolkata"
-              onChange={(e) => { setTimezone(e.target.value); setSaved(false); setLocalError(null); }}
-              className="mt-1.5"
-            />
-          </div>
-          <div>
-            <Label htmlFor="companyname">Company</Label>
-            <Input
-              id="companyname" value={companyname} maxLength={200}
-              onChange={(e) => { setCompanyname(e.target.value); setSaved(false); setLocalError(null); }}
-              className="mt-1.5"
-            />
-          </div>
-        </div>
 
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={!dirty || update.isPending || updateProfile.isPending}>

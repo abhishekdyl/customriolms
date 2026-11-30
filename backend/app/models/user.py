@@ -104,10 +104,17 @@ class User(Base):
     # against, e.g. "only learners whose country is China".
     country: Mapped[str | None] = mapped_column(String(100), nullable=True)
     city: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Required (enforced in auth.py's update_profile) for SUPER_ADMIN and
+    # ORG_ADMIN specifically — every other role leaves this optional,
+    # same split as Org.pincode being required for an org's own billing
+    # details but not for its learners.
+    pincode: Mapped[str | None] = mapped_column(String(20), nullable=True)
     # IANA zone name (e.g. "Asia/Kolkata"); free text like country/city,
-    # not validated against a fixed list.
+    # not validated against a fixed list. Kept hidden from every Edit
+    # Profile form for now (no UI writes it) but the column stays — a
+    # future feature (scheduling reminders in the learner's own time,
+    # say) may want it without a migration to bring it back.
     timezone: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    companyname: Mapped[str | None] = mapped_column(String(200), nullable=True)
     # Object-storage key into the new `files` table ledger
     # (component="user", filearea="avatar", itemid=user.id) — not a raw
     # URL, same pattern as Module.file_key; the URL is rebuilt fresh on

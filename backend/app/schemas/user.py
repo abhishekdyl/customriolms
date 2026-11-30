@@ -157,8 +157,8 @@ class UserOut(BaseModel):
     team_name: str | None = None  # filled in by the endpoint via a join, not stored on the row
     city: str | None = None
     country: str | None = None
+    pincode: str | None = None
     timezone: str | None = None
-    companyname: str | None = None
     phone: str | None = None
     job_title: str | None = None
     location: str | None = None

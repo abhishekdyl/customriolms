@@ -75,7 +75,7 @@ export function useRegister() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: {
-      org_name: string; name: string; email: string; password: string;
+      org_name: string; name: string; email: string; password: string; phone?: string;
       city: string; location?: string; country: string; pincode: string; gstin?: string;
     }) => api.post<TokenResponse>("/api/v1/auth/register", body),
     onSuccess: (data) => {
@@ -193,15 +193,17 @@ export function useChangePassword({ redirectAfter = true }: { redirectAfter?: bo
 }
 
 /** Edit your own profile — see UpdateProfileRequest on the backend for the
- * full field set (firstname/lastname/username/city/country/timezone/
- * companyname). `name` here is a convenience for callers that still just
- * collect one "Full name" field — split client-side the same way the
- * backend splits it at creation time (first word vs. the rest). */
+ * full field set (firstname/lastname/username/phone/location/city/
+ * country/pincode). This is a full-replace on every call, not a sparse
+ * PATCH — pincode is rejected as missing for Super Admin/Org Admin if
+ * it isn't included. `name` here is a convenience for callers that still
+ * just collect one "Full name" field — split client-side the same way
+ * the backend splits it at creation time (first word vs. the rest). */
 export function useUpdateProfile() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (
-      body: { name: string } | Partial<Pick<User, "firstname" | "lastname" | "username" | "city" | "country" | "timezone" | "companyname">>,
+      body: { name: string } | Partial<Pick<User, "firstname" | "lastname" | "username" | "phone" | "location" | "city" | "country" | "pincode">>,
     ) => {
       if ("name" in body) {
         const parts = body.name.trim().split(/\s+/);

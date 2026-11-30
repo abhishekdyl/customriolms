@@ -202,6 +202,7 @@ class PlatformSettingsOut(BaseModel):
     company_city: str | None = None
     company_pincode: str | None = None
     company_gstin: str | None = None
+    company_country: str | None = None
     company_state: str | None = None
     # Shown on the Platform Settings page as a plain contact line —
     # nothing else reads this yet.
@@ -255,6 +256,7 @@ class PlatformSettingsUpdateRequest(BaseModel):
     company_city: str | None = None
     company_pincode: str | None = None
     company_gstin: str | None = None
+    company_country: str | None = None
     company_state: str | None = None
     support_email: str | None = None
     gst_enabled: bool | None = None

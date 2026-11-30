@@ -7,17 +7,23 @@ class RegisterRequest(BaseModel):
     """The registration page's "create a brand-new org" tab. city/
     country/pincode are required (shown with a red asterisk on the
     form, same convention as org_name/name/email/password); location and
-    gstin are optional, same as on Org Settings afterward. All five are
+    gstin are optional, same as on Org Settings afterward. Those five are
     billing/invoice fields — stored directly on the new Org row (see
     register()) so "Billed to" on the very first subscription invoice
     already has a real address instead of needing an Org Admin to visit
-    Org Settings first. confirm_password is deliberately NOT here — it's
-    a frontend-only check (see UserRegisterForm's own confirmPassword
-    for the existing precedent), never sent to the backend."""
+    Org Settings first. phone is different: it's the new Org Admin's own
+    User.phone, optional, same field the join-an-existing-org tab
+    collects. confirm_password is deliberately NOT here — it's a
+    frontend-only check (see UserRegisterForm's own confirmPassword for
+    the existing precedent), never sent to the backend."""
     org_name: str = Field(min_length=1, max_length=200)
     name: str = Field(min_length=1, max_length=200)
     email: EmailStr
     password: str = Field(min_length=8)
+    # The new Org Admin's own phone (User.phone) — optional, same as on
+    # the join-an-existing-org tab's phone field; everything else below
+    # is the new ORG's own billing address, not the person's.
+    phone: str | None = Field(default=None, max_length=30)
     city: str = Field(min_length=1, max_length=100)
     location: str | None = Field(default=None, max_length=120)
     country: str = Field(min_length=1, max_length=100)
@@ -146,10 +152,14 @@ class UserOut(BaseModel):
     must_change_password: bool = False
     team_name: str | None = None  # filled in by /auth/me via a lookup, not a column on User
     profile_image_url: str | None = None  # built from avatar_key, not a column (see _user_out)
+    phone: str | None = None
+    location: str | None = None
     city: str | None = None
     country: str | None = None
+    # Required (enforced in update_profile) only for SUPER_ADMIN/ORG_ADMIN
+    # — see User.pincode's docstring.
+    pincode: str | None = None
     timezone: str | None = None
-    companyname: str | None = None
     # Filled in by _user_out via a lookup, not columns on User — lets
     # AuthGuard tell "trial ended, show the upgrade screen" (org_status
     # SUSPENDED + org_suspension_reason "trial_expired") apart from a
@@ -170,10 +180,13 @@ class UpdateProfileRequest(BaseModel):
     firstname: str = Field(min_length=1, max_length=100)
     lastname: str = Field(default="", max_length=100)
     username: str | None = Field(default=None, min_length=3, max_length=255)
+    phone: str | None = Field(default=None, max_length=30)
+    location: str | None = Field(default=None, max_length=120)
     city: str | None = Field(default=None, max_length=100)
     country: str | None = Field(default=None, max_length=100)
-    timezone: str | None = Field(default=None, max_length=50)
-    companyname: str | None = Field(default=None, max_length=200)
+    # Required server-side (see update_profile) for SUPER_ADMIN/ORG_ADMIN
+    # only — every other role may leave this blank.
+    pincode: str | None = Field(default=None, max_length=20)
 
     @field_validator("firstname", "lastname")
     @classmethod

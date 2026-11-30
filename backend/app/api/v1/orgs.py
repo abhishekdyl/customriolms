@@ -267,6 +267,7 @@ def _settings_out(row: PlatformSettings) -> PlatformSettingsOut:
         company_city=row.company_city,
         company_pincode=row.company_pincode,
         company_gstin=row.company_gstin,
+        company_country=row.company_country,
         company_state=row.company_state,
         support_email=row.support_email,
         gst_enabled=row.gst_enabled,
@@ -333,6 +334,8 @@ async def update_platform_settings(body: PlatformSettingsUpdateRequest, db: Asyn
         settings_row.company_pincode = body.company_pincode
     if body.company_gstin is not None:
         settings_row.company_gstin = body.company_gstin
+    if body.company_country is not None:
+        settings_row.company_country = body.company_country
     if body.company_state is not None:
         settings_row.company_state = body.company_state
     if body.support_email is not None:

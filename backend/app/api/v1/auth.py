@@ -99,6 +99,7 @@ async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
         username=email,  # default — see Org.allow_custom_username
         hashed_password=hash_password(body.password),
         role=RoleName.ORG_ADMIN,
+        phone=body.phone,
     )
     db.add(user)
     await db.commit()
@@ -551,13 +552,23 @@ async def me(current_user: User = Depends(get_current_user_allow_trial_suspended
 
 @router.patch("/me", response_model=UserOut)
 async def update_me(body: UpdateProfileRequest, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    """Edit your own profile — see UpdateProfileRequest for which fields."""
+    """Edit your own profile — see UpdateProfileRequest for which fields.
+    Common to every role (Super Admin, Org Admin, Team Lead, Learner,
+    custom role) — only pincode's required-ness differs by role. Like
+    city/country/timezone before it, this endpoint is a full-replace of
+    every field on every call (the form always resubmits its complete
+    current state), not a sparse PATCH — so a Super Admin/Org Admin
+    omitting pincode is treated the same as clearing it, and rejected."""
+    if current_user.role in (RoleName.SUPER_ADMIN, RoleName.ORG_ADMIN) and not (body.pincode or "").strip():
+        raise HTTPException(status_code=400, detail="Pincode is required")
+
     current_user.firstname = body.firstname
     current_user.lastname = body.lastname
+    current_user.phone = body.phone
+    current_user.location = body.location
     current_user.city = body.city
     current_user.country = body.country
-    current_user.timezone = body.timezone
-    current_user.companyname = body.companyname
+    current_user.pincode = body.pincode
 
     new_username = body.username.lower() if body.username is not None else None
     if new_username is not None and new_username != current_user.username:

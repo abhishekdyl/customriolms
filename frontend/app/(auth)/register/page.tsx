@@ -72,6 +72,7 @@ function OrgRegisterForm() {
   // RegisterRequest's docstring. confirmPassword is a client-only
   // check, same pattern as UserRegisterForm's own below — never sent
   // to the backend, only `password` is.
+  const [phone, setPhone] = useState("");
   const [city, setCity] = useState("");
   const [location, setLocation] = useState("");
   const [country, setCountry] = useState("");
@@ -98,7 +99,7 @@ function OrgRegisterForm() {
     setErrors(e2);
     if (Object.keys(e2).length) return;
     register.mutate({
-      org_name: orgName, name, email, password,
+      org_name: orgName, name, email, password, phone: phone.trim() || undefined,
       city: city.trim(), location: location.trim() || undefined,
       country, pincode: pincode.trim(), gstin: gstin.trim() || undefined,
     });
@@ -132,6 +133,10 @@ function OrgRegisterForm() {
         <div className="relative"><Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
           <Input className="pl-9" type="email" placeholder="you@solara.com" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
         {errors.email && <p className="mt-1 text-xs text-danger">{errors.email}</p>}
+      </div>
+      <div className="mb-3.5">
+        <Label className="mb-1.5 block">Phone</Label>
+        <Input placeholder="+91 98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} />
       </div>
       <div className="mb-3.5">
         <Label className="mb-1.5 block">City <span className="text-danger">*</span></Label>

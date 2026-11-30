@@ -521,6 +521,7 @@ function LicensingTab() {
         company_city: settings.company_city ?? "",
         company_pincode: settings.company_pincode ?? "",
         company_gstin: settings.company_gstin ?? "",
+        company_country: settings.company_country ?? "",
         company_state: settings.company_state ?? "",
         support_email: settings.support_email ?? "",
         gst_enabled: settings.gst_enabled,
@@ -719,7 +720,7 @@ function LicensingTab() {
               />
             </div>
             <div>
-              <Label className="mb-1.5 block">Registered address</Label>
+              <Label className="mb-1.5 block">Registered address / Location</Label>
               <Input
                 value={draft.company_address} placeholder="123 MG Road, Bengaluru"
                 onChange={(e) => setDraft((d) => ({ ...d, company_address: e.target.value }))}
@@ -741,13 +742,26 @@ function LicensingTab() {
                 />
               </div>
               <div>
+                <Label className="mb-1.5 block">Country</Label>
+                <select
+                  className="h-9 w-full rounded-md border border-line-soft bg-surface px-2.5 text-[13px]"
+                  value={draft.company_country}
+                  onChange={(e) => setDraft((d) => ({ ...d, company_country: e.target.value, company_state: e.target.value === "India" ? d.company_state : "" }))}
+                >
+                  <option value="">Select country…</option>
+                  {ALL_COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+            </div>
+            {draft.company_country === "India" && (
+              <div className="max-w-[260px]">
                 <Label className="mb-1.5 block">State</Label>
                 <Input
                   value={draft.company_state} placeholder="Karnataka"
                   onChange={(e) => setDraft((d) => ({ ...d, company_state: e.target.value }))}
                 />
               </div>
-            </div>
+            )}
             <div>
               <Label className="mb-1.5 block">GSTIN</Label>
               <Input

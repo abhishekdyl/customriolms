@@ -62,10 +62,14 @@ export interface User {
   must_change_password?: boolean;
   team_name?: string | null;
   profile_image_url?: string | null;
+  phone?: string | null;
+  location?: string | null;
   city?: string | null;
   country?: string | null;
+  // Required (enforced server-side) only for Super Admin/Org Admin —
+  // every other role may leave it blank.
+  pincode?: string | null;
   timezone?: string | null;
-  companyname?: string | null;
   // Set only for non-Super-Admin — lets AuthGuard tell "trial ended, show
   // the upgrade screen" (org_status "suspended" + org_suspension_reason
   // "trial_expired") apart from a manual suspension.
@@ -125,8 +129,8 @@ export interface AppUser {
   team_name: string | null;
   city?: string | null;
   country?: string | null;
+  pincode?: string | null;
   timezone?: string | null;
-  companyname?: string | null;
   phone?: string | null;
   job_title?: string | null;
   location?: string | null;
@@ -722,6 +726,7 @@ export interface PlatformSettings {
   company_city: string | null;
   company_pincode: string | null;
   company_gstin: string | null;
+  company_country: string | null;
   company_state: string | null;
   // Plain contact line shown on Platform Settings — nothing else reads
   // this yet.
