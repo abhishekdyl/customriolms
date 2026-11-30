@@ -40,6 +40,7 @@ from app.models.course import Course
 from app.models.module_progress import ModuleProgress
 from app.models.quiz_attempt import QuizAttempt
 from app.models.team import Team
+from app.models.team_membership import TeamMembership
 from app.models.user import RoleName, User, UserStatus
 from app.schemas.report import ActivityPointOut, CoursePerformanceOut, ReportOverviewOut, ReportsOut
 from app.services import course_service
@@ -52,7 +53,7 @@ def _learner_scope(query, viewer: User, team_ids: list[uuid.UUID] | None):
     resolved by build_reports) then narrows it when not None."""
     query = query.where(User.org_id == viewer.org_id, User.role == RoleName.LEARNER)
     if team_ids is not None:
-        query = query.where(User.team_id.in_(team_ids))
+        query = query.where(User.id.in_(select(TeamMembership.user_id).where(TeamMembership.team_id.in_(team_ids))))
     return query
 
 
@@ -92,9 +93,9 @@ async def _overview(db: AsyncSession, viewer: User, courses: list[Course], team_
         User.org_id == viewer.org_id, User.role == RoleName.LEARNER, QuizAttempt.passed == True,  # noqa: E712
     )
     if team_ids is not None:
-        cert_q = cert_q.where(User.team_id.in_(team_ids))
-        quiz_q = quiz_q.where(User.team_id.in_(team_ids))
-        quiz_pass_q = quiz_pass_q.where(User.team_id.in_(team_ids))
+        cert_q = cert_q.where(User.id.in_(select(TeamMembership.user_id).where(TeamMembership.team_id.in_(team_ids))))
+        quiz_q = quiz_q.where(User.id.in_(select(TeamMembership.user_id).where(TeamMembership.team_id.in_(team_ids))))
+        quiz_pass_q = quiz_pass_q.where(User.id.in_(select(TeamMembership.user_id).where(TeamMembership.team_id.in_(team_ids))))
 
     certificates_issued = (await db.execute(cert_q)).scalar() or 0
     quiz_attempts_total = (await db.execute(quiz_q)).scalar() or 0
@@ -132,7 +133,7 @@ async def _course_rows(
     # stable key across two same-named teams).
     member_ids: set[uuid.UUID] | None = None
     if team_ids is not None:
-        rows = await db.execute(select(User.id).where(User.org_id == viewer.org_id, User.team_id.in_(team_ids)))
+        rows = await db.execute(select(User.id).where(User.org_id == viewer.org_id, User.id.in_(select(TeamMembership.user_id).where(TeamMembership.team_id.in_(team_ids)))))
         member_ids = {r[0] for r in rows.all()}
 
     out: list[CoursePerformanceOut] = []
@@ -179,9 +180,9 @@ async def _trend(db: AsyncSession, viewer: User, days: int, team_ids: list[uuid.
         User, User.id == Certificate.user_id
     ).where(User.org_id == viewer.org_id, User.role == RoleName.LEARNER, Certificate.issued_at >= since_naive)
     if team_ids is not None:
-        mp_q = mp_q.where(User.team_id.in_(team_ids))
-        qa_q = qa_q.where(User.team_id.in_(team_ids))
-        cert_q = cert_q.where(User.team_id.in_(team_ids))
+        mp_q = mp_q.where(User.id.in_(select(TeamMembership.user_id).where(TeamMembership.team_id.in_(team_ids))))
+        qa_q = qa_q.where(User.id.in_(select(TeamMembership.user_id).where(TeamMembership.team_id.in_(team_ids))))
+        cert_q = cert_q.where(User.id.in_(select(TeamMembership.user_id).where(TeamMembership.team_id.in_(team_ids))))
 
     mp_rows = dict((await db.execute(mp_q.group_by(func.date(ModuleProgress.completed_at)))).all())
     qa_rows = dict((await db.execute(qa_q.group_by(func.date(QuizAttempt.created_at)))).all())

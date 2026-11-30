@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import hash_password
 from app.models.org import Org
 from app.models.team import Team
+from app.models.team_membership import TeamMembership
 from app.models.user import RoleName, User, UserStatus, split_full_name
 from app.schemas.user import BulkInviteResult
 from app.services import profile_field_service
@@ -116,6 +117,11 @@ async def invite_user(
     )
     db.add(user)
     await db.flush()
+    # A brand-new user's one starting team is also their first real
+    # TeamMembership row — see team_service.py's docstring on why both
+    # User.team_id and this table need to agree from the start.
+    if team_id is not None:
+        db.add(TeamMembership(user_id=user.id, team_id=team_id))
 
     return user
 

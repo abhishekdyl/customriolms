@@ -4,12 +4,21 @@ import { Plus, Pencil, Trash2, Users as UsersIcon, ChevronDown, ChevronUp, X } f
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useTeams, useCreateTeam, useRenameTeam, useDeleteTeam } from "@/lib/hooks/use-teams";
-import { useUsers, useChangeTeam, useBulkChangeTeam } from "@/lib/hooks/use-users";
+import { useUsers, useUpdateTeamMembership } from "@/lib/hooks/use-users";
 import { PickUsersChecklist } from "@/components/shell/pick-users";
 import { ApiError } from "@/lib/api-client";
+import type { AppUser } from "@/lib/types";
 
 function errorText(e: unknown, fallback: string) {
   return e instanceof ApiError && typeof e.message === "string" && !e.message.startsWith("[") ? e.message : fallback;
+}
+
+/** A learner can be a member of 2+ teams at once — team_ids is the real,
+ * possibly-several membership list; team_id (singular) is just their
+ * primary. Falls back to the singular field for any cached response
+ * from before team_ids existed. */
+function isMemberOf(u: AppUser, teamId: string): boolean {
+  return (u.team_ids ?? (u.team_id ? [u.team_id] : [])).includes(teamId);
 }
 
 /**
@@ -22,33 +31,33 @@ function errorText(e: unknown, fallback: string) {
  * search box) — a single-user dropdown next to it would just be a
  * second way to do the exact same thing with one box checked, so there
  * isn't one. Removing stays a quick single click per row, or select
- * several and use the bulk bar — both call useBulkChangeTeam (PATCH
- * /users/bulk-team) in one request instead of one PATCH per user.
+ * several and use the bulk bar — both call useUpdateTeamMembership
+ * (PATCH /users/team-membership), which only touches THIS team's
+ * membership — a learner in 2+ teams keeps their other ones untouched.
  */
 function TeamMembers({ teamId }: { teamId: string }) {
   const { data: users, isLoading } = useUsers();
-  const changeTeam = useChangeTeam();
-  const bulkChangeTeam = useBulkChangeTeam();
+  const updateMembership = useUpdateTeamMembership();
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
 
   if (isLoading) return <p className="px-4 pb-3 text-xs text-ink-faint">Loading members…</p>;
 
-  const members = (users ?? []).filter((u) => u.team_id === teamId);
-  const candidates = (users ?? []).filter((u) => u.team_id !== teamId);
+  const members = (users ?? []).filter((u) => isMemberOf(u, teamId));
+  const candidates = (users ?? []).filter((u) => !isMemberOf(u, teamId));
 
   const toggle = (list: string[], setList: (v: string[]) => void, id: string) =>
     setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
   const removeSelected = () => {
-    bulkChangeTeam.mutate(
-      { user_ids: selectedMembers, team_id: null },
+    updateMembership.mutate(
+      { user_ids: selectedMembers, team_id: teamId, action: "remove" },
       { onSuccess: () => setSelectedMembers([]), onError: (e) => alert(errorText(e, "Couldn't remove the selected members — try again.")) },
     );
   };
   const addSelected = () => {
-    bulkChangeTeam.mutate(
-      { user_ids: selectedCandidates, team_id: teamId },
+    updateMembership.mutate(
+      { user_ids: selectedCandidates, team_id: teamId, action: "add" },
       { onSuccess: () => setSelectedCandidates([]), onError: (e) => alert(errorText(e, "Couldn't add the selected users — try again.")) },
     );
   };
@@ -62,8 +71,8 @@ function TeamMembers({ teamId }: { teamId: string }) {
           <div className="mb-2 flex items-center justify-between">
             <span className="text-[11px] text-ink-faint">{selectedMembers.length > 0 ? `${selectedMembers.length} selected` : "Members"}</span>
             {selectedMembers.length > 0 && (
-              <Button size="sm" variant="secondary" disabled={bulkChangeTeam.isPending} onClick={removeSelected}>
-                {bulkChangeTeam.isPending ? "Removing…" : `Remove ${selectedMembers.length} selected`}
+              <Button size="sm" variant="secondary" disabled={updateMembership.isPending} onClick={removeSelected}>
+                {updateMembership.isPending ? "Removing…" : `Remove ${selectedMembers.length} selected`}
               </Button>
             )}
           </div>
@@ -82,11 +91,11 @@ function TeamMembers({ teamId }: { teamId: string }) {
                 </label>
                 <button
                   title="Remove from team"
-                  onClick={() => changeTeam.mutate(
-                    { id: m.id, team_id: null },
+                  onClick={() => updateMembership.mutate(
+                    { user_ids: [m.id], team_id: teamId, action: "remove" },
                     { onError: (e) => alert(errorText(e, "Couldn't remove this member — try again.")) },
                   )}
-                  disabled={changeTeam.isPending}
+                  disabled={updateMembership.isPending}
                   className="shrink-0 text-ink-faint hover:text-danger"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -101,8 +110,8 @@ function TeamMembers({ teamId }: { teamId: string }) {
         <div className="mb-1.5 flex items-center justify-between">
           <span className="text-[11px] text-ink-faint">Add to this team</span>
           {selectedCandidates.length > 0 && (
-            <Button size="sm" disabled={bulkChangeTeam.isPending} onClick={addSelected}>
-              {bulkChangeTeam.isPending ? "Adding…" : `Add ${selectedCandidates.length} selected`}
+            <Button size="sm" disabled={updateMembership.isPending} onClick={addSelected}>
+              {updateMembership.isPending ? "Adding…" : `Add ${selectedCandidates.length} selected`}
             </Button>
           )}
         </div>

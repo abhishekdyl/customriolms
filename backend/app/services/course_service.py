@@ -16,6 +16,7 @@ from app.models.module import Module, ModuleQuizQuestion, ModuleType
 from app.models.quiz_attempt import QuizAttempt
 from app.models.skill import Skill
 from app.models.team import Team
+from app.models.team_membership import TeamMembership
 from app.models.user import RoleName, User
 from app.schemas.course import (
     AttemptOverrideOut, CalendarItemOut, CatalogCourseOut, CourseGroupIn, CourseGroupOut, CourseGroupUpdate,
@@ -70,16 +71,28 @@ async def _participant_counts(db: AsyncSession, org_id: uuid.UUID, courses: list
     Admin in the org, and this course's own teachers — computed in one
     query for every course in the list rather than one query per course,
     since the admin course-list card is a hot path."""
-    users = (await db.execute(select(User.id, User.team_id, User.role).where(User.org_id == org_id))).all()
+    users = (await db.execute(select(User.id, User.role).where(User.org_id == org_id))).all()
+    membership_rows = await db.execute(
+        select(TeamMembership.user_id, TeamMembership.team_id)
+        .join(User, User.id == TeamMembership.user_id)
+        .where(User.org_id == org_id)
+    )
+    teams_by_user: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for user_id, team_id in membership_rows.all():
+        teams_by_user.setdefault(user_id, set()).add(team_id)
     counts: dict[uuid.UUID, int] = {}
     for course in courses:
         assigned_users = set(course.assigned_user_ids or [])
         assigned_teams = set(course.assigned_team_ids or [])
         teachers = set(course.teacher_user_ids or [])
         counts[course.id] = sum(
-            1 for user_id, team_id, role in users
+            1 for user_id, role in users
+            # A user assigned via several of their own teams to the
+            # same course still counts once — this is a membership
+            # check ("do any of their teams intersect"), not a sum over
+            # team assignments.
             if user_id in assigned_users
-            or (team_id is not None and team_id in assigned_teams)
+            or bool(teams_by_user.get(user_id, set()) & assigned_teams)
             or role in (RoleName.ORG_ADMIN, RoleName.SUPER_ADMIN)
             or user_id in teachers
         )
@@ -122,8 +135,11 @@ def _assigned_to(user: User) -> list:
     binds it as BOOLEAN instead of UUID, which asyncpg then rejects at
     execute time ("Not a boolean value: UUID(...)")."""
     conditions = [Course.assigned_user_ids.any(user.id)]
-    if user.team_id is not None:
-        conditions.append(Course.assigned_team_ids.any(user.team_id))
+    # Every team this user belongs to (not just their primary team_id) —
+    # being assigned via 2 of them still only ORs in 2 conditions that
+    # both point at the same course, never a second enrolment.
+    for t in user.teams:
+        conditions.append(Course.assigned_team_ids.any(t.id))
     return conditions
 
 
@@ -605,10 +621,16 @@ async def _course_participants(db: AsyncSession, course: Course) -> list[tuple[U
         select(User, Team.name).outerjoin(Team, Team.id == User.team_id)
         .where(User.org_id == course.org_id)
     )
+    assigned_teams = set(course.assigned_team_ids or [])
     out: list[tuple[User, str | None, str, str]] = []
     for user, team_name in rows.all():
         via_direct = user.id in (course.assigned_user_ids or [])
-        via_team = user.team_id is not None and user.team_id in (course.assigned_team_ids or [])
+        # A user in several teams assigned to this course still gets
+        # exactly ONE row here — this loop is already one iteration per
+        # user, so checking "any of their teams" (rather than summing
+        # per-team matches) is the dedup: being in 2 assigned teams is
+        # just 2 reasons for the same single row, not 2 rows.
+        via_team = any(t.id in assigned_teams for t in user.teams)
         is_admin = user.role in (RoleName.ORG_ADMIN, RoleName.SUPER_ADMIN)
         is_teacher = user.id in (course.teacher_user_ids or [])
         if not (via_direct or via_team or is_admin or is_teacher):
@@ -631,7 +653,7 @@ async def list_enrolled(db: AsyncSession, course: Course, viewer: User) -> list[
     team_ids = visible_team_ids(viewer)
     out: list[EnrolledLearnerOut] = []
     for user, team_name, via, as_role in await _course_participants(db, course):
-        if team_ids is not None and user.team_id not in team_ids:
+        if team_ids is not None and not any(t.id in team_ids for t in user.teams):
             continue
         done = await progress_svc.completed_map(db, user.id)
         pct, _, _ = progress_svc.course_progress(course, done)
@@ -803,7 +825,7 @@ async def list_module_progress(db: AsyncSession, course: Course, viewer: User) -
     team_ids = visible_team_ids(viewer)
     learners: list[LearnerModuleProgressOut] = []
     for user, team_name, _via, _as_role in await _course_participants(db, course):
-        if team_ids is not None and user.team_id not in team_ids:
+        if team_ids is not None and not any(t.id in team_ids for t in user.teams):
             continue
         done = await progress_svc.completed_map(db, user.id)
         pct, _, _ = progress_svc.course_progress(course, done)
@@ -884,7 +906,7 @@ async def list_gradebook(db: AsyncSession, course: Course, viewer: User) -> Grad
     team_ids = visible_team_ids(viewer)
     learners: list[GradebookRowOut] = []
     for user, team_name, _via, _as_role in await _course_participants(db, course):
-        if team_ids is not None and user.team_id not in team_ids:
+        if team_ids is not None and not any(t.id in team_ids for t in user.teams):
             continue
         grade, graded_count = _weighted_grade(gradable, best_by_user.get(user.id, {}))
         learners.append(GradebookRowOut(
@@ -911,7 +933,7 @@ async def list_quiz_attempts(db: AsyncSession, course: Course, viewer: User) -> 
     team_ids = visible_team_ids(viewer)
     out: list[QuizAttemptOut] = []
     for attempt, user, module_title in rows.all():
-        if team_ids is not None and user.team_id not in team_ids:
+        if team_ids is not None and not any(t.id in team_ids for t in user.teams):
             continue
         out.append(QuizAttemptOut(
             id=attempt.id, user_id=user.id, user_name=user.full_name, user_email=user.email,
@@ -931,15 +953,15 @@ async def list_attempt_overrides(db: AsyncSession, course: Course, viewer: User)
     who was granted some and then had it reset to 0 just goes back to
     not appearing here, same as never having had an override."""
     rows = await db.execute(
-        select(ModuleAttemptOverride, User.team_id)
+        select(ModuleAttemptOverride, User)
         .join(Module, Module.id == ModuleAttemptOverride.module_id)
         .join(User, User.id == ModuleAttemptOverride.user_id)
         .where(Module.course_id == course.id, ModuleAttemptOverride.org_id == course.org_id, ModuleAttemptOverride.extra_attempts > 0)
     )
     team_ids = visible_team_ids(viewer)
     out = []
-    for override, team_id in rows.all():
-        if team_ids is not None and team_id not in team_ids:
+    for override, user in rows.all():
+        if team_ids is not None and not any(t.id in team_ids for t in user.teams):
             continue
         out.append(AttemptOverrideOut(module_id=override.module_id, user_id=override.user_id, extra_attempts=override.extra_attempts))
     return out

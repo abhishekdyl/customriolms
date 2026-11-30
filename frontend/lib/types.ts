@@ -138,8 +138,13 @@ export interface AppUser {
   // enforcement is always server-side.
   capabilities?: string[] | null;
   status: "invited" | "active" | "suspended" | "deactivated";
-  team_id: string | null;
+  team_id: string | null; // this user's PRIMARY team only (see team_ids below)
   team_name: string | null;
+  // The full, possibly-several-teams membership (a learner can be in
+  // more than one team at once; team_id/team_name above is just the
+  // primary — one of these). Always includes team_id when it's set.
+  team_ids?: string[];
+  team_names?: string[];
   // Only meaningful when role === "team_lead". null = sees/manages every
   // team in the org (the default); a list (possibly empty) = restricted
   // to exactly these team ids — see the backend's

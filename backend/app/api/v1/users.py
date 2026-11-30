@@ -21,6 +21,7 @@ from app.schemas.user import (
     InviteUserRequest,
     LearnerProgressOut,
     ManagedTeamsUpdate,
+    TeamMembershipUpdate,
     UpdateRoleRequest,
     UpdateTeamRequest,
     UpdateUserStatusRequest,
@@ -30,6 +31,7 @@ from app.schemas.profile_field import ProfileFieldValueOut, ProfileFieldValuesUp
 from app.services import audit_log_service, custom_role_service, dashboard_service
 from app.services import permission_service
 from app.services import profile_field_service
+from app.services import team_service
 from app.services.invite_service import bulk_invite_from_csv, invite_user
 from app.services.permission_service import is_team_scoped, visible_team_ids
 
@@ -82,6 +84,11 @@ def _user_out(
     rather than re-querying Org per row."""
     row = UserOut.model_validate(user)
     row.team_name = team_name
+    # user.teams is eager-loaded (lazy="selectin") on every User fetch —
+    # no extra query here. Keeps whatever order the membership rows
+    # came back in; good enough for a plain list of names/ids.
+    row.team_ids = [t.id for t in user.teams]
+    row.team_names = [t.name for t in user.teams]
     if user.custom_role is not None:
         row.custom_role_name = user.custom_role.name
     caps = permission_service.user_capabilities(user, team_lead_capabilities, learner_capabilities)
@@ -233,7 +240,11 @@ async def change_team(user_id: uuid.UUID, body: UpdateTeamRequest, db: AsyncSess
         team_check = await db.execute(select(Team).where(Team.id == body.team_id, Team.org_id == current_user.org_id))
         if team_check.scalar_one_or_none() is None:
             raise HTTPException(status_code=404, detail="Team not found")
-    user.team_id = body.team_id
+    # Full replace — this user's ONLY team becomes body.team_id (or
+    # none), same as before TeamMembership existed. For "add this
+    # person to a 2nd team without removing their 1st", the Teams/My
+    # Team pages use PATCH /team-membership instead.
+    await team_service.set_primary_team(db, user, body.team_id)
     await db.commit()
     team_name = None
     if user.team_id is not None:
@@ -268,7 +279,7 @@ async def bulk_change_team(body: BulkUpdateTeamRequest, db: AsyncSession = Depen
             raise HTTPException(status_code=403, detail="You can only remove users from a team you manage")
 
     for user in users:
-        user.team_id = body.team_id
+        await team_service.set_primary_team(db, user, body.team_id)
     await db.commit()
 
     out: list[UserOut] = []
@@ -281,6 +292,47 @@ async def bulk_change_team(body: BulkUpdateTeamRequest, db: AsyncSession = Depen
     for user in users:
         await db.refresh(user)
         out.append(_user_out(user, bulk_team_name, tl_caps, l_caps))
+    return out
+
+
+@router.patch("/team-membership", response_model=list[UserOut], dependencies=[Depends(require_capability("users.manage_team"))])
+async def update_team_membership(body: TeamMembershipUpdate, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Add or remove several users' membership in ONE team, leaving every
+    other team they're in untouched — this is what the Teams page's and
+    My Team's own per-team "add member"/"remove member" actions call,
+    NOT /bulk-team (which REPLACES a user's whole team set with just
+    one, still right for invite/bulk-CSV/profile-edit's single-team
+    pickers). Same scoping rule as /bulk-team: a Team Lead — or an
+    own-team-scoped custom role — may only touch a team they manage."""
+    team_ids = visible_team_ids(current_user)
+    if team_ids is not None and body.team_id not in team_ids:
+        raise HTTPException(status_code=403, detail="You can only manage a team you manage")
+    team_check = await db.execute(select(Team).where(Team.id == body.team_id, Team.org_id == current_user.org_id))
+    if team_check.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Team not found")
+
+    result = await db.execute(select(User).where(User.id.in_(body.user_ids), User.org_id == current_user.org_id))
+    users = list(result.scalars().all())
+    if len(users) != len(set(body.user_ids)):
+        raise HTTPException(status_code=404, detail="One or more users not found")
+
+    for user in users:
+        if body.action == "add":
+            await team_service.add_team_membership(db, user, body.team_id)
+        else:
+            await team_service.remove_team_membership(db, user, body.team_id)
+    await db.commit()
+
+    out: list[UserOut] = []
+    tl_caps = getattr(current_user, "_team_lead_capabilities", None)
+    l_caps = getattr(current_user, "_learner_capabilities", None)
+    for user in users:
+        await db.refresh(user)
+        team_name = None
+        if user.team_id is not None:
+            team_row = await db.execute(select(Team.name).where(Team.id == user.team_id))
+            team_name = team_row.scalar_one_or_none()
+        out.append(_user_out(user, team_name, tl_caps, l_caps))
     return out
 
 
@@ -392,7 +444,10 @@ async def update_user_profile(
     user.firstname, user.lastname = split_full_name(body.name)
     user.role = body.role
     user.custom_role_id = body.custom_role_id  # None whenever body.role != CUSTOM — schema already enforced that pairing
-    user.team_id = body.team_id
+    # Full replace, same as change_team — the profile-edit form has only
+    # ever offered one team picker, so it keeps single-team semantics;
+    # use PATCH /team-membership to add this user to a 2nd team.
+    await team_service.set_primary_team(db, user, body.team_id)
     user.phone = normalize_phone(body.phone)
     user.job_title = body.job_title
     user.location = body.location

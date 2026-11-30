@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
@@ -138,6 +139,19 @@ class BulkUpdateTeamRequest(BaseModel):
     team_id: uuid.UUID | None  # null unassigns every listed user
 
 
+class TeamMembershipUpdate(BaseModel):
+    """Add or remove several users' membership in ONE team, without
+    touching any of their other teams — see team_service.py's
+    add_team_membership/remove_team_membership. The Teams page's and
+    My Team's own per-team "add"/"remove" actions use this, not
+    UpdateTeamRequest/BulkUpdateTeamRequest (those REPLACE a user's
+    whole team set with just one — still used by invite/bulk-CSV/
+    profile edit, which only ever mean a single starting team)."""
+    user_ids: list[uuid.UUID] = Field(min_length=1)
+    team_id: uuid.UUID
+    action: Literal["add", "remove"]
+
+
 class ManagedTeamsUpdate(BaseModel):
     """Org-Admin-only: which teams a specific Team Lead can see and
     manage — see User.managed_team_ids's docstring. null resets them
@@ -177,8 +191,14 @@ class UserOut(BaseModel):
     # require_capability checks are; see deps.py).
     capabilities: list[str] | None = None
     status: UserStatus
-    team_id: uuid.UUID | None
+    team_id: uuid.UUID | None  # this user's PRIMARY team only — see User.teams/TeamMembership's docstring
     team_name: str | None = None  # filled in by the endpoint via a join, not stored on the row
+    # The full, possibly-several-teams membership — see
+    # TeamMembership's docstring. Always includes team_id/team_name
+    # above (the primary is one of these). Filled straight from
+    # user.teams (eager-loaded), no extra join needed.
+    team_ids: list[uuid.UUID] = []
+    team_names: list[str] = []
     # Only meaningful when role == "team_lead" — see User.managed_team_ids's
     # docstring. null = sees/manages every team in the org (the default);
     # a list (possibly empty) = restricted to exactly these team ids.

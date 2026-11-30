@@ -138,6 +138,16 @@ class User(Base):
 
     org: Mapped["Org"] = relationship(back_populates="users")
     team: Mapped["Team | None"] = relationship(back_populates="users")
+    # The full, many-to-many set of teams this user belongs to — see
+    # TeamMembership's docstring on why this exists alongside team_id
+    # above (a single "primary team" for old single-value call sites).
+    # Eager (selectin), not lazy, same reasoning as custom_role below:
+    # every course-assignment/report-scoping check that reads this needs
+    # it synchronously off the User object a query already loaded, with
+    # no extra awaited query at the call site.
+    teams: Mapped[list["Team"]] = relationship(
+        secondary="team_memberships", back_populates="members", lazy="selectin",
+    )
     # Eager (selectin), not lazy — every permission check (require_capability,
     # is_team_scoped) needs this read synchronously off the User object
     # get_current_user already loaded, with no extra awaited query at the

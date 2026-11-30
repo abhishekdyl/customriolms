@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PickUsersChecklist } from "@/components/shell/pick-users";
 import { useTeams } from "@/lib/hooks/use-teams";
-import { useUsers, useChangeTeam, useBulkChangeTeam } from "@/lib/hooks/use-users";
+import { useUsers, useUpdateTeamMembership } from "@/lib/hooks/use-users";
 import { useCourses, useAssignCourseToTeam } from "@/lib/hooks/use-courses";
 import { useSkills } from "@/lib/hooks/use-skills";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
@@ -217,15 +217,16 @@ function TeamLeadTeamCard({
   router: ReturnType<typeof useRouter>;
 }) {
   const { data: allUsers } = useUsers();
-  const changeTeam = useChangeTeam();
-  const bulkChangeTeam = useBulkChangeTeam();
+  const updateMembership = useUpdateTeamMembership();
   const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
   const [assigningCourse, setAssigningCourse] = useState(false);
-  const candidates = (allUsers ?? []).filter((u) => u.team_id !== team.id);
+  // A learner can be a member of 2+ teams — team_ids is the real,
+  // possibly-several membership list; team_id is just their primary.
+  const candidates = (allUsers ?? []).filter((u) => !(u.team_ids ?? (u.team_id ? [u.team_id] : [])).includes(team.id));
 
   const addSelected = () => {
-    bulkChangeTeam.mutate(
-      { user_ids: selectedCandidates, team_id: team.id },
+    updateMembership.mutate(
+      { user_ids: selectedCandidates, team_id: team.id, action: "add" },
       { onSuccess: () => setSelectedCandidates([]) },
     );
   };
@@ -283,8 +284,8 @@ function TeamLeadTeamCard({
               )}
               <button
                 title="Remove from team"
-                onClick={() => changeTeam.mutate({ id: u.id, team_id: null })}
-                disabled={changeTeam.isPending}
+                onClick={() => updateMembership.mutate({ user_ids: [u.id], team_id: team.id, action: "remove" })}
+                disabled={updateMembership.isPending}
                 className="shrink-0 text-ink-faint hover:text-danger"
               >
                 <X className="h-3.5 w-3.5" />
@@ -301,11 +302,11 @@ function TeamLeadTeamCard({
             <span className="text-[11px] text-ink-faint">Add to this team</span>
             {selectedCandidates.length > 0 && (
               <button
-                disabled={bulkChangeTeam.isPending}
+                disabled={updateMembership.isPending}
                 onClick={addSelected}
                 className="rounded-md bg-primary px-3 py-1.5 text-[11.5px] font-medium text-white disabled:opacity-50"
               >
-                {bulkChangeTeam.isPending ? "Adding…" : `Add ${selectedCandidates.length} selected`}
+                {updateMembership.isPending ? "Adding…" : `Add ${selectedCandidates.length} selected`}
               </button>
             )}
           </div>
@@ -391,10 +392,20 @@ function TeamLeadDashboard() {
   const teams = teamsData ?? [];
   const membersByTeam = useMemo(() => {
     const map = new Map<string, AppUser[]>();
-    for (const t of teams) map.set(t.id, (users ?? []).filter((u) => u.team_id === t.id));
+    // A learner can be a member of 2+ teams — team_ids is the real,
+    // possibly-several membership list; team_id is just their primary.
+    for (const t of teams) map.set(t.id, (users ?? []).filter((u) => (u.team_ids ?? (u.team_id ? [u.team_id] : [])).includes(t.id)));
     return map;
   }, [teams, users]);
-  const allMembers = useMemo(() => teams.flatMap((t) => membersByTeam.get(t.id) ?? []), [teams, membersByTeam]);
+  // Dedupe by user id — a learner who's a member of 2+ of this Team
+  // Lead's managed teams should only count once toward the aggregate
+  // stats below (each still gets their own card under every team they
+  // belong to; this is just the "across all my teams" summary).
+  const allMembers = useMemo(() => {
+    const byId = new Map<string, AppUser>();
+    for (const t of teams) for (const u of membersByTeam.get(t.id) ?? []) byId.set(u.id, u);
+    return Array.from(byId.values());
+  }, [teams, membersByTeam]);
   const allLearners = useMemo(() => allMembers.filter((u) => u.role === "learner"), [allMembers]);
 
   const memberCount = allMembers.length;

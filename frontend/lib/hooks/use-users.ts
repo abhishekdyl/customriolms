@@ -84,6 +84,22 @@ export function useBulkChangeTeam() {
   });
 }
 
+/** Add or remove several users' membership in ONE team, leaving every
+ * other team they're in untouched — this is what the Teams page's and
+ * My Team's own per-team "add member"/"remove member" actions use, NOT
+ * useBulkChangeTeam (which REPLACES a user's whole team set with just
+ * one — still right for invite/bulk-CSV/profile-edit's single-team
+ * pickers). A learner can be a member of 2+ teams at once; this is how
+ * they get added to or removed from a 2nd (or 3rd...) one. */
+export function useUpdateTeamMembership() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ user_ids, team_id, action }: { user_ids: string[]; team_id: string; action: "add" | "remove" }) =>
+      api.patch<AppUser[]>("/api/v1/users/team-membership", { user_ids, team_id, action }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
+
 /** Org-Admin-only: narrows (or, with team_ids=null, resets) which teams
  * a specific Team Lead can see and manage — see the backend's
  * User.managed_team_ids docstring. */

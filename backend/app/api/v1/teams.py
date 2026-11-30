@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user, require_capability
 from app.core.database import get_db
 from app.models.team import Team
+from app.models.team_membership import TeamMembership
 from app.models.user import User
 from app.schemas.team import TeamCreate, TeamOut, TeamSkillCoverage, TeamUpdate
 from app.services import dashboard_service
@@ -38,9 +39,12 @@ async def list_teams(db: AsyncSession = Depends(get_db), current_user: User = De
     narrowed them to a specific subset via managed_team_ids.
     """
     team_ids = visible_team_ids(current_user)
+    # Counts every real membership (TeamMembership), not just whoever's
+    # *primary* team (User.team_id) this is — a user in 2 teams counts
+    # toward both.
     query = (
-        select(Team, func.count(User.id).label("member_count"))
-        .outerjoin(User, User.team_id == Team.id)
+        select(Team, func.count(func.distinct(TeamMembership.user_id)).label("member_count"))
+        .outerjoin(TeamMembership, TeamMembership.team_id == Team.id)
         .where(Team.org_id == current_user.org_id)
     )
     if team_ids is not None:
@@ -69,13 +73,25 @@ async def rename_team(team_id: uuid.UUID, body: TeamUpdate, db: AsyncSession = D
 @router.delete("/{team_id}", status_code=204, dependencies=[Depends(require_capability("teams.manage"))])
 async def delete_team(team_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     team = await _get_team_or_404(db, team_id, current_user.org_id)
-    # Members are NOT cascade-deleted — they become unassigned (team_id=null),
-    # matching the "Uncategorized" pattern used for course categories. A
-    # team disappearing should never silently delete people's accounts.
-    result = await db.execute(select(User).where(User.team_id == team_id))
-    for user in result.scalars().all():
-        user.team_id = None
+    # Members are NOT cascade-deleted — they become unassigned, matching
+    # the "Uncategorized" pattern used for course categories. A team
+    # disappearing should never silently delete people's accounts.
+    # TeamMembership rows for this team cascade-delete at the DB level
+    # (ondelete="CASCADE"); anyone whose *primary* team (User.team_id)
+    # was this one needs it recomputed afterward — to another team they
+    # were already in, or to none if this was their last one.
+    affected = await db.execute(select(User).where(User.team_id == team_id))
+    affected_users = list(affected.scalars().all())
     await db.delete(team)
+    await db.flush()
+    for user in affected_users:
+        remaining = await db.execute(
+            select(TeamMembership.team_id)
+            .where(TeamMembership.user_id == user.id)
+            .order_by(TeamMembership.created_at)
+            .limit(1)
+        )
+        user.team_id = remaining.scalar_one_or_none()
     await db.commit()
 
 
