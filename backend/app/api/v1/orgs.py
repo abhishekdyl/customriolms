@@ -15,6 +15,7 @@ from app.schemas.billing import OrgPaymentOut
 from app.services import profile_field_service, storage_service
 from app.schemas.org import (
     ActivateLicenseRequest,
+    BrandingOut,
     OrgAdminUpdateRequest,
     OrgCreateRequest,
     OrgLookupOut,
@@ -275,6 +276,30 @@ def _settings_out(row: PlatformSettings) -> PlatformSettingsOut:
         gateway_fee_enabled=row.gateway_fee_enabled,
         gateway_fee_percent=row.gateway_fee_percent,
         hsn_sac_code=row.hsn_sac_code,
+        brand_name=row.brand_name,
+        brand_logo_key=row.brand_logo_key,
+        brand_panel_position=row.brand_panel_position,
+        brand_tagline=row.brand_tagline,
+        brand_features=row.brand_features,
+        brand_copyright=row.brand_copyright,
+        show_brand_panel_on_register=row.show_brand_panel_on_register,
+        login_headline=row.login_headline,
+        login_subtext=row.login_subtext,
+        login_email_label=row.login_email_label,
+        login_email_placeholder=row.login_email_placeholder,
+        login_password_label=row.login_password_label,
+        login_password_placeholder=row.login_password_placeholder,
+        login_button_text=row.login_button_text,
+        login_footer_prompt=row.login_footer_prompt,
+        login_footer_link_text=row.login_footer_link_text,
+        register_org_headline=row.register_org_headline,
+        register_org_subtext=row.register_org_subtext,
+        register_org_button_text=row.register_org_button_text,
+        register_user_headline=row.register_user_headline,
+        register_user_subtext=row.register_user_subtext,
+        register_user_button_text=row.register_user_button_text,
+        register_footer_prompt=row.register_footer_prompt,
+        register_footer_link_text=row.register_footer_link_text,
     )
 
 
@@ -350,6 +375,100 @@ async def update_platform_settings(body: PlatformSettingsUpdateRequest, db: Asyn
         settings_row.gateway_fee_percent = body.gateway_fee_percent
     if body.hsn_sac_code is not None:
         settings_row.hsn_sac_code = body.hsn_sac_code
+    if body.brand_name is not None:
+        settings_row.brand_name = body.brand_name
+    if body.brand_panel_position is not None:
+        settings_row.brand_panel_position = body.brand_panel_position
+    if body.brand_tagline is not None:
+        settings_row.brand_tagline = body.brand_tagline
+    if body.brand_features is not None:
+        # [] clears back to "use the default 3 bullets" — same
+        # empty-list-as-reset convention as allowed_countries above.
+        settings_row.brand_features = body.brand_features or None
+    if body.brand_copyright is not None:
+        settings_row.brand_copyright = body.brand_copyright
+    if body.show_brand_panel_on_register is not None:
+        settings_row.show_brand_panel_on_register = body.show_brand_panel_on_register
+    if body.login_headline is not None:
+        settings_row.login_headline = body.login_headline
+    if body.login_subtext is not None:
+        settings_row.login_subtext = body.login_subtext
+    if body.login_email_label is not None:
+        settings_row.login_email_label = body.login_email_label
+    if body.login_email_placeholder is not None:
+        settings_row.login_email_placeholder = body.login_email_placeholder
+    if body.login_password_label is not None:
+        settings_row.login_password_label = body.login_password_label
+    if body.login_password_placeholder is not None:
+        settings_row.login_password_placeholder = body.login_password_placeholder
+    if body.login_button_text is not None:
+        settings_row.login_button_text = body.login_button_text
+    if body.login_footer_prompt is not None:
+        settings_row.login_footer_prompt = body.login_footer_prompt
+    if body.login_footer_link_text is not None:
+        settings_row.login_footer_link_text = body.login_footer_link_text
+    if body.register_org_headline is not None:
+        settings_row.register_org_headline = body.register_org_headline
+    if body.register_org_subtext is not None:
+        settings_row.register_org_subtext = body.register_org_subtext
+    if body.register_org_button_text is not None:
+        settings_row.register_org_button_text = body.register_org_button_text
+    if body.register_user_headline is not None:
+        settings_row.register_user_headline = body.register_user_headline
+    if body.register_user_subtext is not None:
+        settings_row.register_user_subtext = body.register_user_subtext
+    if body.register_user_button_text is not None:
+        settings_row.register_user_button_text = body.register_user_button_text
+    if body.register_footer_prompt is not None:
+        settings_row.register_footer_prompt = body.register_footer_prompt
+    if body.register_footer_link_text is not None:
+        settings_row.register_footer_link_text = body.register_footer_link_text
+    await db.commit()
+    await db.refresh(settings_row)
+    return _settings_out(settings_row)
+
+
+@router.post("/platform-settings/logo", response_model=PlatformSettingsOut, dependencies=super_admin_only)
+async def upload_platform_logo(
+    file: UploadFile = File(...), db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user),
+):
+    """Same dedup-ledger upload as an org's own logo (upload_org_logo
+    above) — one slot, keyed by the fixed platform singleton id instead
+    of an org id, so a re-upload replaces it rather than piling up
+    orphaned blobs."""
+    result = await db.execute(select(PlatformSettings).where(PlatformSettings.id == SINGLETON_ID))
+    settings_row = result.scalar_one_or_none()
+    if settings_row is None:
+        settings_row = PlatformSettings(id=SINGLETON_ID)
+        db.add(settings_row)
+        await db.flush()
+    file.file.seek(0, 2)
+    size = file.file.tell()
+    file.file.seek(0)
+    storage_service.validate_logo_upload(file, size)
+    # files.org_id is NOT NULL — there's no "no org" row to point at, so
+    # this is filed under the calling Super Admin's own org (the one
+    # fixed internal platform org every Super Admin belongs to — see
+    # scripts/seed_super_admin.py). component="platform" + the fixed
+    # SINGLETON_ID keep it a single slot regardless of which admin
+    # uploads it.
+    record = await storage_service.store_file(
+        db, file, org_id=current_user.org_id, component="platform", filearea="logo", itemid=SINGLETON_ID, user=current_user,
+    )
+    settings_row.brand_logo_key = storage_service.file_key(record)
+    await db.commit()
+    await db.refresh(settings_row)
+    return _settings_out(settings_row)
+
+
+@router.delete("/platform-settings/logo", response_model=PlatformSettingsOut, dependencies=super_admin_only)
+async def delete_platform_logo(db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(PlatformSettings).where(PlatformSettings.id == SINGLETON_ID))
+    settings_row = result.scalar_one_or_none()
+    if settings_row is None:
+        settings_row = PlatformSettings(id=SINGLETON_ID)
+        db.add(settings_row)
+    settings_row.brand_logo_key = None
     await db.commit()
     await db.refresh(settings_row)
     return _settings_out(settings_row)
@@ -371,6 +490,32 @@ async def get_platform_status(db: AsyncSession = Depends(get_db)):
         maintenance_mode=settings_row.maintenance_mode,
         debug_mode=settings_row.debug_mode,
         countries=settings_row.allowed_countries or ALL_COUNTRIES,
+        branding=BrandingOut(
+            brand_name=settings_row.brand_name,
+            brand_logo_url=storage_service.presigned_get_url(settings_row.brand_logo_key) if settings_row.brand_logo_key else None,
+            brand_panel_position=settings_row.brand_panel_position,
+            brand_tagline=settings_row.brand_tagline,
+            brand_features=settings_row.brand_features,
+            brand_copyright=settings_row.brand_copyright,
+            show_brand_panel_on_register=settings_row.show_brand_panel_on_register,
+            login_headline=settings_row.login_headline,
+            login_subtext=settings_row.login_subtext,
+            login_email_label=settings_row.login_email_label,
+            login_email_placeholder=settings_row.login_email_placeholder,
+            login_password_label=settings_row.login_password_label,
+            login_password_placeholder=settings_row.login_password_placeholder,
+            login_button_text=settings_row.login_button_text,
+            login_footer_prompt=settings_row.login_footer_prompt,
+            login_footer_link_text=settings_row.login_footer_link_text,
+            register_org_headline=settings_row.register_org_headline,
+            register_org_subtext=settings_row.register_org_subtext,
+            register_org_button_text=settings_row.register_org_button_text,
+            register_user_headline=settings_row.register_user_headline,
+            register_user_subtext=settings_row.register_user_subtext,
+            register_user_button_text=settings_row.register_user_button_text,
+            register_footer_prompt=settings_row.register_footer_prompt,
+            register_footer_link_text=settings_row.register_footer_link_text,
+        ),
     )
 
 

@@ -761,6 +761,65 @@ export interface PlatformSettings {
   gateway_fee_enabled: boolean;
   gateway_fee_percent: number;
   hsn_sac_code: string;
+
+  // --- Branding: the public /login and /register pages. Every field
+  // null/default = unconfigured, same convention as allowed_countries
+  // above — the pages fall back to today's hardcoded copy. Also exposed
+  // (read-only, publicly) via PlatformStatus.branding below, since those
+  // pages render before anyone has signed in.
+  brand_name: string | null;
+  brand_logo_url: string | null;
+  brand_panel_position: "left" | "right";
+  brand_tagline: string | null;
+  brand_features: string[] | null;
+  brand_copyright: string | null;
+  show_brand_panel_on_register: boolean;
+  login_headline: string | null;
+  login_subtext: string | null;
+  login_email_label: string | null;
+  login_email_placeholder: string | null;
+  login_password_label: string | null;
+  login_password_placeholder: string | null;
+  login_button_text: string | null;
+  login_footer_prompt: string | null;
+  login_footer_link_text: string | null;
+  register_org_headline: string | null;
+  register_org_subtext: string | null;
+  register_org_button_text: string | null;
+  register_user_headline: string | null;
+  register_user_subtext: string | null;
+  register_user_button_text: string | null;
+  register_footer_prompt: string | null;
+  register_footer_link_text: string | null;
+}
+
+/** The subset of PlatformSettings' branding fields the public
+ * /platform-status endpoint exposes — see PlatformStatus.branding below. */
+export interface Branding {
+  brand_name: string | null;
+  brand_logo_url: string | null;
+  brand_panel_position: "left" | "right";
+  brand_tagline: string | null;
+  brand_features: string[] | null;
+  brand_copyright: string | null;
+  show_brand_panel_on_register: boolean;
+  login_headline: string | null;
+  login_subtext: string | null;
+  login_email_label: string | null;
+  login_email_placeholder: string | null;
+  login_password_label: string | null;
+  login_password_placeholder: string | null;
+  login_button_text: string | null;
+  login_footer_prompt: string | null;
+  login_footer_link_text: string | null;
+  register_org_headline: string | null;
+  register_org_subtext: string | null;
+  register_org_button_text: string | null;
+  register_user_headline: string | null;
+  register_user_subtext: string | null;
+  register_user_button_text: string | null;
+  register_footer_prompt: string | null;
+  register_footer_link_text: string | null;
 }
 
 // ---------- Billing (self-serve trial -> paid license) ----------
@@ -844,6 +903,9 @@ export interface PlatformStatus {
   // every country if that's unconfigured) — the registration page's
   // Country <select> renders this list directly, no further filtering.
   countries: string[];
+  // Login/register page text + logo — see Branding's own docstring on
+  // why this is safe to expose unauthenticated.
+  branding: Branding;
 }
 
 export interface SuperAdmin {

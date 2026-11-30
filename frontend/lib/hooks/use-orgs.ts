@@ -174,6 +174,34 @@ export function useActivateLicense() {
  * every page while logged in (DebugBar uses it to decide whether to show
  * the debug banner). Polls periodically so a Super Admin flipping the
  * switch takes effect for everyone else without a refresh. */
+/** Branding tab's "Upload logo" — same multipart pattern as
+ * useUploadOrgLogo, just the platform-level endpoint/row. */
+export function useUploadPlatformLogo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return api.upload<PlatformSettings>("/api/v1/orgs/platform-settings/logo", form);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["platform-settings"] });
+      qc.invalidateQueries({ queryKey: ["platform-status"] });
+    },
+  });
+}
+
+export function useDeletePlatformLogo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.delete<PlatformSettings>("/api/v1/orgs/platform-settings/logo"),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["platform-settings"] });
+      qc.invalidateQueries({ queryKey: ["platform-status"] });
+    },
+  });
+}
+
 export function usePlatformStatus() {
   return useQuery({
     queryKey: ["platform-status"],

@@ -11,8 +11,14 @@ import { ApiError } from "@/lib/api-client";
 import { GoogleSignInButton } from "@/components/shell/auth/google-sign-in-button";
 import { CustomFieldInput } from "@/components/shell/custom-field-input";
 import { GuestGuard } from "@/components/shell/guest-guard";
+import { BrandPanel, usePanelPosition, useShowPanelOnRegister } from "@/components/shell/auth/brand-panel";
 
 type Mode = "org" | "user";
+
+const DEFAULTS = {
+  footerPrompt: "Already have an account?",
+  footerLinkText: "Log in",
+};
 
 export default function RegisterPage() {
   return (
@@ -23,41 +29,57 @@ export default function RegisterPage() {
 }
 
 /** Already logged in-aware wrapper lives in GuestGuard above — this is
- * the actual toggle + form, unchanged otherwise. */
+ * the actual toggle + form, unchanged otherwise, plus (this session) an
+ * optional brand panel mirroring the login page's, off by default since
+ * /register has never had one — see Platform Settings' Branding tab. */
 function RegisterForm() {
   const [mode, setMode] = useState<Mode>("org");
+  const { data: status } = usePlatformStatus();
+  const b = status?.branding;
+  const panelPosition = usePanelPosition();
+  const showPanel = useShowPanelOnRegister();
+
+  const formCard = (
+    <div className="w-full max-w-[380px]">
+      {/* Segmented toggle — the only place in this codebase switching
+       * between two forms like this, so it's a plain two-button bar
+       * rather than borrowing a Tabs/ToggleGroup component that
+       * doesn't exist yet elsewhere. */}
+      <div className="mb-6 flex rounded-lg border border-line bg-surface p-1">
+        <button
+          type="button"
+          onClick={() => setMode("org")}
+          className={`flex-1 rounded-md py-2 text-sm font-medium transition-colors ${mode === "org" ? "bg-primary text-white" : "text-ink-faint hover:text-ink"}`}
+        >
+          Register organisation
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode("user")}
+          className={`flex-1 rounded-md py-2 text-sm font-medium transition-colors ${mode === "user" ? "bg-primary text-white" : "text-ink-faint hover:text-ink"}`}
+        >
+          Register as a user
+        </button>
+      </div>
+
+      {mode === "org" ? <OrgRegisterForm /> : <UserRegisterForm />}
+
+      <div className="flex items-center justify-center gap-1.5 pt-6">
+        <span className="text-xs text-ink-faint">{b?.register_footer_prompt ?? DEFAULTS.footerPrompt}</span>
+        <Link href="/login" className="text-xs font-semibold text-primary">{b?.register_footer_link_text ?? DEFAULTS.footerLinkText}</Link>
+      </div>
+    </div>
+  );
+
+  if (!showPanel) {
+    // Today's exact layout — a single centered column, no side panel.
+    return <div className="flex min-h-screen items-center justify-center bg-paper p-8">{formCard}</div>;
+  }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-paper p-8">
-      <div className="w-full max-w-[380px]">
-        {/* Segmented toggle — the only place in this codebase switching
-         * between two forms like this, so it's a plain two-button bar
-         * rather than borrowing a Tabs/ToggleGroup component that
-         * doesn't exist yet elsewhere. */}
-        <div className="mb-6 flex rounded-lg border border-line bg-surface p-1">
-          <button
-            type="button"
-            onClick={() => setMode("org")}
-            className={`flex-1 rounded-md py-2 text-sm font-medium transition-colors ${mode === "org" ? "bg-primary text-white" : "text-ink-faint hover:text-ink"}`}
-          >
-            Register organisation
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("user")}
-            className={`flex-1 rounded-md py-2 text-sm font-medium transition-colors ${mode === "user" ? "bg-primary text-white" : "text-ink-faint hover:text-ink"}`}
-          >
-            Register as a user
-          </button>
-        </div>
-
-        {mode === "org" ? <OrgRegisterForm /> : <UserRegisterForm />}
-
-        <div className="flex items-center justify-center gap-1.5 pt-6">
-          <span className="text-xs text-ink-faint">Already have an account?</span>
-          <Link href="/login" className="text-xs font-semibold text-primary">Log in</Link>
-        </div>
-      </div>
+    <div className={`flex min-h-screen bg-paper ${panelPosition === "right" ? "flex-row-reverse" : ""}`}>
+      <BrandPanel />
+      <div className="flex flex-1 items-center justify-center overflow-auto p-8">{formCard}</div>
     </div>
   );
 }
@@ -84,6 +106,7 @@ function OrgRegisterForm() {
   const register = useRegister();
   const { data: platformStatus } = usePlatformStatus();
   const countries = platformStatus?.countries ?? [];
+  const b = platformStatus?.branding;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,8 +130,8 @@ function OrgRegisterForm() {
 
   return (
     <form onSubmit={submit}>
-      <h2 className="font-head text-2xl text-ink mb-1.5">Create your organization</h2>
-      <p className="text-sm text-ink-faint mb-6">You&apos;ll be the first Org Admin — invite your team afterward.</p>
+      <h2 className="font-head text-2xl text-ink mb-1.5">{b?.register_org_headline ?? "Create your organization"}</h2>
+      <p className="text-sm text-ink-faint mb-6">{b?.register_org_subtext ?? "You'll be the first Org Admin — invite your team afterward."}</p>
 
       {register.isError && (
         <div className="flex items-center gap-2 rounded-lg bg-danger-soft px-3.5 py-3 mb-4">
@@ -184,7 +207,7 @@ function OrgRegisterForm() {
       </div>
 
       <Button type="submit" className="w-full h-12" disabled={register.isPending}>
-        {register.isPending ? "Creating…" : "Create organization"}
+        {register.isPending ? "Creating…" : (b?.register_org_button_text ?? "Create organization")}
       </Button>
 
       <div className="flex items-center gap-3 my-5">
@@ -231,6 +254,7 @@ function UserRegisterForm() {
 
   const lookup = useLookupOrg(orgSlug.trim());
   const { data: platformStatus } = usePlatformStatus();
+  const b = platformStatus?.branding;
   const registerUser = useRegisterUser();
   const profileFields = lookup.data?.profile_fields ?? [];
   const requiredFields = profileFields.filter((f) => f.required);
@@ -272,8 +296,8 @@ function UserRegisterForm() {
 
   return (
     <form onSubmit={submit}>
-      <h2 className="font-head text-2xl text-ink mb-1.5">Join an organisation</h2>
-      <p className="text-sm text-ink-faint mb-6">Ask your organisation&apos;s admin for its code, then fill in your details.</p>
+      <h2 className="font-head text-2xl text-ink mb-1.5">{b?.register_user_headline ?? "Join an organisation"}</h2>
+      <p className="text-sm text-ink-faint mb-6">{b?.register_user_subtext ?? "Ask your organisation's admin for its code, then fill in your details."}</p>
 
       {registerUser.isError && (
         <div className="flex items-center gap-2 rounded-lg bg-danger-soft px-3.5 py-3 mb-4">
@@ -365,7 +389,7 @@ function UserRegisterForm() {
       </div>
 
       <Button type="submit" className="w-full h-12" disabled={registerUser.isPending}>
-        {registerUser.isPending ? "Submitting…" : "Register"}
+        {registerUser.isPending ? "Submitting…" : (b?.register_user_button_text ?? "Register")}
       </Button>
     </form>
   );

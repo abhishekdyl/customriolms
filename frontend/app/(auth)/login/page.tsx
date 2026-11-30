@@ -3,7 +3,7 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
-import { Mail, Lock, Eye, EyeOff, AlertCircle, Building2, Check, CheckCircle2 } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, AlertCircle, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,6 +12,21 @@ import { usePlatformStatus } from "@/lib/hooks/use-orgs";
 import { ApiError } from "@/lib/api-client";
 import { GoogleSignInButton } from "@/components/shell/auth/google-sign-in-button";
 import { GuestGuard } from "@/components/shell/guest-guard";
+import { BrandPanel, usePanelPosition } from "@/components/shell/auth/brand-panel";
+
+// Exactly today's hardcoded copy — see brand-panel.tsx's own comment on
+// this convention (null on the wire = Super Admin hasn't customized it).
+const DEFAULTS = {
+  headline: "Log in",
+  subtext: "Welcome back — enter your work email to continue.",
+  emailLabel: "Work email",
+  emailPlaceholder: "you@solara.com",
+  passwordLabel: "Password",
+  passwordPlaceholder: "Enter your password",
+  buttonText: "Log in",
+  footerPrompt: "New org?",
+  footerLinkText: "Create an account",
+};
 
 /** Lets someone trying to log in during maintenance know it's not a
  * login failure on their end — login itself still works for everyone
@@ -20,10 +35,11 @@ import { GuestGuard } from "@/components/shell/guest-guard";
 function MaintenanceNotice() {
   const { data: status } = usePlatformStatus();
   if (!status?.maintenance_mode) return null;
+  const name = status.branding.brand_name ?? "Riosmart LMS";
   return (
     <div className="flex items-center gap-2 rounded-lg bg-amber-soft px-3.5 py-3 mb-4">
       <AlertCircle className="h-4 w-4 text-amber flex-shrink-0" />
-      <span className="text-sm text-ink">Riosmart LMS is undergoing maintenance — only platform staff can sign in right now.</span>
+      <span className="text-sm text-ink">{name} is undergoing maintenance — only platform staff can sign in right now.</span>
     </div>
   );
 }
@@ -66,6 +82,9 @@ function LoginForm() {
   const [showPw, setShowPw] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const login = useLogin();
+  const { data: status } = usePlatformStatus();
+  const b = status?.branding;
+  const panelPosition = usePanelPosition();
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,27 +98,8 @@ function LoginForm() {
   };
 
   return (
-    <div className="flex h-screen bg-paper">
-      <div className="hidden md:flex w-[440px] flex-col justify-between p-10 text-white bg-gradient-to-br from-rail to-[#241B5C]">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-[30px] w-[30px] items-center justify-center rounded-lg bg-primary font-head font-bold">S</div>
-          <span className="font-head text-lg">Riosmart LMS</span>
-        </div>
-        <div>
-          <h1 className="font-head text-2xl leading-snug mb-6">
-            Training built around how your team actually works.
-          </h1>
-          {["AI-generated content and quizzes", "Real-time team performance insights", "Enterprise-grade access controls"].map((f) => (
-            <div key={f} className="flex items-center gap-2.5 mb-3">
-              <div className="flex h-5 w-5 items-center justify-center rounded-full bg-white/10 flex-shrink-0">
-                <Check className="h-2.5 w-2.5" />
-              </div>
-              <span className="text-sm text-white/75">{f}</span>
-            </div>
-          ))}
-        </div>
-        <span className="text-xs text-white/40">© 2026 Solara Industries</span>
-      </div>
+    <div className={`flex h-screen bg-paper ${panelPosition === "right" ? "flex-row-reverse" : ""}`}>
+      <BrandPanel />
 
       <div className="flex flex-1 items-center justify-center overflow-auto p-8">
         <motion.form
@@ -109,8 +109,8 @@ function LoginForm() {
           onSubmit={submit}
           className="w-full max-w-[380px]"
         >
-          <h2 className="font-head text-2xl text-ink mb-1.5">Log in</h2>
-          <p className="text-sm text-ink-faint mb-6">Welcome back — enter your work email to continue.</p>
+          <h2 className="font-head text-2xl text-ink mb-1.5">{b?.login_headline ?? DEFAULTS.headline}</h2>
+          <p className="text-sm text-ink-faint mb-6">{b?.login_subtext ?? DEFAULTS.subtext}</p>
 
           <Suspense fallback={null}>
             <ResetSuccessBanner />
@@ -127,20 +127,20 @@ function LoginForm() {
           )}
 
           <div className="mb-3.5">
-            <Label htmlFor="email" className="mb-1.5 block">Work email</Label>
+            <Label htmlFor="email" className="mb-1.5 block">{b?.login_email_label ?? DEFAULTS.emailLabel}</Label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-              <Input id="email" type="email" placeholder="you@solara.com" className="pl-9" autoFocus
+              <Input id="email" type="email" placeholder={b?.login_email_placeholder ?? DEFAULTS.emailPlaceholder} className="pl-9" autoFocus
                 value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             {fieldErrors.email && <p className="mt-1 text-xs text-danger">{fieldErrors.email}</p>}
           </div>
 
           <div className="mb-1">
-            <Label htmlFor="password" className="mb-1.5 block">Password</Label>
+            <Label htmlFor="password" className="mb-1.5 block">{b?.login_password_label ?? DEFAULTS.passwordLabel}</Label>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-              <Input id="password" type={showPw ? "text" : "password"} placeholder="Enter your password" className="pl-9 pr-9"
+              <Input id="password" type={showPw ? "text" : "password"} placeholder={b?.login_password_placeholder ?? DEFAULTS.passwordPlaceholder} className="pl-9 pr-9"
                 value={password} onChange={(e) => setPassword(e.target.value)} />
               <button type="button" onClick={() => setShowPw(!showPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-faint">
                 {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -154,7 +154,7 @@ function LoginForm() {
           </div>
 
           <Button type="submit" className="w-full h-12" disabled={login.isPending}>
-            {login.isPending ? "Logging in…" : "Log in"}
+            {login.isPending ? "Logging in…" : (b?.login_button_text ?? DEFAULTS.buttonText)}
           </Button>
 
           <div className="flex items-center gap-3 my-5">
@@ -163,8 +163,8 @@ function LoginForm() {
           <GoogleSignInButton mode="login" />
 
           <div className="flex items-center justify-center gap-1.5 pt-6">
-            <span className="text-xs text-ink-faint">New org?</span>
-            <Link href="/register" className="text-xs font-semibold text-primary">Create an account</Link>
+            <span className="text-xs text-ink-faint">{b?.login_footer_prompt ?? DEFAULTS.footerPrompt}</span>
+            <Link href="/register" className="text-xs font-semibold text-primary">{b?.login_footer_link_text ?? DEFAULTS.footerLinkText}</Link>
           </div>
         </motion.form>
       </div>

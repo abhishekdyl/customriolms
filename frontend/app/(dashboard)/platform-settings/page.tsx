@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Server, ShieldQuestion, Wand2, UserCog, Send, Loader2, CheckCircle2, AlertCircle, Building2, Clock, Check, X, Wrench, Bug, AlertTriangle, Rocket, KeyRound } from "lucide-react";
+import { Server, ShieldQuestion, Wand2, UserCog, Send, Loader2, CheckCircle2, AlertCircle, Building2, Clock, Check, X, Wrench, Bug, AlertTriangle, Rocket, KeyRound, Paintbrush } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,14 +12,16 @@ import {
 import { useDraft } from "@/lib/hooks/use-draft";
 import { SaveBar } from "@/components/ui/save-bar";
 import { ALL_COUNTRIES } from "@/lib/countries";
+import { BrandingTab } from "@/components/shell/platform-settings/branding-tab";
 
 const PORT_ENCRYPTION_HINTS: Record<string, "TLS" | "SSL"> = { "465": "SSL", "587": "TLS", "25": "TLS", "2525": "TLS" };
 
-type TabId = "email" | "registration" | "licensing" | "ai" | "superadmins" | "system";
+type TabId = "email" | "registration" | "branding" | "licensing" | "ai" | "superadmins" | "system";
 
 const tabs: { id: TabId; label: string; icon: typeof Server }[] = [
   { id: "email", label: "Email & Notifications", icon: Server },
   { id: "registration", label: "Registration", icon: ShieldQuestion },
+  { id: "branding", label: "Branding", icon: Paintbrush },
   { id: "licensing", label: "Licensing", icon: Rocket },
   { id: "ai", label: "AI Configuration", icon: Wand2 },
   { id: "superadmins", label: "Super Admins", icon: UserCog },
@@ -990,6 +992,7 @@ export default function PlatformSettingsPage() {
 
       {tab === "email" && <EmailNotificationsTab />}
       {tab === "registration" && <RegistrationTab />}
+      {tab === "branding" && <BrandingTab />}
       {tab === "licensing" && <LicensingTab />}
       {tab === "ai" && <AiConfigurationTab />}
       {tab === "superadmins" && <SuperAdminsTab />}

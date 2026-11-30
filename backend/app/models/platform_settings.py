@@ -126,3 +126,49 @@ class PlatformSettings(Base):
     # not here — each org runs its own live classes under its own
     # BBB server/Zoom account, same reasoning as Org.razorpay_* vs. this
     # table's own razorpay_* fields above.
+
+    # --- Branding: the public /login and /register pages, before anyone
+    # has signed in, so these are read through the PUBLIC /platform-status
+    # endpoint (see PlatformStatusOut's BrandingOut), never the
+    # Super-Admin-only GET above. Every field here is nullable and ALWAYS
+    # paired with a hardcoded fallback on the frontend equal to today's
+    # literal copy — None means "Super Admin hasn't customized this yet",
+    # not "show a blank". This is the same null-vs-configured convention
+    # as allowed_countries above, just applied to text instead of a list.
+    brand_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Same dedup-ledger upload pattern as Org.logo_key (storage_service,
+    # component="platform") — one slot, re-uploading replaces it. Shown
+    # in place of the "S" badge on the brand panel when set.
+    brand_logo_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # "left" (today's layout: dark brand panel on the left, the form on
+    # the right) or "right" — applies to both /login and /register.
+    # Not nullable: there's always a real, current layout, so this
+    # isn't a null-vs-configured field like the others on this model.
+    brand_panel_position: Mapped[str] = mapped_column(String(10), default="left", nullable=False)
+    brand_tagline: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    brand_features: Mapped[list[str] | None] = mapped_column(ARRAY(String), nullable=True)
+    brand_copyright: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # /register has never had a brand panel at all (it's always been a
+    # single centered column) — default OFF so turning this schema on
+    # doesn't change anyone's existing register page until a Super Admin
+    # deliberately opts in.
+    show_brand_panel_on_register: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    login_headline: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    login_subtext: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    login_email_label: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    login_email_placeholder: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    login_password_label: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    login_password_placeholder: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    login_button_text: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    login_footer_prompt: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    login_footer_link_text: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
+    register_org_headline: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    register_org_subtext: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    register_org_button_text: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    register_user_headline: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    register_user_subtext: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    register_user_button_text: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    register_footer_prompt: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    register_footer_link_text: Mapped[str | None] = mapped_column(String(100), nullable=True)

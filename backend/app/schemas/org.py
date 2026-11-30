@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field, model_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.models.org import OrgPlan, OrgStatus
 from app.schemas.profile_field import ProfileFieldOut
@@ -229,8 +229,44 @@ class PlatformSettingsOut(BaseModel):
     razorpay_key_secret_set: bool = False
     razorpay_webhook_secret_set: bool = False
 
+    # --- Branding (also exposed, publicly, via PlatformStatusOut.branding
+    # — this copy here is the Super-Admin-only editable view; see
+    # PlatformSettings model's docstring for the null-vs-configured rule
+    # every one of these follows) ---
+    brand_name: str | None = None
+    brand_logo_url: str | None = None
+    brand_logo_key: str | None = Field(default=None, exclude=True)
+    brand_panel_position: str = "left"
+    brand_tagline: str | None = None
+    brand_features: list[str] | None = None
+    brand_copyright: str | None = None
+    show_brand_panel_on_register: bool = False
+    login_headline: str | None = None
+    login_subtext: str | None = None
+    login_email_label: str | None = None
+    login_email_placeholder: str | None = None
+    login_password_label: str | None = None
+    login_password_placeholder: str | None = None
+    login_button_text: str | None = None
+    login_footer_prompt: str | None = None
+    login_footer_link_text: str | None = None
+    register_org_headline: str | None = None
+    register_org_subtext: str | None = None
+    register_org_button_text: str | None = None
+    register_user_headline: str | None = None
+    register_user_subtext: str | None = None
+    register_user_button_text: str | None = None
+    register_footer_prompt: str | None = None
+    register_footer_link_text: str | None = None
+
     class Config:
         from_attributes = True
+
+    @model_validator(mode="after")
+    def _resolve_brand_logo_url(self):
+        if self.brand_logo_key:
+            self.brand_logo_url = storage_service.presigned_get_url(self.brand_logo_key)
+        return self
 
 
 class PlatformSettingsUpdateRequest(BaseModel):
@@ -265,6 +301,76 @@ class PlatformSettingsUpdateRequest(BaseModel):
     gateway_fee_percent: float | None = Field(default=None, ge=0, le=100)
     hsn_sac_code: str | None = None
 
+    # --- Branding — see PlatformSettings model's docstring. brand_logo_key
+    # is deliberately NOT here: the logo has its own dedicated upload/
+    # delete endpoints (same pattern as an org's own logo), never set via
+    # this general PATCH.
+    brand_name: str | None = None
+    brand_panel_position: str | None = None
+    brand_tagline: str | None = None
+    # None leaves the list alone; [] clears it back to "use the default
+    # 3 bullets" — same empty-list-clears convention as allowed_countries.
+    brand_features: list[str] | None = None
+    brand_copyright: str | None = None
+    show_brand_panel_on_register: bool | None = None
+    login_headline: str | None = None
+    login_subtext: str | None = None
+    login_email_label: str | None = None
+    login_email_placeholder: str | None = None
+    login_password_label: str | None = None
+    login_password_placeholder: str | None = None
+    login_button_text: str | None = None
+    login_footer_prompt: str | None = None
+    login_footer_link_text: str | None = None
+    register_org_headline: str | None = None
+    register_org_subtext: str | None = None
+    register_org_button_text: str | None = None
+    register_user_headline: str | None = None
+    register_user_subtext: str | None = None
+    register_user_button_text: str | None = None
+    register_footer_prompt: str | None = None
+    register_footer_link_text: str | None = None
+
+    @field_validator("brand_panel_position")
+    @classmethod
+    def _valid_position(cls, v: str | None) -> str | None:
+        if v is not None and v not in ("left", "right"):
+            raise ValueError("brand_panel_position must be 'left' or 'right'")
+        return v
+
+
+class BrandingOut(BaseModel):
+    """The subset of PlatformSettings' branding fields the PUBLIC,
+    unauthenticated /login and /register pages need, before anyone has
+    signed in — see PlatformStatusOut below. Every field here pairs with
+    a hardcoded fallback on the frontend equal to today's literal copy,
+    so an unconfigured platform (every field None/default) looks
+    EXACTLY like it did before this feature existed."""
+    brand_name: str | None = None
+    brand_logo_url: str | None = None
+    brand_panel_position: str = "left"
+    brand_tagline: str | None = None
+    brand_features: list[str] | None = None
+    brand_copyright: str | None = None
+    show_brand_panel_on_register: bool = False
+    login_headline: str | None = None
+    login_subtext: str | None = None
+    login_email_label: str | None = None
+    login_email_placeholder: str | None = None
+    login_password_label: str | None = None
+    login_password_placeholder: str | None = None
+    login_button_text: str | None = None
+    login_footer_prompt: str | None = None
+    login_footer_link_text: str | None = None
+    register_org_headline: str | None = None
+    register_org_subtext: str | None = None
+    register_org_button_text: str | None = None
+    register_user_headline: str | None = None
+    register_user_subtext: str | None = None
+    register_user_button_text: str | None = None
+    register_footer_prompt: str | None = None
+    register_footer_link_text: str | None = None
+
 
 class PlatformStatusOut(BaseModel):
     """What app/main.py's public, unauthenticated /platform-status
@@ -277,6 +383,11 @@ class PlatformStatusOut(BaseModel):
     maintenance_mode: bool
     debug_mode: bool
     countries: list[str] = []
+    # Login/register page text + logo — public precisely because those
+    # pages render before anyone has signed in. See BrandingOut's
+    # docstring on why every field there is safe to expose unauthenticated
+    # (plain display copy, never a secret).
+    branding: BrandingOut = BrandingOut()
 
 
 class ActivateLicenseRequest(BaseModel):
