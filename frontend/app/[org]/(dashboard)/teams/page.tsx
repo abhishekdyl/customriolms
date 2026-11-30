@@ -6,12 +6,8 @@ import { Input } from "@/components/ui/input";
 import { useTeams, useCreateTeam, useRenameTeam, useDeleteTeam } from "@/lib/hooks/use-teams";
 import { useUsers, useUpdateTeamMembership } from "@/lib/hooks/use-users";
 import { PickUsersChecklist } from "@/components/shell/pick-users";
-import { ApiError } from "@/lib/api-client";
+import { friendlyError, toastErrorMessage } from "@/lib/toast";
 import type { AppUser } from "@/lib/types";
-
-function errorText(e: unknown, fallback: string) {
-  return e instanceof ApiError && typeof e.message === "string" && !e.message.startsWith("[") ? e.message : fallback;
-}
 
 /** A learner can be a member of 2+ teams at once — team_ids is the real,
  * possibly-several membership list; team_id (singular) is just their
@@ -50,15 +46,17 @@ function TeamMembers({ teamId }: { teamId: string }) {
     setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
   const removeSelected = () => {
+    // Failures surface via the global toast (app/providers.tsx) — no
+    // need for a per-call onError here too.
     updateMembership.mutate(
       { user_ids: selectedMembers, team_id: teamId, action: "remove" },
-      { onSuccess: () => setSelectedMembers([]), onError: (e) => alert(errorText(e, "Couldn't remove the selected members — try again.")) },
+      { onSuccess: () => setSelectedMembers([]) },
     );
   };
   const addSelected = () => {
     updateMembership.mutate(
       { user_ids: selectedCandidates, team_id: teamId, action: "add" },
-      { onSuccess: () => setSelectedCandidates([]), onError: (e) => alert(errorText(e, "Couldn't add the selected users — try again.")) },
+      { onSuccess: () => setSelectedCandidates([]) },
     );
   };
 
@@ -91,10 +89,7 @@ function TeamMembers({ teamId }: { teamId: string }) {
                 </label>
                 <button
                   title="Remove from team"
-                  onClick={() => updateMembership.mutate(
-                    { user_ids: [m.id], team_id: teamId, action: "remove" },
-                    { onError: (e) => alert(errorText(e, "Couldn't remove this member — try again.")) },
-                  )}
+                  onClick={() => updateMembership.mutate({ user_ids: [m.id], team_id: teamId, action: "remove" })}
                   disabled={updateMembership.isPending}
                   className="shrink-0 text-ink-faint hover:text-danger"
                 >
@@ -137,7 +132,10 @@ export default function TeamsPage() {
 
   const submitCreate = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) return;
+    if (!newName.trim()) {
+      toastErrorMessage("Enter a team name first.");
+      return;
+    }
     createTeam.mutate(newName.trim(), { onSuccess: () => setNewName("") });
   };
 
@@ -153,13 +151,12 @@ export default function TeamsPage() {
           <Plus className="h-4 w-4" /> {createTeam.isPending ? "Adding…" : "Add team"}
         </Button>
       </form>
-      {/* Nothing surfaced a failed create/rename/delete before this — the
-          button looked like it "did nothing" on an error (a duplicate
-          name, a network issue, a stale session), when really the
-          mutation had failed silently. */}
+      {/* A failed create ALSO shows a toast (app/providers.tsx's global
+          mutation onError) — this inline line is just the extra context
+          of staying right next to the form that caused it. */}
       <div className="mb-6 mt-2 min-h-[1em]">
         {createTeam.isError && (
-          <p className="text-xs text-danger">{errorText(createTeam.error, "Couldn't create the team — try again.")}</p>
+          <p className="text-xs text-danger">{friendlyError(createTeam.error, "Couldn't create the team — try again.")}</p>
         )}
       </div>
 
@@ -181,10 +178,13 @@ export default function TeamsPage() {
                     <Button
                       size="sm"
                       disabled={renameTeam.isPending}
-                      onClick={() => renameTeam.mutate(
-                        { id: team.id, name: editValue },
-                        { onSuccess: () => setEditingId(null), onError: (e) => alert(errorText(e, "Couldn't rename the team — try again.")) },
-                      )}
+                      onClick={() => {
+                        if (!editValue.trim()) {
+                          toastErrorMessage("Enter a team name first.");
+                          return;
+                        }
+                        renameTeam.mutate({ id: team.id, name: editValue.trim() }, { onSuccess: () => setEditingId(null) });
+                      }}
                     >
                       {renameTeam.isPending ? "Saving…" : "Save"}
                     </Button>
@@ -211,7 +211,7 @@ export default function TeamsPage() {
                       disabled={deleteTeam.isPending}
                       onClick={() => {
                         if (confirm(`Delete "${team.name}"? Members are unassigned, not deleted.`)) {
-                          deleteTeam.mutate(team.id, { onError: (e) => alert(errorText(e, "Couldn't delete the team — try again.")) });
+                          deleteTeam.mutate(team.id);
                         }
                       }}
                     >

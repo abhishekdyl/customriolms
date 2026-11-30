@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Providers } from "./providers";
 import { ImpersonationBanner } from "@/components/shell/impersonation-banner";
 import { DebugBar } from "@/components/shell/debug-bar";
+import { Toaster } from "@/components/shell/toaster";
 import "./globals.css";
 // Video.js 10's default video skin — used by the learner's WatchPlayer
 // (app/(learner)/learn/courses/[id]/page.tsx). Imported once here, same
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <DebugBar />
           <ImpersonationBanner />
           {children}
+          <Toaster />
         </Providers>
       </body>
     </html>

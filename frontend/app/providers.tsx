@@ -4,6 +4,8 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@ta
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { ApiError, setForbiddenHandler } from "@/lib/api-client";
 import { pushDebugEntry } from "@/lib/debug-store";
+import { friendlyError } from "@/lib/toast";
+import { pushToast } from "@/lib/toast-store";
 
 /** Turns a failed query/mutation into a debug-bar entry — see
  * components/shell/debug-bar.tsx. Runs for every request regardless of
@@ -21,6 +23,21 @@ function reportToDebugBar(error: unknown) {
   }
 }
 
+/** Every mutation in this app is a direct result of something the user
+ * just clicked (Create/Save/Delete/Assign/...) — unlike a failed background
+ * query, silence here is never the right call: either they weren't
+ * allowed to do it (a 403 from a capability they don't have), or they
+ * left something required blank (a 422), or the request just failed.
+ * This single hook is what makes EVERY such button across the app show
+ * something instead of visibly doing nothing — see lib/toast-store.ts
+ * and components/shell/toaster.tsx. A handful of forms also render
+ * their own inline error text for extra context right next to the
+ * field that caused it; getting a toast too is harmless redundancy,
+ * not a conflict. */
+function reportToToast(error: unknown) {
+  pushToast("error", friendlyError(error));
+}
+
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
     () =>
@@ -29,7 +46,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
           queries: { staleTime: 30_000, retry: 1 },
         },
         queryCache: new QueryCache({ onError: reportToDebugBar }),
-        mutationCache: new MutationCache({ onError: reportToDebugBar }),
+        mutationCache: new MutationCache({
+          onError: (error) => {
+            reportToDebugBar(error);
+            reportToToast(error);
+          },
+        }),
       })
   );
 

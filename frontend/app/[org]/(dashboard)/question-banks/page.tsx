@@ -10,6 +10,7 @@ import {
   useAddBankQuestion, useUpdateBankQuestion, useDeleteBankQuestion, useImportAikenQuestions,
 } from "@/lib/hooks/use-question-banks";
 import { api, ApiError } from "@/lib/api-client";
+import { toastErrorMessage } from "@/lib/toast";
 import type { QuizQuestion } from "@/lib/types";
 
 // One file format, one sample, covering every question type the Aiken
@@ -221,7 +222,11 @@ export default function QuestionBanksPage() {
       </p>
 
       <form
-        onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return; create.mutate({ name: name.trim() }, { onSuccess: () => setName("") }); }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name.trim()) { toastErrorMessage("Enter a bank name first."); return; }
+          create.mutate({ name: name.trim() }, { onSuccess: () => setName("") });
+        }}
         className="mb-6 flex items-center gap-2"
       >
         <Input placeholder="New bank name" value={name} onChange={(e) => setName(e.target.value)} className="max-w-xs" />

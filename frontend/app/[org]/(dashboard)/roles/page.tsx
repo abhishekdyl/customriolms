@@ -4,7 +4,7 @@ import { Plus, Pencil, Trash2, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ApiError } from "@/lib/api-client";
+import { friendlyError, toastErrorMessage } from "@/lib/toast";
 import {
   useCapabilityCatalog,
   useCustomRoles,
@@ -144,7 +144,7 @@ function BuiltinRoleCard({ role, catalog }: { role: BuiltinRole; catalog: Capabi
             <CapabilityChecklist catalog={catalog} capabilities={capabilities} onToggle={toggleCapability} onToggleGroup={toggleGroup} />
             {update.isError && (
               <p className="text-sm text-danger">
-                {update.error instanceof ApiError ? update.error.message : "Something went wrong — try again."}
+                {friendlyError(update.error)}
               </p>
             )}
             <div className="flex items-center justify-between gap-2">
@@ -224,7 +224,10 @@ export default function RolesPage() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim()) return;
+    if (!form.name.trim()) {
+      toastErrorMessage("Enter a name for this role first.");
+      return;
+    }
     if (editing) {
       updateRole.mutate(
         { roleId: editing.id, name: form.name.trim(), description: form.description.trim(), scope: form.scope, capabilities: form.capabilities },
@@ -242,7 +245,7 @@ export default function RolesPage() {
     if (!confirm(`Delete the "${role.name}" role?`)) return;
     setDeleteError(null);
     deleteRole.mutate(role.id, {
-      onError: (err) => setDeleteError(err instanceof ApiError ? err.message : `Couldn't delete "${role.name}".`),
+      onError: (err) => setDeleteError(friendlyError(err, `Couldn't delete "${role.name}".`)),
     });
   };
 
@@ -426,7 +429,7 @@ export default function RolesPage() {
 
             {mutation.isError && (
               <p className="text-sm text-danger">
-                {mutation.error instanceof ApiError ? mutation.error.message : "Something went wrong — try again."}
+                {friendlyError(mutation.error)}
               </p>
             )}
 

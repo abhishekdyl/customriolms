@@ -65,7 +65,22 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     let detail = res.statusText;
     try {
       const body = await res.json();
-      detail = body.detail || detail;
+      // FastAPI's own 422s put a LIST of {loc, msg} objects in `detail`
+      // (one per invalid field), not a string — left as-is, that stringifies
+      // to useless "[object Object]" noise. Turn it into "field: message"
+      // (joined, if more than one) so a required-but-missing field shows
+      // up as readable text instead of silence or garbage.
+      if (Array.isArray(body.detail)) {
+        detail = body.detail
+          .map((d: { loc?: unknown[]; msg?: string }) => {
+            const field = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : null;
+            return field && typeof field === "string" ? `${field}: ${d.msg ?? ""}` : d.msg ?? "";
+          })
+          .filter(Boolean)
+          .join("; ") || detail;
+      } else {
+        detail = body.detail || detail;
+      }
     } catch {
       // response wasn't JSON — keep the statusText
     }

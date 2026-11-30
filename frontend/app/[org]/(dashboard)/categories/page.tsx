@@ -4,6 +4,7 @@ import { Plus, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCategories, useCreateCategory, useUpdateCategory, useDeleteCategory } from "@/lib/hooks/use-categories";
+import { toastErrorMessage } from "@/lib/toast";
 
 const colorChoices = ["#3D5AFE", "#8C54FF", "#00B8D9", "#FF8A00", "#00C48C", "#FF3B5C"];
 
@@ -23,7 +24,11 @@ export default function CategoriesPage() {
       </p>
 
       <form
-        onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return; create.mutate({ name: name.trim(), color }, { onSuccess: () => setName("") }); }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name.trim()) { toastErrorMessage("Enter a category name first."); return; }
+          create.mutate({ name: name.trim(), color }, { onSuccess: () => setName("") });
+        }}
         className="mb-6 flex items-center gap-2"
       >
         <Input placeholder="Category name" value={name} onChange={(e) => setName(e.target.value)} className="max-w-xs" />

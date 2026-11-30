@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Check, Pencil, Plus, Target, Trash2, X } from "lucide-react";
 import { useCreateSkill, useDeleteSkill, useRenameSkill, useSkills } from "@/lib/hooks/use-skills";
+import { toastErrorMessage } from "@/lib/toast";
 import { ConfirmRow, IconBtn } from "./ui";
 
 export function SkillsTab({ query = "" }: { query?: string }) {
@@ -17,11 +18,19 @@ export function SkillsTab({ query = "" }: { query?: string }) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
   const add = () => {
-    if (!newName.trim()) return;
+    if (!newName.trim()) {
+      toastErrorMessage("Enter a skill name first.");
+      return;
+    }
+    // A failed create (e.g. no skills.manage capability) surfaces via
+    // the global toast (app/providers.tsx) — nothing else to do here.
     create.mutate(newName.trim(), { onSuccess: () => { setNewName(""); setAdding(false); } });
   };
   const save = (id: string) => {
-    if (!editName.trim()) return;
+    if (!editName.trim()) {
+      toastErrorMessage("Enter a skill name first.");
+      return;
+    }
     rename.mutate({ id, name: editName.trim() }, { onSuccess: () => setEditingId(null) });
   };
 
