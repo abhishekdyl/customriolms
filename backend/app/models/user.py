@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String
+from sqlalchemy import ARRAY, DateTime, Enum, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -52,6 +52,21 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("orgs.id"), nullable=False, index=True)
     team_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("teams.id"), nullable=True)
+    # Only meaningful for RoleName.TEAM_LEAD — which teams this lead can
+    # see and manage. A Team Lead no longer needs to be a *member* of a
+    # team (via team_id above) to lead it — this is a separate, explicit
+    # list of team ids. NULL (every Team Lead starts here) means "every
+    # team in the org, no restriction" — matching the product default
+    # that a Team Lead manages every created team unless narrowed. An
+    # Org Admin can set this to an explicit list via PATCH
+    # /users/{id}/managed-teams; an empty list is a deliberately
+    # different state from NULL — "given zero teams on purpose" — same
+    # null-vs-[] convention as Org.team_lead_capabilities. See
+    # permission_service.visible_team_ids for how every other service
+    # reads this.
+    managed_team_ids: Mapped[list[uuid.UUID] | None] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), nullable=True, default=None
+    )
 
     firstname: Mapped[str] = mapped_column(String(100), nullable=False)
     lastname: Mapped[str] = mapped_column(String(100), default="", nullable=False)

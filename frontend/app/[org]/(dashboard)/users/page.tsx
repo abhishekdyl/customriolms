@@ -1,10 +1,11 @@
 "use client";
 import { useRef, useState } from "react";
 import {
-  Upload, Send, QrCode, Smartphone, ShieldCheck, ShieldQuestion, UserMinus, Check, X, UserCog,
+  Upload, Send, QrCode, Smartphone, ShieldCheck, ShieldQuestion, UserMinus, Check, X, UserCog, Users as UsersIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { QRCodeSVG } from "@/components/shell/qr-code";
 import { UserProfileDialog } from "@/components/shell/users/user-profile-dialog";
 import { CustomFieldInput } from "@/components/shell/custom-field-input";
@@ -14,11 +15,16 @@ import { useProfileFields } from "@/lib/hooks/use-profile-fields";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
 import {
   useUsers, useInviteUser, useBulkInvite, useChangeRole, useChangeTeam, useUpdateUserStatus, useRemoveUser,
+  useSetManagedTeams,
 } from "@/lib/hooks/use-users";
 import { useCustomRoles } from "@/lib/hooks/use-custom-roles";
 import { hasCapability } from "@/lib/capabilities";
 import { ApiError } from "@/lib/api-client";
 import type { AppUser, BulkInviteResult, CustomRole, ProfileField, RoleName } from "@/lib/types";
+
+function errorText(e: unknown, fallback: string) {
+  return e instanceof ApiError && typeof e.message === "string" && !e.message.startsWith("[") ? e.message : fallback;
+}
 
 const roleOptions: RoleName[] = ["learner", "team_lead", "org_admin"];
 // "custom" is deliberately excluded here and handled with its own
@@ -48,6 +54,77 @@ function RoleOptions({ customRoles }: { customRoles: CustomRole[] | undefined })
         <option key={cr.id} value={`custom:${cr.id}`}>{cr.name}</option>
       ))}
     </>
+  );
+}
+
+/** Which teams a given Team Lead can see and manage — by default every
+ * team in the org (managed_team_ids is null); an Org Admin can narrow
+ * that here to an explicit subset, or reset it back to "all". */
+function ManagedTeamsDialog({ user, onClose }: { user: AppUser; onClose: () => void }) {
+  const { data: teams } = useTeams();
+  const setManagedTeams = useSetManagedTeams();
+  const restricted = user.managed_team_ids != null;
+  const [allTeams, setAllTeams] = useState(!restricted);
+  const [picked, setPicked] = useState<string[]>(user.managed_team_ids ?? []);
+
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+
+  const save = () => {
+    setManagedTeams.mutate(
+      { id: user.id, team_ids: allTeams ? null : picked },
+      { onSuccess: onClose, onError: (e) => alert(errorText(e, "Couldn't update team access — try again.")) },
+    );
+  };
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>{user.full_name}&apos;s team access</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-4 p-6">
+          <p className="text-sm text-ink-faint">
+            By default a Team Lead sees and manages every team in the org. Restrict this Team Lead to just the
+            teams they should handle.
+          </p>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => setAllTeams(true)}
+              className={`rounded-lg border p-3 text-left text-sm ${allTeams ? "border-primary bg-primary-soft text-ink" : "border-line text-ink-soft"}`}
+            >
+              <div className="font-medium">All teams (default)</div>
+              <div className="text-xs text-ink-faint">Sees and manages every team in the org, including new ones created later</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAllTeams(false)}
+              className={`rounded-lg border p-3 text-left text-sm ${!allTeams ? "border-primary bg-primary-soft text-ink" : "border-line text-ink-soft"}`}
+            >
+              <div className="font-medium">Only selected teams</div>
+              <div className="text-xs text-ink-faint">Pick exactly which teams below</div>
+            </button>
+          </div>
+          {!allTeams && (
+            <div className="flex max-h-[220px] flex-col gap-1 overflow-y-auto rounded-md border border-line-soft p-2">
+              {teams?.map((t) => (
+                <label key={t.id} className="flex items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-bg">
+                  <input type="checkbox" checked={picked.includes(t.id)} onChange={() => toggle(t.id)} className="h-3.5 w-3.5 rounded border-line" />
+                  {t.name}
+                </label>
+              ))}
+              {teams?.length === 0 && <p className="px-1.5 py-1 text-xs text-ink-faint">No teams yet.</p>}
+            </div>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button type="button" disabled={setManagedTeams.isPending} onClick={save}>
+              {setManagedTeams.isPending ? "Saving…" : "Save"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -130,6 +207,7 @@ export default function UsersPage() {
   const canEditProfile = hasCapability(me, "users.manage_profile");
   const canLoginAs = hasCapability(me, "users.login_as");
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
+  const [managedTeamsUserId, setManagedTeamsUserId] = useState<string | null>(null);
 
   const invite = useInviteUser();
   const bulkInvite = useBulkInvite();
@@ -636,6 +714,11 @@ export default function UsersPage() {
                           <button title="View / edit profile" onClick={() => setProfileUserId(u.id)}>
                             <UserCog className="h-3.5 w-3.5 text-ink-soft" />
                           </button>
+                          {u.role === "team_lead" && (
+                            <button title="Which teams this Team Lead manages" onClick={() => setManagedTeamsUserId(u.id)}>
+                              <UsersIcon className="h-3.5 w-3.5 text-ink-soft" />
+                            </button>
+                          )}
                           {pending ? (
                             <button title="Approve — let them log in" onClick={() => updateStatus.mutate({ id: u.id, status: "active" })}>
                               <ShieldCheck className="h-3.5 w-3.5 text-success" />
@@ -663,6 +746,10 @@ export default function UsersPage() {
       </div>
 
       <UserProfileDialog userId={profileUserId} canEdit={canEditProfile} canLoginAs={canLoginAs} onClose={() => setProfileUserId(null)} />
+      {managedTeamsUserId && (() => {
+        const u = users?.find((x) => x.id === managedTeamsUserId);
+        return u ? <ManagedTeamsDialog user={u} onClose={() => setManagedTeamsUserId(null)} /> : null;
+      })()}
     </div>
   );
 }

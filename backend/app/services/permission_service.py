@@ -16,6 +16,8 @@ today's require_role(...) gates, re-expressed as capability sets, so
 converting an endpoint from require_role to require_capability never
 changes who could already call it.
 """
+import uuid
+
 from app.models.custom_role import RoleScope
 from app.models.user import RoleName, User
 
@@ -195,3 +197,30 @@ def is_team_scoped(user: User) -> bool:
     if user.role == RoleName.CUSTOM and user.custom_role is not None:
         return user.custom_role.scope == RoleScope.OWN_TEAM
     return False
+
+
+def visible_team_ids(user: User) -> list[uuid.UUID] | None:
+    """Which team ids this user's own data visibility / team-management
+    reach covers — the set-valued refinement of is_team_scoped, for
+    every call site that used to compare against a single `user.team_id`.
+
+    None = every team in the org: Org/Super Admin, any role that isn't
+    team-scoped at all, OR — the default every Team Lead starts at — a
+    Team Lead whose Org Admin hasn't narrowed them yet. A list (possibly
+    empty) = restricted to exactly these team ids: a custom role with
+    scope=RoleScope.OWN_TEAM keeps its own single team unchanged from
+    before this existed ([user.team_id], or [] if they have none), while
+    a Team Lead's list comes straight from User.managed_team_ids — an
+    explicit [] there is a deliberately different state from None
+    ("given zero teams on purpose"), same null-vs-[] convention as
+    Org.team_lead_capabilities/learner_capabilities.
+
+    A Team Lead no longer needs to be a *member* of a team (via
+    user.team_id) to manage it — managed_team_ids is a separate list,
+    so this is the only place that should be read to decide which teams
+    a Team Lead's own view covers."""
+    if user.role == RoleName.TEAM_LEAD:
+        return user.managed_team_ids
+    if user.role == RoleName.CUSTOM and user.custom_role is not None and user.custom_role.scope == RoleScope.OWN_TEAM:
+        return [user.team_id] if user.team_id else []
+    return None

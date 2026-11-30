@@ -196,40 +196,146 @@ function OrgAdminDashboard() {
   );
 }
 
+/** One team a Team Lead manages — its own member list, "Assign course"
+ * and "View report" (scoped to just this team), and the same
+ * add/remove-member controls the Org Admin's Teams page has. A Team
+ * Lead no longer needs to be a *member* of a team to show up here —
+ * GET /teams already returns exactly what this lead manages (every
+ * team in the org by default, or the subset their Org Admin picked —
+ * see backend's User.managed_team_ids). */
+function TeamLeadTeamCard({
+  team, members, progressById, orgSlug, router,
+}: {
+  team: { id: string; name: string; member_count: number };
+  members: AppUser[];
+  progressById: Map<string, { progress_pct: number }>;
+  orgSlug: string | null | undefined;
+  router: ReturnType<typeof useRouter>;
+}) {
+  const { data: allUsers } = useUsers();
+  const changeTeam = useChangeTeam();
+  const [addingId, setAddingId] = useState("");
+  const learners = members.filter((u) => u.role === "learner");
+  const candidates = (allUsers ?? []).filter((u) => u.team_id !== team.id);
+
+  return (
+    <div className="mb-5 rounded-lg border border-line bg-surface">
+      <div className="flex items-center justify-between border-b border-line-soft px-4 py-3">
+        <div>
+          <span className="font-head text-[14.5px] text-ink">{team.name}</span>
+          <span className="ml-2 text-[11.5px] text-ink-faint">{team.member_count} members</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => router.push(orgSlug ? `/${orgSlug}/reports?team=${team.id}` : "/reports")}
+            className="rounded-md border border-line px-2.5 py-1.5 text-[11.5px] text-ink-soft hover:bg-paper"
+          >
+            View report
+          </button>
+          <button
+            onClick={() => router.push(orgSlug ? `/${orgSlug}/courses` : "/courses")}
+            className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5"
+          >
+            <Plus size={12} className="text-white" />
+            <span className="text-[11.5px] font-medium text-white">Assign course</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2 p-4">
+        {members.map((u) => {
+          const progress = progressById.get(u.id)?.progress_pct ?? 0;
+          return (
+            <div key={u.id} className="flex items-center gap-3 rounded-lg border border-line p-3">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft">
+                <span className="font-head text-[11px] text-primary">
+                  {u.full_name.split(" ").map((n) => n[0]).join("")}
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-medium text-ink">{u.full_name}</div>
+                <div className="text-[11.5px] capitalize text-ink-faint">{u.role.replace("_", " ")}</div>
+              </div>
+              {u.role === "learner" && (
+                <>
+                  <div className="flex w-[70px] items-center gap-1.5">
+                    <div className="h-[5px] flex-1 rounded-[3px] bg-line-soft">
+                      <div
+                        className={`h-[5px] rounded-[3px] ${progress < 30 ? "bg-danger" : "bg-success"}`}
+                        style={{ width: `${progress}%` }}
+                      />
+                    </div>
+                  </div>
+                  <span className="w-[34px] text-right text-[11.5px] text-ink-faint">{progress}%</span>
+                </>
+              )}
+              <button
+                title="Remove from team"
+                onClick={() => changeTeam.mutate({ id: u.id, team_id: null })}
+                disabled={changeTeam.isPending}
+                className="shrink-0 text-ink-faint hover:text-danger"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          );
+        })}
+        {members.length === 0 && (
+          <div className="text-[12.5px] text-ink-faint">No one is on this team yet — add someone below.</div>
+        )}
+
+        <div className="mt-1 flex items-center gap-2">
+          <select
+            value={addingId}
+            onChange={(e) => setAddingId(e.target.value)}
+            className="h-8 max-w-[280px] flex-1 rounded-md border border-line-soft bg-surface px-2 text-[12.5px]"
+          >
+            <option value="">Add a user to this team…</option>
+            {candidates.map((u) => (
+              <option key={u.id} value={u.id}>{u.full_name} ({u.email})</option>
+            ))}
+          </select>
+          <button
+            disabled={!addingId || changeTeam.isPending}
+            onClick={() => changeTeam.mutate({ id: addingId, team_id: team.id }, { onSuccess: () => setAddingId("") })}
+            className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-[11.5px] font-medium text-white disabled:opacity-50"
+          >
+            <UserPlus className="h-3.5 w-3.5" /> Add
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function TeamLeadDashboard() {
   const router = useRouter();
   const { data: currentUser } = useCurrentUser();
+  // Already scoped server-side to exactly what this Team Lead manages —
+  // every team in the org by default, or their Org Admin's chosen
+  // subset (see GET /teams and User.managed_team_ids).
   const { data: teamsData, isLoading: teamsLoading } = useTeams();
   const { data: users, isLoading: usersLoading } = useUsers();
   const { data: progressData, isLoading: progressLoading } = useLearnerProgress();
-  const changeTeam = useChangeTeam();
-  const [addingId, setAddingId] = useState("");
   const loading = teamsLoading || usersLoading || progressLoading;
 
   const progressById = useMemo(
     () => new Map((progressData ?? []).map((p) => [p.user_id, p])),
     [progressData],
   );
-  const myTeamId = currentUser?.team_id ?? null;
-  const myTeam = teamsData?.find((t) => t.id === myTeamId);
-  const myMembers = useMemo(
-    () => (users ?? []).filter((u) => u.team_id === myTeamId),
-    [users, myTeamId],
-  );
-  // Everyone else in the org, pickable to add into this team — the same
-  // useChangeTeam mutation the Org Admin's Teams page uses, scoped
-  // server-side (see users.py's change_team) to only allow a Team Lead
-  // to assign into/remove from their own team.
-  const candidates = useMemo(
-    () => (users ?? []).filter((u) => u.team_id !== myTeamId),
-    [users, myTeamId],
-  );
-  const myLearners = useMemo(() => myMembers.filter((u) => u.role === "learner"), [myMembers]);
+  const teams = teamsData ?? [];
+  const membersByTeam = useMemo(() => {
+    const map = new Map<string, AppUser[]>();
+    for (const t of teams) map.set(t.id, (users ?? []).filter((u) => u.team_id === t.id));
+    return map;
+  }, [teams, users]);
+  const allMembers = useMemo(() => teams.flatMap((t) => membersByTeam.get(t.id) ?? []), [teams, membersByTeam]);
+  const allLearners = useMemo(() => allMembers.filter((u) => u.role === "learner"), [allMembers]);
 
-  const memberCount = myTeam?.member_count ?? myMembers.length;
-  const completion = avgProgress(myLearners, progressById);
-  const notStarted = myLearners.reduce((n, u) => n + (progressById.get(u.id)?.not_started_count ?? 0), 0);
-  const notStartedLearners = myLearners.filter((u) => {
+  const memberCount = allMembers.length;
+  const completion = avgProgress(allLearners, progressById);
+  const notStarted = allLearners.reduce((n, u) => n + (progressById.get(u.id)?.not_started_count ?? 0), 0);
+  const notStartedLearners = allLearners.filter((u) => {
     const p = progressById.get(u.id);
     return p && p.assigned_count > 0 && p.progress_pct === 0;
   });
@@ -257,87 +363,28 @@ function TeamLeadDashboard() {
           </div>
         )}
 
-        <div className="mb-2 flex items-center justify-between">
-          <span className="font-head text-[14.5px] text-ink">Your team</span>
-          <button
-            onClick={() => router.push(currentUser?.org_slug ? `/${currentUser.org_slug}/courses` : "/courses")}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-primary rounded-md"
-          >
-            <Plus size={12} className="text-white" />
-            <span className="text-[11.5px] text-white font-medium">Assign course</span>
-          </button>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          {myMembers.map((u) => {
-            const progress = progressById.get(u.id)?.progress_pct ?? 0;
-            return (
-              <div key={u.id} className="flex items-center gap-3 p-3 bg-surface border border-line rounded-lg">
-                <div className="w-8 h-8 rounded-full bg-primary-soft flex items-center justify-center shrink-0">
-                  <span className="font-head text-[11px] text-primary">
-                    {u.full_name.split(" ").map((n) => n[0]).join("")}
-                  </span>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-[13px] text-ink font-medium">{u.full_name}</div>
-                  <div className="text-[11.5px] text-ink-faint capitalize">{u.role.replace("_", " ")}</div>
-                </div>
-                {u.role === "learner" && (
-                  <>
-                    <div className="w-[70px] flex items-center gap-1.5">
-                      <div className="flex-1 h-[5px] bg-line-soft rounded-[3px]">
-                        <div
-                          className={`h-[5px] rounded-[3px] ${progress < 30 ? "bg-danger" : "bg-success"}`}
-                          style={{ width: `${progress}%` }}
-                        />
-                      </div>
-                    </div>
-                    <span className="text-[11.5px] text-ink-faint w-[34px] text-right">{progress}%</span>
-                  </>
-                )}
-                {myTeamId && (
-                  <button
-                    title="Remove from team"
-                    onClick={() => changeTeam.mutate({ id: u.id, team_id: null })}
-                    disabled={changeTeam.isPending}
-                    className="shrink-0 text-ink-faint hover:text-danger"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            );
-          })}
-          {myMembers.length === 0 && (
-            <div className="text-[12.5px] text-ink-faint">
-              No one is on your team yet — add someone below, or ask your Org Admin to add members under Users &amp; Access.
-            </div>
+        <div className="mb-3 flex items-center justify-between">
+          <span className="font-head text-[14.5px] text-ink">Your teams</span>
+          {teams.length > 0 && (
+            <button
+              onClick={() => router.push(currentUser?.org_slug ? `/${currentUser.org_slug}/reports` : "/reports")}
+              className="text-[11.5px] text-primary"
+            >
+              View combined report
+            </button>
           )}
         </div>
 
-        {myTeamId ? (
-          <div className="mt-3 flex items-center gap-2">
-            <select
-              value={addingId}
-              onChange={(e) => setAddingId(e.target.value)}
-              className="h-8 max-w-[280px] flex-1 rounded-md border border-line-soft bg-surface px-2 text-[12.5px]"
-            >
-              <option value="">Add a user to your team…</option>
-              {candidates.map((u) => (
-                <option key={u.id} value={u.id}>{u.full_name} ({u.email})</option>
-              ))}
-            </select>
-            <button
-              disabled={!addingId || changeTeam.isPending}
-              onClick={() => changeTeam.mutate({ id: addingId, team_id: myTeamId }, { onSuccess: () => setAddingId("") })}
-              className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-[11.5px] font-medium text-white disabled:opacity-50"
-            >
-              <UserPlus className="h-3.5 w-3.5" /> Add
-            </button>
-          </div>
-        ) : (
-          <p className="mt-3 text-[11.5px] text-ink-faint">
-            You aren&apos;t assigned to a team yet — ask your Org Admin to set you up as a Team Lead on a team first.
+        {teams.map((t) => (
+          <TeamLeadTeamCard
+            key={t.id} team={t} members={membersByTeam.get(t.id) ?? []} progressById={progressById}
+            orgSlug={currentUser?.org_slug} router={router}
+          />
+        ))}
+        {teams.length === 0 && (
+          <p className="text-[11.5px] text-ink-faint">
+            You don&apos;t manage any team yet — ask your Org Admin to create one, or to give you access to an
+            existing one under Users &amp; Access.
           </p>
         )}
       </div>

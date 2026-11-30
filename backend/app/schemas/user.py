@@ -130,6 +130,22 @@ class UpdateTeamRequest(BaseModel):
     team_id: uuid.UUID | None  # null moves the user to "no team"
 
 
+class BulkUpdateTeamRequest(BaseModel):
+    """Assign or unassign several users to/from a team in one call — the
+    Teams page's multi-select "Assign"/"Unassign" action, instead of one
+    PATCH /{user_id}/team per row."""
+    user_ids: list[uuid.UUID] = Field(min_length=1)
+    team_id: uuid.UUID | None  # null unassigns every listed user
+
+
+class ManagedTeamsUpdate(BaseModel):
+    """Org-Admin-only: which teams a specific Team Lead can see and
+    manage — see User.managed_team_ids's docstring. null resets them
+    back to the default (every team in the org); an explicit list
+    (including []) narrows them to exactly those teams."""
+    team_ids: list[uuid.UUID] | None = None
+
+
 class UpdateUserStatusRequest(BaseModel):
     """Suspend/reactivate — distinct from DELETE (which deactivates,
     a one-way soft delete). Only ACTIVE and SUSPENDED are valid targets
@@ -163,6 +179,10 @@ class UserOut(BaseModel):
     status: UserStatus
     team_id: uuid.UUID | None
     team_name: str | None = None  # filled in by the endpoint via a join, not stored on the row
+    # Only meaningful when role == "team_lead" — see User.managed_team_ids's
+    # docstring. null = sees/manages every team in the org (the default);
+    # a list (possibly empty) = restricted to exactly these team ids.
+    managed_team_ids: list[uuid.UUID] | None = None
     city: str | None = None
     country: str | None = None
     pincode: str | None = None

@@ -10,6 +10,7 @@ from app.models.team import Team
 from app.models.user import User
 from app.schemas.team import TeamCreate, TeamOut, TeamSkillCoverage, TeamUpdate
 from app.services import dashboard_service
+from app.services.permission_service import visible_team_ids
 
 router = APIRouter(prefix="/api/v1/teams", tags=["teams"])
 
@@ -31,13 +32,20 @@ async def list_teams(db: AsyncSession = Depends(get_db), current_user: User = De
     """
     Every list endpoint filters by org_id from the authenticated user's
     token — never from a query param the client could tamper with.
+
+    A Team Lead sees every team in the org by default (visible_team_ids
+    is None) — same as an Org Admin — unless their Org Admin has
+    narrowed them to a specific subset via managed_team_ids.
     """
-    result = await db.execute(
+    team_ids = visible_team_ids(current_user)
+    query = (
         select(Team, func.count(User.id).label("member_count"))
         .outerjoin(User, User.team_id == Team.id)
         .where(Team.org_id == current_user.org_id)
-        .group_by(Team.id)
     )
+    if team_ids is not None:
+        query = query.where(Team.id.in_(team_ids))
+    result = await db.execute(query.group_by(Team.id))
     return [TeamOut(id=t.id, name=t.name, member_count=count) for t, count in result.all()]
 
 

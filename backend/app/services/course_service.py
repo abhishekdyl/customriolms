@@ -30,7 +30,7 @@ from app.schemas.question import QuestionLearnerOut
 # disagree about what "completed" means.
 from app.services import course_rating_service, learn_service as progress_svc
 from app.services import scorm_service, storage_service
-from app.services.permission_service import is_team_scoped
+from app.services.permission_service import visible_team_ids
 
 
 async def _validate_ids_belong_to_org(db: AsyncSession, model, ids: list[uuid.UUID], org_id: uuid.UUID, label: str) -> None:
@@ -624,12 +624,14 @@ async def list_enrolled(db: AsyncSession, course: Course, viewer: User) -> list[
     Admin and the course's own teacher — see _course_participants) into
     the actual list of enrolled participants, each with their own
     progress — the "who's actually enrolled" view a count badge can't
-    answer. A Team Lead only sees their own team's members; an Org Admin
-    sees everyone."""
+    answer. A Team Lead only sees their own team(s)' members (every team
+    they manage, by default every team in the org); an Org Admin sees
+    everyone."""
     overrides = await _due_overrides_map(db, course.id)
+    team_ids = visible_team_ids(viewer)
     out: list[EnrolledLearnerOut] = []
     for user, team_name, via, as_role in await _course_participants(db, course):
-        if is_team_scoped(viewer) and user.team_id != viewer.team_id:
+        if team_ids is not None and user.team_id not in team_ids:
             continue
         done = await progress_svc.completed_map(db, user.id)
         pct, _, _ = progress_svc.course_progress(course, done)
@@ -798,9 +800,10 @@ async def list_module_progress(db: AsyncSession, course: Course, viewer: User) -
         ModuleSummaryOut(id=m.id, title=m.title, type=m.type.value, required=m.required) for m in modules
     ]
 
+    team_ids = visible_team_ids(viewer)
     learners: list[LearnerModuleProgressOut] = []
     for user, team_name, _via, _as_role in await _course_participants(db, course):
-        if is_team_scoped(viewer) and user.team_id != viewer.team_id:
+        if team_ids is not None and user.team_id not in team_ids:
             continue
         done = await progress_svc.completed_map(db, user.id)
         pct, _, _ = progress_svc.course_progress(course, done)
@@ -878,9 +881,10 @@ async def list_gradebook(db: AsyncSession, course: Course, viewer: User) -> Grad
         for user_id, module_id, best_score in best_rows.all():
             best_by_user.setdefault(user_id, {})[module_id] = best_score
 
+    team_ids = visible_team_ids(viewer)
     learners: list[GradebookRowOut] = []
     for user, team_name, _via, _as_role in await _course_participants(db, course):
-        if is_team_scoped(viewer) and user.team_id != viewer.team_id:
+        if team_ids is not None and user.team_id not in team_ids:
             continue
         grade, graded_count = _weighted_grade(gradable, best_by_user.get(user.id, {}))
         learners.append(GradebookRowOut(
@@ -904,9 +908,10 @@ async def list_quiz_attempts(db: AsyncSession, course: Course, viewer: User) -> 
         .where(Module.course_id == course.id, QuizAttempt.org_id == course.org_id)
         .order_by(QuizAttempt.created_at.desc())
     )
+    team_ids = visible_team_ids(viewer)
     out: list[QuizAttemptOut] = []
     for attempt, user, module_title in rows.all():
-        if is_team_scoped(viewer) and user.team_id != viewer.team_id:
+        if team_ids is not None and user.team_id not in team_ids:
             continue
         out.append(QuizAttemptOut(
             id=attempt.id, user_id=user.id, user_name=user.full_name, user_email=user.email,
@@ -931,9 +936,10 @@ async def list_attempt_overrides(db: AsyncSession, course: Course, viewer: User)
         .join(User, User.id == ModuleAttemptOverride.user_id)
         .where(Module.course_id == course.id, ModuleAttemptOverride.org_id == course.org_id, ModuleAttemptOverride.extra_attempts > 0)
     )
+    team_ids = visible_team_ids(viewer)
     out = []
     for override, team_id in rows.all():
-        if is_team_scoped(viewer) and team_id != viewer.team_id:
+        if team_ids is not None and team_id not in team_ids:
             continue
         out.append(AttemptOverrideOut(module_id=override.module_id, user_id=override.user_id, extra_attempts=override.extra_attempts))
     return out

@@ -16,7 +16,7 @@ from app.schemas.notification import BroadcastPreviewOut, BroadcastResultOut, Br
 from app.services import live_class_service as svc
 from app.services import whatsapp_service as wa_svc
 from app.services.notification_service import get_owned
-from app.services.permission_service import is_team_scoped
+from app.services.permission_service import is_team_scoped, visible_team_ids
 
 router = APIRouter(prefix="/api/v1/live-classes", tags=["live-classes"])
 
@@ -51,18 +51,20 @@ async def _to_out(db: AsyncSession, lc: LiveClass) -> LiveClassOut:
 def _enforce_team_scope(body: LiveClassIn, user: User, existing_course_id: uuid.UUID | None = None) -> None:
     """A team-scoped instructor (Team Lead, or a custom role with
     OWN_TEAM scope) granted live_classes.manage can schedule classes
-    for their own team's reach only — never "all" (that would blast
-    the whole org), and only for courses/users/teams within their own
-    team. Org/Super Admin are never team-scoped, so this is a no-op
-    for them."""
+    for their own team(s)' reach only — never "all" (that would blast
+    the whole org), and only for courses/users/teams within a team they
+    manage (by default, for a Team Lead, every team in the org — see
+    permission_service.visible_team_ids). Org/Super Admin are never
+    team-scoped, so this is a no-op for them."""
     if not is_team_scoped(user):
         return
+    team_ids = visible_team_ids(user)
     if body.target_scope == "all":
         raise HTTPException(status_code=403, detail="Only an Org Admin can schedule a live class for the whole org")
-    if body.target_scope == "individual" and user.team_id is None:
-        raise HTTPException(status_code=403, detail="You're not assigned to a team, so you can't pick individual users")
-    if body.target_scope == "team" and body.team_id != user.team_id:
-        raise HTTPException(status_code=403, detail="You can only target your own team")
+    if body.target_scope == "individual" and team_ids == []:
+        raise HTTPException(status_code=403, detail="You don't manage any team, so you can't pick individual users")
+    if body.target_scope == "team" and team_ids is not None and body.team_id not in team_ids:
+        raise HTTPException(status_code=403, detail="You can only target a team you manage")
 
 
 @router.get("/providers", response_model=list[str])

@@ -4,7 +4,7 @@ import { Plus, Pencil, Trash2, Users as UsersIcon, ChevronDown, ChevronUp, X, Us
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useTeams, useCreateTeam, useRenameTeam, useDeleteTeam } from "@/lib/hooks/use-teams";
-import { useUsers, useChangeTeam } from "@/lib/hooks/use-users";
+import { useUsers, useChangeTeam, useBulkChangeTeam } from "@/lib/hooks/use-users";
 import { ApiError } from "@/lib/api-client";
 
 function errorText(e: unknown, fallback: string) {
@@ -16,49 +16,83 @@ function errorText(e: unknown, fallback: string) {
  * from the same org-wide useUsers() list the Users & Access page and
  * the Team Lead's own "My Team" dashboard already fetch — by team_id,
  * not by name, since team names aren't guaranteed unique) plus controls
- * to assign an existing org user into this team or remove one from it.
- * Both just call useChangeTeam — the same mutation the Users page's
- * bulk "Move to team" bar uses — there was previously no UI anywhere on
- * this page to call it at all, which is why assign/unassign looked
- * broken: the capability existed end-to-end, nothing on this page
- * exposed it.
+ * to assign existing org users into this team or remove them from it —
+ * one at a time (the dropdown/single-remove, kept for a quick single
+ * change) or several at once via the checkboxes + bulk bar below, which
+ * both call useBulkChangeTeam (PATCH /users/bulk-team) in one request
+ * instead of one PATCH per selected user.
  */
 function TeamMembers({ teamId }: { teamId: string }) {
   const { data: users, isLoading } = useUsers();
   const changeTeam = useChangeTeam();
+  const bulkChangeTeam = useBulkChangeTeam();
   const [addingId, setAddingId] = useState("");
+  const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
+  const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
 
   if (isLoading) return <p className="px-4 pb-3 text-xs text-ink-faint">Loading members…</p>;
 
   const members = (users ?? []).filter((u) => u.team_id === teamId);
   const candidates = (users ?? []).filter((u) => u.team_id !== teamId);
 
+  const toggle = (list: string[], setList: (v: string[]) => void, id: string) =>
+    setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+
+  const removeSelected = () => {
+    bulkChangeTeam.mutate(
+      { user_ids: selectedMembers, team_id: null },
+      { onSuccess: () => setSelectedMembers([]), onError: (e) => alert(errorText(e, "Couldn't remove the selected members — try again.")) },
+    );
+  };
+  const addSelected = () => {
+    bulkChangeTeam.mutate(
+      { user_ids: selectedCandidates, team_id: teamId },
+      { onSuccess: () => setSelectedCandidates([]), onError: (e) => alert(errorText(e, "Couldn't add the selected users — try again.")) },
+    );
+  };
+
   return (
     <div className="border-t border-line-soft px-4 py-3">
       {members.length === 0 ? (
         <p className="mb-2 text-xs text-ink-faint">No members yet.</p>
       ) : (
-        <div className="mb-3 flex flex-col gap-1.5">
-          {members.map((m) => (
-            <div key={m.id} className="flex items-center justify-between rounded-md bg-bg px-2.5 py-1.5">
-              <div>
-                <span className="text-[12.5px] text-ink">{m.full_name}</span>
-                <span className="ml-2 text-[11px] text-ink-faint">{m.email}</span>
+        <>
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[11px] text-ink-faint">{selectedMembers.length > 0 ? `${selectedMembers.length} selected` : "Members"}</span>
+            {selectedMembers.length > 0 && (
+              <Button size="sm" variant="secondary" disabled={bulkChangeTeam.isPending} onClick={removeSelected}>
+                {bulkChangeTeam.isPending ? "Removing…" : `Remove ${selectedMembers.length} selected`}
+              </Button>
+            )}
+          </div>
+          <div className="mb-3 flex flex-col gap-1.5">
+            {members.map((m) => (
+              <div key={m.id} className="flex items-center justify-between rounded-md bg-bg px-2.5 py-1.5">
+                <label className="flex min-w-0 items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={selectedMembers.includes(m.id)}
+                    onChange={() => toggle(selectedMembers, setSelectedMembers, m.id)}
+                    className="h-3.5 w-3.5 rounded border-line shrink-0"
+                  />
+                  <span className="truncate text-[12.5px] text-ink">{m.full_name}</span>
+                  <span className="truncate text-[11px] text-ink-faint">{m.email}</span>
+                </label>
+                <button
+                  title="Remove from team"
+                  onClick={() => changeTeam.mutate(
+                    { id: m.id, team_id: null },
+                    { onError: (e) => alert(errorText(e, "Couldn't remove this member — try again.")) },
+                  )}
+                  disabled={changeTeam.isPending}
+                  className="shrink-0 text-ink-faint hover:text-danger"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
-              <button
-                title="Remove from team"
-                onClick={() => changeTeam.mutate(
-                  { id: m.id, team_id: null },
-                  { onError: (e) => alert(errorText(e, "Couldn't remove this member — try again.")) },
-                )}
-                disabled={changeTeam.isPending}
-                className="text-ink-faint hover:text-danger"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        </>
       )}
 
       <div className="flex items-center gap-2">
@@ -84,6 +118,33 @@ function TeamMembers({ teamId }: { teamId: string }) {
           <UserPlus className="h-3.5 w-3.5" /> Add
         </Button>
       </div>
+
+      {candidates.length > 0 && (
+        <div className="mt-3">
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-[11px] text-ink-faint">Or select several to add at once</span>
+            {selectedCandidates.length > 0 && (
+              <Button size="sm" disabled={bulkChangeTeam.isPending} onClick={addSelected}>
+                {bulkChangeTeam.isPending ? "Adding…" : `Add ${selectedCandidates.length} selected`}
+              </Button>
+            )}
+          </div>
+          <div className="flex max-h-[180px] flex-col gap-1 overflow-y-auto rounded-md border border-line-soft p-1.5">
+            {candidates.map((u) => (
+              <label key={u.id} className="flex items-center gap-2 rounded px-1.5 py-1 hover:bg-bg">
+                <input
+                  type="checkbox"
+                  checked={selectedCandidates.includes(u.id)}
+                  onChange={() => toggle(selectedCandidates, setSelectedCandidates, u.id)}
+                  className="h-3.5 w-3.5 rounded border-line shrink-0"
+                />
+                <span className="truncate text-[12px] text-ink">{u.full_name}</span>
+                <span className="truncate text-[11px] text-ink-faint">{u.email}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

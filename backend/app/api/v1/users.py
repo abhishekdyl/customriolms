@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, require_capability
+from app.api.deps import get_current_user, require_capability, require_role
 from app.core.database import get_db
 from app.core.phone import normalize_phone
 from app.core.security import create_access_token, create_refresh_token, hash_password
@@ -17,8 +17,10 @@ from app.schemas.user import (
     AcceptInviteRequest,
     AdminUpdateUserRequest,
     BulkInviteResult,
+    BulkUpdateTeamRequest,
     InviteUserRequest,
     LearnerProgressOut,
+    ManagedTeamsUpdate,
     UpdateRoleRequest,
     UpdateTeamRequest,
     UpdateUserStatusRequest,
@@ -29,7 +31,7 @@ from app.services import audit_log_service, custom_role_service, dashboard_servi
 from app.services import permission_service
 from app.services import profile_field_service
 from app.services.invite_service import bulk_invite_from_csv, invite_user
-from app.services.permission_service import is_team_scoped
+from app.services.permission_service import is_team_scoped, visible_team_ids
 
 # An Org Admin can impersonate a lower-privileged account to see exactly
 # what that person sees ("login as") — never another Org Admin and never
@@ -115,10 +117,12 @@ async def get_learner_progress(db: AsyncSession = Depends(get_db), current_user:
 @router.post("/invite", response_model=UserOut, dependencies=[Depends(require_capability("users.invite"))])
 async def invite_single_user(body: InviteUserRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     # A Team Lead — or a custom role scoped to "own team" — can only
-    # invite into their own team, enforced here, not just assumed from
-    # the frontend not offering other teams.
-    if is_team_scoped(current_user) and body.team_id != current_user.team_id:
-        raise HTTPException(status_code=403, detail="You can only invite into your own team")
+    # invite into a team they manage (by default, for a Team Lead, every
+    # team in the org), enforced here, not just assumed from the
+    # frontend not offering other teams.
+    team_ids = visible_team_ids(current_user)
+    if team_ids is not None and body.team_id not in team_ids:
+        raise HTTPException(status_code=403, detail="You can only invite into a team you manage")
 
     await _check_custom_role_belongs_to_org(db, body.custom_role_id, current_user.org_id)
     org = await _get_org_or_404(db, current_user.org_id)
@@ -213,16 +217,18 @@ async def change_team(user_id: uuid.UUID, body: UpdateTeamRequest, db: AsyncSess
 
     A Team Lead — or a custom role scoped to "own team" — holds
     users.manage_team too (see permission_service's docstring on it),
-    but only to manage their OWN team's membership: they may assign
-    someone INTO their own team, or remove someone who's currently IN
-    their own team, never touch any other team. Same spirit as
+    but only to manage a team they actually see (visible_team_ids — by
+    default, for a Team Lead, every team in the org): they may assign
+    someone INTO a team they manage, or remove someone who's currently
+    IN one, never touch any other team. Same spirit as
     invite_single_user's own-team check above."""
     user = await _get_user_or_404(db, user_id, current_user.org_id)
-    if is_team_scoped(current_user):
-        if body.team_id not in (current_user.team_id, None):
-            raise HTTPException(status_code=403, detail="You can only assign users into your own team")
-        if body.team_id is None and user.team_id != current_user.team_id:
-            raise HTTPException(status_code=403, detail="You can only remove users from your own team")
+    team_ids = visible_team_ids(current_user)
+    if team_ids is not None:
+        if body.team_id is not None and body.team_id not in team_ids:
+            raise HTTPException(status_code=403, detail="You can only assign users into a team you manage")
+        if body.team_id is None and user.team_id not in team_ids:
+            raise HTTPException(status_code=403, detail="You can only remove users from a team you manage")
     if body.team_id is not None:
         team_check = await db.execute(select(Team).where(Team.id == body.team_id, Team.org_id == current_user.org_id))
         if team_check.scalar_one_or_none() is None:
@@ -234,6 +240,80 @@ async def change_team(user_id: uuid.UUID, body: UpdateTeamRequest, db: AsyncSess
         team_row = await db.execute(select(Team.name).where(Team.id == user.team_id))
         team_name = team_row.scalar_one_or_none()
     return _user_out(user, team_name, getattr(current_user, "_team_lead_capabilities", None), getattr(current_user, "_learner_capabilities", None))
+
+
+@router.patch("/bulk-team", response_model=list[UserOut], dependencies=[Depends(require_capability("users.manage_team"))])
+async def bulk_change_team(body: BulkUpdateTeamRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Assign or unassign several users to/from one team at once — the
+    Teams page's multi-select action, instead of one PATCH
+    /{user_id}/team per row. Same scoping rule as the single-user
+    endpoint above, just checked once up front and then applied to
+    every row in a single commit."""
+    team_ids = visible_team_ids(current_user)
+    if team_ids is not None and body.team_id is not None and body.team_id not in team_ids:
+        raise HTTPException(status_code=403, detail="You can only assign users into a team you manage")
+    if body.team_id is not None:
+        team_check = await db.execute(select(Team).where(Team.id == body.team_id, Team.org_id == current_user.org_id))
+        if team_check.scalar_one_or_none() is None:
+            raise HTTPException(status_code=404, detail="Team not found")
+
+    result = await db.execute(select(User).where(User.id.in_(body.user_ids), User.org_id == current_user.org_id))
+    users = list(result.scalars().all())
+    if len(users) != len(set(body.user_ids)):
+        raise HTTPException(status_code=404, detail="One or more users not found")
+
+    if body.team_id is None and team_ids is not None:
+        outside = [u for u in users if u.team_id not in team_ids]
+        if outside:
+            raise HTTPException(status_code=403, detail="You can only remove users from a team you manage")
+
+    for user in users:
+        user.team_id = body.team_id
+    await db.commit()
+
+    out: list[UserOut] = []
+    tl_caps = getattr(current_user, "_team_lead_capabilities", None)
+    l_caps = getattr(current_user, "_learner_capabilities", None)
+    bulk_team_name = None
+    if body.team_id is not None:
+        team_row = await db.execute(select(Team.name).where(Team.id == body.team_id))
+        bulk_team_name = team_row.scalar_one_or_none()
+    for user in users:
+        await db.refresh(user)
+        out.append(_user_out(user, bulk_team_name, tl_caps, l_caps))
+    return out
+
+
+@router.patch(
+    "/{user_id}/managed-teams", response_model=UserOut,
+    dependencies=[Depends(require_role(RoleName.ORG_ADMIN))],
+)
+async def set_managed_teams(user_id: uuid.UUID, body: ManagedTeamsUpdate, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Org-Admin-only: narrows (or, with team_ids=null, resets) which
+    teams a specific Team Lead can see and manage — see
+    User.managed_team_ids's docstring. Reserved to the fixed Org Admin
+    role itself (require_role, not require_capability) — same security
+    philosophy as custom_roles.py's own role-definition endpoints:
+    scoping another user's reach is an administrative decision, not
+    something a delegated capability should be able to hand itself."""
+    user = await _get_user_or_404(db, user_id, current_user.org_id)
+    if user.role != RoleName.TEAM_LEAD:
+        raise HTTPException(status_code=400, detail="Only a Team Lead's managed teams can be restricted this way")
+    if body.team_ids is not None:
+        result = await db.execute(
+            select(Team.id).where(Team.org_id == current_user.org_id, Team.id.in_(body.team_ids))
+        )
+        valid_ids = {row[0] for row in result.all()}
+        if valid_ids != set(body.team_ids):
+            raise HTTPException(status_code=404, detail="One or more teams not found")
+    user.managed_team_ids = body.team_ids
+    await db.commit()
+    user = await _get_user_or_404(db, user_id, current_user.org_id)
+    managed_team_name = None
+    if user.team_id is not None:
+        team_row = await db.execute(select(Team.name).where(Team.id == user.team_id))
+        managed_team_name = team_row.scalar_one_or_none()
+    return _user_out(user, managed_team_name, getattr(current_user, "_team_lead_capabilities", None), getattr(current_user, "_learner_capabilities", None))
 
 
 @router.patch("/{user_id}/status", response_model=UserOut, dependencies=[Depends(require_capability("users.manage_status"))])

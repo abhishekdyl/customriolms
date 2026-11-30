@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Award, BarChart3, CheckCircle2, Download, GraduationCap, Users } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Award, BarChart3, CheckCircle2, Download, GraduationCap, Users, X } from "lucide-react";
 import { Topbar } from "@/components/shell/topbar";
 import { useReports } from "@/lib/hooks/use-reports";
+import { useTeams } from "@/lib/hooks/use-teams";
 import type { CoursePerformance } from "@/lib/types";
 
 const RANGE_OPTIONS = [
@@ -78,19 +80,39 @@ function exportCoursesCsv(courses: CoursePerformance[]) {
  * trend, all computed live from real course/module/quiz/certificate data
  * (see report_service.py — nothing here is estimated). */
 export default function ReportsPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const teamId = searchParams.get("team");
+  const { data: teams } = useTeams();
+  const teamName = teamId ? teams?.find((t) => t.id === teamId)?.name : null;
+
   const [days, setDays] = useState(14);
-  const { data, isLoading } = useReports(days);
+  const { data, isLoading } = useReports(days, teamId);
   const overview = data?.overview;
   const courses = data?.courses ?? [];
+
+  const clearTeamFilter = () => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("team");
+    router.push(params.toString() ? `?${params.toString()}` : "?");
+  };
 
   return (
     <div className="flex h-screen min-w-0 flex-1 flex-col">
       <Topbar title="Reports & Analytics" />
       <div className="flex-1 overflow-auto p-5 md:p-8">
+        {teamId && (
+          <div className="mb-4 flex items-center gap-2 rounded-md bg-primary-soft px-3 py-2 text-[12.5px] text-ink">
+            Showing just <span className="font-medium">{teamName ?? "this team"}</span>&apos;s report.
+            <button onClick={clearTeamFilter} className="ml-auto flex items-center gap-1 text-primary">
+              <X className="h-3 w-3" /> Clear filter
+            </button>
+          </div>
+        )}
         <div className="mb-5 flex items-center justify-between">
           <p className="max-w-[640px] text-[11.5px] text-ink-faint">
             How the org is actually doing — completion, grades and certificates, computed live from course and quiz
-            data. A Team Lead sees only their own team here.
+            data. A Team Lead sees every team they manage here (by default every team in the org).
           </p>
           <div className="flex gap-1.5">
             {RANGE_OPTIONS.map((r) => (

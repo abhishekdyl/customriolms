@@ -73,6 +73,29 @@ export function useChangeTeam() {
   });
 }
 
+/** Assign or unassign several users to/from one team in a single call —
+ * the Teams page's multi-select action. */
+export function useBulkChangeTeam() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ user_ids, team_id }: { user_ids: string[]; team_id: string | null }) =>
+      api.patch<AppUser[]>("/api/v1/users/bulk-team", { user_ids, team_id }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
+
+/** Org-Admin-only: narrows (or, with team_ids=null, resets) which teams
+ * a specific Team Lead can see and manage — see the backend's
+ * User.managed_team_ids docstring. */
+export function useSetManagedTeams() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, team_ids }: { id: string; team_ids: string[] | null }) =>
+      api.patch<AppUser>(`/api/v1/users/${id}/managed-teams`, { team_ids }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
+
 export function useUpdateUserStatus() {
   const qc = useQueryClient();
   return useMutation({

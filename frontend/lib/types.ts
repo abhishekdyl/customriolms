@@ -140,6 +140,11 @@ export interface AppUser {
   status: "invited" | "active" | "suspended" | "deactivated";
   team_id: string | null;
   team_name: string | null;
+  // Only meaningful when role === "team_lead". null = sees/manages every
+  // team in the org (the default); a list (possibly empty) = restricted
+  // to exactly these team ids — see the backend's
+  // User.managed_team_ids docstring.
+  managed_team_ids?: string[] | null;
   city?: string | null;
   country?: string | null;
   pincode?: string | null;
