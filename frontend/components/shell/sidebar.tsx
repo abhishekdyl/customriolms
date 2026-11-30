@@ -14,9 +14,10 @@ type NavItem = { href: string; label: string; icon: typeof Users; capability?: s
 // each role gets its OWN nav, not a filtered subset of one big list.
 // Super Admin in particular does NOT see Teams/Courses/Users — those
 // are a customer org's own screens, not the platform's. `capability`
-// is only used for the "custom" role below — see navItemsFor — and is
-// ignored for every built-in role (they're fixed, per the user's own
-// call: built-in roles' nav/behavior never changes).
+// is read for "custom" AND "team_lead" (see navItemsFor) — a Team
+// Lead's capabilities can be customized per-org since the built-in-role
+// capability overrides feature, so their nav needs to reflect that too,
+// not stay frozen to what _TEAM_LEAD_CAPABILITIES grants by default.
 const navByRole: Record<RoleName, NavItem[]> = {
   super_admin: [
     { href: "/organizations", label: "Organizations", icon: Building2 },
@@ -60,21 +61,55 @@ const navByRole: Record<RoleName, NavItem[]> = {
   custom: [],
 };
 
-/** org_admin's nav, filtered to what `capabilities` actually grants.
- * `capabilities === null` means "every capability" (shouldn't happen
- * for a custom-role user, but treated as "show everything" just in
- * case rather than hiding the whole sidebar). "Roles" is excluded
- * outright — defining roles is ORG_ADMIN-only, never delegatable (see
- * the custom_roles router's privilege-escalation guard). */
+// Never delegatable to anyone but the fixed Org Admin role itself —
+// excluded from both a custom role's filtered nav and a Team Lead's,
+// however broad their capabilities get (see custom_roles.py's own
+// role-definition privilege-escalation guard for the same rule
+// server-side).
+const ORG_ADMIN_ONLY_HREFS = new Set(["/roles", "/billing", "/support"]);
+
+// A Team Lead's /teams and /users pages aren't /dashboard's "My Team"
+// — they're the Org Admin's own org-wide team/user management screens.
+// Even if an Org Admin grants a Team Lead the underlying teams.view/
+// users.view capability (so server-side endpoints work for things like
+// the "My Team" page's own add/remove-member controls), their sidebar
+// keeps using "My Team" for that, not a second, org-wide-shaped page —
+// so these two stay off a Team Lead's nav regardless of capabilities.
+const TEAM_LEAD_HIDDEN_HREFS = new Set(["/teams", "/users"]);
+
+function capabilityUnlocks(item: NavItem, capabilities: string[] | null | undefined): boolean {
+  if (!item.capability) return true;
+  if (!capabilities) return true; // null = every capability
+  const required = Array.isArray(item.capability) ? item.capability : [item.capability];
+  return required.some((cap) => capabilities.includes(cap));
+}
+
+/** org_admin's nav, filtered to what `capabilities` actually grants —
+ * used for both a custom role and (since the built-in-role capability
+ * overrides feature) a Team Lead, whose underlying capabilities can
+ * now differ from the hardcoded default too. `capabilities === null`
+ * means "every capability" (shouldn't happen for either role, but
+ * treated as "show everything" just in case rather than hiding the
+ * whole sidebar). */
 function navItemsFor(role: RoleName, capabilities: string[] | null | undefined): NavItem[] {
-  if (role !== "custom") return navByRole[role];
-  return navByRole.org_admin.filter((item) => {
-    if (item.href === "/roles" || item.href === "/billing" || item.href === "/support") return false;
-    if (!item.capability) return true;
-    if (!capabilities) return true;
-    const required = Array.isArray(item.capability) ? item.capability : [item.capability];
-    return required.some((cap) => capabilities.includes(cap));
-  });
+  if (role === "custom") {
+    return navByRole.org_admin.filter((item) => !ORG_ADMIN_ONLY_HREFS.has(item.href) && capabilityUnlocks(item, capabilities));
+  }
+  if (role === "team_lead") {
+    // Dashboard/Courses/Reports always show (team_lead's own base
+    // list); anything else org_admin's nav offers shows too, exactly
+    // when this Team Lead's own capabilities unlock it — e.g. granting
+    // live_classes.manage via Roles now actually surfaces Live Classes
+    // here, instead of the capability working server-side with no way
+    // to reach it in the UI at all.
+    const extras = navByRole.org_admin.filter(
+      (item) => !ORG_ADMIN_ONLY_HREFS.has(item.href) && !TEAM_LEAD_HIDDEN_HREFS.has(item.href)
+        && !navByRole.team_lead.some((base) => base.href === item.href)
+        && capabilityUnlocks(item, capabilities),
+    );
+    return [...navByRole.team_lead, ...extras];
+  }
+  return navByRole[role];
 }
 
 export function Sidebar() {
