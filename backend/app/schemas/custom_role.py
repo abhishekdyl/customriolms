@@ -90,3 +90,22 @@ class RoleArchetypeOut(BaseModel):
     description: str
     scope: str
     capabilities: list[str]
+
+
+class BuiltinRoleOut(BaseModel):
+    """Team Lead or Learner, as an editable row on the Roles page — see
+    Org.team_lead_capabilities/learner_capabilities's docstring. Unlike
+    CustomRoleOut this isn't backed by its own table row; it's always
+    computed fresh from the org's two override columns (null or not)."""
+    role: str  # "team_lead" | "learner"
+    label: str
+    capabilities: list[str]  # EFFECTIVE set — the override if one is set, else default_capabilities
+    default_capabilities: list[str]  # the hardcoded default this role would have with no override at all
+    is_customized: bool  # True iff this org has ever saved an override for this role (even an empty one)
+
+
+class BuiltinRoleUpdate(BaseModel):
+    # None clears the override (back to "follow the hardcoded default").
+    # [] is a deliberate, different choice: zero capabilities, saved
+    # explicitly — see Org's docstring on why these aren't the same thing.
+    capabilities: list[str] | None = None

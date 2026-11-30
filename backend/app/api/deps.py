@@ -147,11 +147,26 @@ async def _validate_token(token: str, db: AsyncSession, allow_trial_suspended: b
     # and is never suspended, but they're excluded here too, defensively.
     if user.role != RoleName.SUPER_ADMIN:
         org_result = await db.execute(
-            select(Org.status, Org.trial_ends_at, Org.suspension_reason).where(Org.id == user.org_id)
+            select(
+                Org.status, Org.trial_ends_at, Org.suspension_reason,
+                Org.team_lead_capabilities, Org.learner_capabilities,
+            ).where(Org.id == user.org_id)
         )
         org_row = org_result.first()
         if org_row is not None:
-            org_status, trial_ends_at, suspension_reason = org_row
+            org_status, trial_ends_at, suspension_reason, team_lead_caps, learner_caps = org_row
+            # Transient (not a mapped column) — read via getattr(user,
+            # "_team_lead_capabilities", None) by anything that computes
+            # this user's effective capabilities later in the same
+            # request (permission_service.user_capabilities's two
+            # override params), so no second Org query is needed just
+            # for that. Only ever set here, on the request's own
+            # authenticated user — never assume it's present on a User
+            # object fetched any other way (e.g. another user being
+            # looked up/listed), and getattr(..., None) everywhere else
+            # reflects that.
+            user._team_lead_capabilities = team_lead_caps
+            user._learner_capabilities = learner_caps
 
             # Lazy trial-expiry: no scheduler — the moment anyone touches
             # an org whose free trial ran out, flip it to SUSPENDED right
@@ -240,10 +255,18 @@ def require_capability(capability: str):
     something. Super Admin and Org Admin always pass (see
     permission_service.has_capability); Team Lead and a custom role pass
     only if `capability` is in their own fixed/configured set; Learner
-    never passes any capability check.
+    never passes any capability check — UNLESS an Org Admin has
+    overridden Team Lead's or Learner's capabilities for this org (see
+    Org.team_lead_capabilities/learner_capabilities), which is read off
+    the transient attributes _validate_token already stashed on `user`
+    this same request, not a fresh query.
     """
     async def checker(user: User = Depends(get_current_user)) -> User:
-        if not permission_service.has_capability(user, capability):
+        if not permission_service.has_capability(
+            user, capability,
+            team_lead_capabilities=getattr(user, "_team_lead_capabilities", None),
+            learner_capabilities=getattr(user, "_learner_capabilities", None),
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"You don't have the '{capability}' permission",

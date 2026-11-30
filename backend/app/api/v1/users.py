@@ -60,17 +60,29 @@ async def _check_custom_role_belongs_to_org(db: AsyncSession, custom_role_id: uu
         await custom_role_service.get_custom_role_or_404(db, custom_role_id, org_id)
 
 
-def _user_out(user: User, team_name: str | None = None) -> UserOut:
+def _user_out(
+    user: User, team_name: str | None = None,
+    team_lead_capabilities: list[str] | None = None, learner_capabilities: list[str] | None = None,
+) -> UserOut:
     """UserOut.model_validate plus the two fields it can't get from
     from_attributes alone: team_name (needs a join the caller already
     did) and custom_role_name (read straight off user.custom_role — the
     relationship is lazy="selectin", so it's already loaded on every User
-    object without an extra query here)."""
+    object without an extra query here).
+
+    team_lead_capabilities/learner_capabilities: every call site here is
+    rendering a user in the SAME org as the request's own current_user
+    (this router always scopes by current_user.org_id — see
+    _get_user_or_404), so current_user's own stashed
+    _team_lead_capabilities/_learner_capabilities (set once per request
+    by deps._validate_token) are this org's override for EVERY user
+    rendered this request, not just current_user — pass them through
+    rather than re-querying Org per row."""
     row = UserOut.model_validate(user)
     row.team_name = team_name
     if user.custom_role is not None:
         row.custom_role_name = user.custom_role.name
-    caps = permission_service.user_capabilities(user)
+    caps = permission_service.user_capabilities(user, team_lead_capabilities, learner_capabilities)
     row.capabilities = sorted(caps) if caps is not None else None
     return row
 
@@ -85,7 +97,9 @@ async def list_users(db: AsyncSession = Depends(get_db), current_user: User = De
         .outerjoin(Team, Team.id == User.team_id)
         .where(User.org_id == current_user.org_id, User.status != UserStatus.DEACTIVATED)
     )
-    return [_user_out(user, team_name) for user, team_name in result.all()]
+    tl_caps = getattr(current_user, "_team_lead_capabilities", None)
+    l_caps = getattr(current_user, "_learner_capabilities", None)
+    return [_user_out(user, team_name, tl_caps, l_caps) for user, team_name in result.all()]
 
 
 @router.get("/progress", response_model=list[LearnerProgressOut], dependencies=[Depends(require_capability("users.view"))])
@@ -138,7 +152,7 @@ async def invite_single_user(body: InviteUserRequest, db: AsyncSession = Depends
     # _user_out reading it would issue a lazy load outside any awaited
     # query. A plain re-fetch loads it properly in one awaited SELECT.
     user = await _get_user_or_404(db, user.id, current_user.org_id)
-    return _user_out(user)
+    return _user_out(user, team_lead_capabilities=getattr(current_user, "_team_lead_capabilities", None), learner_capabilities=getattr(current_user, "_learner_capabilities", None))
 
 
 @router.post("/bulk-invite", response_model=BulkInviteResult, dependencies=[Depends(require_capability("users.bulk_invite"))])
@@ -188,7 +202,7 @@ async def change_role(user_id: uuid.UUID, body: UpdateRoleRequest, db: AsyncSess
             entity_type="user", entity_id=user.id, entity_label=user.full_name,
             detail=f"Changed role: {old_role.value} → {user.role.value}",
         )
-    return _user_out(user)
+    return _user_out(user, team_lead_capabilities=getattr(current_user, "_team_lead_capabilities", None), learner_capabilities=getattr(current_user, "_learner_capabilities", None))
 
 
 @router.patch("/{user_id}/team", response_model=UserOut, dependencies=[Depends(require_capability("users.manage_team"))])
@@ -219,7 +233,7 @@ async def change_team(user_id: uuid.UUID, body: UpdateTeamRequest, db: AsyncSess
     if user.team_id is not None:
         team_row = await db.execute(select(Team.name).where(Team.id == user.team_id))
         team_name = team_row.scalar_one_or_none()
-    return _user_out(user, team_name)
+    return _user_out(user, team_name, getattr(current_user, "_team_lead_capabilities", None), getattr(current_user, "_learner_capabilities", None))
 
 
 @router.patch("/{user_id}/status", response_model=UserOut, dependencies=[Depends(require_capability("users.manage_status"))])
@@ -242,7 +256,7 @@ async def update_user_status(user_id: uuid.UUID, body: UpdateUserStatusRequest, 
     if body.status == UserStatus.SUSPENDED:
         await revoke_all_sessions(str(user.id))
 
-    return _user_out(user)
+    return _user_out(user, team_lead_capabilities=getattr(current_user, "_team_lead_capabilities", None), learner_capabilities=getattr(current_user, "_learner_capabilities", None))
 
 
 @router.get(
@@ -257,7 +271,7 @@ async def get_user(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
     team_name = None
     if user.team_id is not None:
         team_name = (await db.execute(select(Team.name).where(Team.id == user.team_id))).scalar_one_or_none()
-    return _user_out(user, team_name)
+    return _user_out(user, team_name, getattr(current_user, "_team_lead_capabilities", None), getattr(current_user, "_learner_capabilities", None))
 
 
 @router.patch("/{user_id}/profile", response_model=UserOut, dependencies=[Depends(require_capability("users.manage_profile"))])
@@ -318,7 +332,7 @@ async def update_user_profile(
     team_name = None
     if user.team_id is not None:
         team_name = (await db.execute(select(Team.name).where(Team.id == user.team_id))).scalar_one_or_none()
-    return _user_out(user, team_name)
+    return _user_out(user, team_name, getattr(current_user, "_team_lead_capabilities", None), getattr(current_user, "_learner_capabilities", None))
 
 
 @router.post("/{user_id}/login-as", response_model=TokenResponse, dependencies=[Depends(require_capability("users.login_as"))])

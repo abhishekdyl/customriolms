@@ -1,7 +1,7 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
-import type { CapabilityGroup, CustomRole, RoleArchetype } from "@/lib/types";
+import type { BuiltinRole, CapabilityGroup, CustomRole, RoleArchetype } from "@/lib/types";
 
 /** Starting points for the "New role" form — Moodle calls this "use role
  * or archetype as start point". Picking one pre-fills the capability
@@ -55,5 +55,31 @@ export function useDeleteCustomRole() {
   return useMutation({
     mutationFn: (roleId: string) => api.delete(`/api/v1/custom-roles/${roleId}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["custom-roles"] }),
+  });
+}
+
+/** Team Lead and Learner's own editable capabilities — see
+ * BuiltinRole's docstring. */
+export function useBuiltinRoles() {
+  return useQuery({
+    queryKey: ["custom-roles", "builtin"],
+    queryFn: () => api.get<BuiltinRole[]>("/api/v1/custom-roles/builtin"),
+  });
+}
+
+export function useUpdateBuiltinRole() {
+  const qc = useQueryClient();
+  return useMutation({
+    // capabilities: null resets this role back to its hardcoded default.
+    mutationFn: ({ role, capabilities }: { role: "team_lead" | "learner"; capabilities: string[] | null }) =>
+      api.patch<BuiltinRole>(`/api/v1/custom-roles/builtin/${role}`, { capabilities }),
+    // The effective capability set can change for every existing
+    // Team Lead/Learner session, and the Users & Access page shows
+    // capabilities per user, so both need a refetch alongside the
+    // roles list itself.
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["custom-roles", "builtin"] });
+      qc.invalidateQueries({ queryKey: ["users"] });
+    },
   });
 }

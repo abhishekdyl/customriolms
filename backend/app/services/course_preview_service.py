@@ -40,7 +40,11 @@ from app.services.permission_service import has_capability
 
 
 def require_preview_access(user: User) -> None:
-    if user.role in (RoleName.SUPER_ADMIN, RoleName.ORG_ADMIN) or has_capability(user, "courses.manage"):
+    if user.role in (RoleName.SUPER_ADMIN, RoleName.ORG_ADMIN) or has_capability(
+        user, "courses.manage",
+        team_lead_capabilities=getattr(user, "_team_lead_capabilities", None),
+        learner_capabilities=getattr(user, "_learner_capabilities", None),
+    ):
         return
     raise HTTPException(status_code=403, detail="You don't have access to preview courses")
 

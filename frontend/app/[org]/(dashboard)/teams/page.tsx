@@ -5,6 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useTeams, useCreateTeam, useRenameTeam, useDeleteTeam } from "@/lib/hooks/use-teams";
 import { useUsers, useChangeTeam } from "@/lib/hooks/use-users";
+import { ApiError } from "@/lib/api-client";
+
+function errorText(e: unknown, fallback: string) {
+  return e instanceof ApiError && typeof e.message === "string" && !e.message.startsWith("[") ? e.message : fallback;
+}
 
 /**
  * Expanding a team row shows its actual members (filtered client-side
@@ -42,7 +47,10 @@ function TeamMembers({ teamId }: { teamId: string }) {
               </div>
               <button
                 title="Remove from team"
-                onClick={() => changeTeam.mutate({ id: m.id, team_id: null })}
+                onClick={() => changeTeam.mutate(
+                  { id: m.id, team_id: null },
+                  { onError: (e) => alert(errorText(e, "Couldn't remove this member — try again.")) },
+                )}
                 disabled={changeTeam.isPending}
                 className="text-ink-faint hover:text-danger"
               >
@@ -68,7 +76,10 @@ function TeamMembers({ teamId }: { teamId: string }) {
           size="sm"
           variant="secondary"
           disabled={!addingId || changeTeam.isPending}
-          onClick={() => changeTeam.mutate({ id: addingId, team_id: teamId }, { onSuccess: () => setAddingId("") })}
+          onClick={() => changeTeam.mutate(
+            { id: addingId, team_id: teamId },
+            { onSuccess: () => setAddingId(""), onError: (e) => alert(errorText(e, "Couldn't add this member — try again.")) },
+          )}
         >
           <UserPlus className="h-3.5 w-3.5" /> Add
         </Button>
@@ -99,12 +110,21 @@ export default function TeamsPage() {
         <h1 className="font-head text-xl text-ink">Teams</h1>
       </div>
 
-      <form onSubmit={submitCreate} className="mb-6 flex gap-2">
+      <form onSubmit={submitCreate} className="flex gap-2">
         <Input placeholder="New team name" value={newName} onChange={(e) => setNewName(e.target.value)} className="max-w-xs" />
         <Button type="submit" disabled={createTeam.isPending}>
-          <Plus className="h-4 w-4" /> Add team
+          <Plus className="h-4 w-4" /> {createTeam.isPending ? "Adding…" : "Add team"}
         </Button>
       </form>
+      {/* Nothing surfaced a failed create/rename/delete before this — the
+          button looked like it "did nothing" on an error (a duplicate
+          name, a network issue, a stale session), when really the
+          mutation had failed silently. */}
+      <div className="mb-6 mt-2 min-h-[1em]">
+        {createTeam.isError && (
+          <p className="text-xs text-danger">{errorText(createTeam.error, "Couldn't create the team — try again.")}</p>
+        )}
+      </div>
 
       {isLoading && <p className="text-sm text-ink-faint">Loading teams…</p>}
       {isError && <p className="text-sm text-danger">Couldn&apos;t load teams — is the backend running?</p>}
@@ -121,8 +141,15 @@ export default function TeamsPage() {
                 {editingId === team.id ? (
                   <>
                     <Input value={editValue} onChange={(e) => setEditValue(e.target.value)} className="max-w-xs" autoFocus />
-                    <Button size="sm" onClick={() => renameTeam.mutate({ id: team.id, name: editValue }, { onSuccess: () => setEditingId(null) })}>
-                      Save
+                    <Button
+                      size="sm"
+                      disabled={renameTeam.isPending}
+                      onClick={() => renameTeam.mutate(
+                        { id: team.id, name: editValue },
+                        { onSuccess: () => setEditingId(null), onError: (e) => alert(errorText(e, "Couldn't rename the team — try again.")) },
+                      )}
+                    >
+                      {renameTeam.isPending ? "Saving…" : "Save"}
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
                   </>
@@ -141,7 +168,16 @@ export default function TeamsPage() {
                     <Button size="icon" variant="ghost" onClick={() => { setEditingId(team.id); setEditValue(team.name); }}>
                       <Pencil className="h-3.5 w-3.5" />
                     </Button>
-                    <Button size="icon" variant="ghost" onClick={() => { if (confirm(`Delete "${team.name}"? Members are unassigned, not deleted.`)) deleteTeam.mutate(team.id); }}>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      disabled={deleteTeam.isPending}
+                      onClick={() => {
+                        if (confirm(`Delete "${team.name}"? Members are unassigned, not deleted.`)) {
+                          deleteTeam.mutate(team.id, { onError: (e) => alert(errorText(e, "Couldn't delete the team — try again.")) });
+                        }
+                      }}
+                    >
                       <Trash2 className="h-3.5 w-3.5 text-danger" />
                     </Button>
                   </>

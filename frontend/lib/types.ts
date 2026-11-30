@@ -41,6 +41,18 @@ export interface RoleArchetype {
   capabilities: string[];
 }
 
+/** Team Lead or Learner, editable the same way a CustomRole is — see
+ * backend/app/api/v1/custom_roles.py's /builtin endpoints. Not backed
+ * by its own row; always computed fresh from the org's override
+ * columns (null or not). */
+export interface BuiltinRole {
+  role: "team_lead" | "learner";
+  label: string;
+  capabilities: string[];
+  default_capabilities: string[];
+  is_customized: boolean;
+}
+
 export interface User {
   id: string;
   firstname: string;

@@ -80,10 +80,12 @@ function exampleValueFor(field: ProfileField): string {
   }
 }
 
-// name/email/team_name are mandatory (see invite_service.bulk_invite_from_csv's
-// row check); role/phone/location/city/country are all optional — left
-// blank in a row, they're simply not set on that user (same as leaving
-// them blank on the single-invite form). One column per custom field
+// Only name/email are mandatory (see invite_service.bulk_invite_from_csv's
+// row check); team_name/role/phone/location/city/country are all
+// optional — a blank team_name creates the user with no team at all
+// (so a row can bulk-invite an individual user without one), and
+// everything else left blank is simply not set on that user (same as
+// leaving a field blank on the single-invite form). One column per custom field
 // the org has actually defined (keyed by shortname — exactly what the
 // backend's CSV reader matches on) is appended after those eight fixed
 // columns, so the template an admin downloads always matches what
@@ -296,7 +298,7 @@ export default function UsersPage() {
             Assigns team and role automatically from the file{domainRestricted ? ` — rows outside ${org!.allowed_domains.map((d) => "@" + d).join("/")} are skipped` : ""}
           </div>
           <div className="mt-1 text-[11px] text-ink-faint">
-            Required columns: name*, email*, team_name*. Optional: role, phone, location, city, country.
+            Required columns: name*, email*. Optional: team_name, role, phone, location, city, country.
           </div>
           {requiredFields.length > 0 && (
             <div className="mt-1 text-[11px] text-ink-faint">

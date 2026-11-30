@@ -122,18 +122,20 @@ async def invite_user(
 
 async def bulk_invite_from_csv(db: AsyncSession, org: Org, file_bytes: bytes) -> BulkInviteResult:
     """
-    Expects columns: name, email, team_name, role (role optional, defaults
-    to learner), and phone/location/city/country (all optional) — plus
-    one column per org-defined custom profile field (see
-    profile_field_service), keyed by its shortname, exactly as
-    GET /api/v1/org-profile-fields and the downloadable template list
-    them. A required custom field (UserInfoField.required) must have both
-    its column present in the header and a value on every row — those are
-    treated as malformed-file problems (same severity as a missing name/
-    email/team_name) and abort the whole upload before any row is
-    written, rather than silently creating users without the data an
-    org admin specifically marked mandatory. An optional field's column
-    is used when present and simply left blank when it isn't.
+    Expects columns: name, email (both mandatory), team_name, role, and
+    phone/location/city/country (all optional — a blank/missing team_name
+    creates the user with no team at all, same as leaving Team unset on
+    the single-invite form; role defaults to learner) — plus one column
+    per org-defined custom profile field (see profile_field_service),
+    keyed by its shortname, exactly as GET /api/v1/org-profile-fields and
+    the downloadable template list them. A required custom field
+    (UserInfoField.required) must have both its column present in the
+    header and a value on every row — those are treated as malformed-file
+    problems (same severity as a missing name/email) and abort the whole
+    upload before any row is written, rather than silently creating users
+    without the data an org admin specifically marked mandatory. An
+    optional field's column is used when present and simply left blank
+    when it isn't.
 
     Validates every row before writing any of them for those structural
     problems — an invalid row 5 should not leave rows 1-4 committed and
@@ -158,8 +160,8 @@ async def bulk_invite_from_csv(db: AsyncSession, org: Org, file_bytes: bytes) ->
         )
 
     for i, row in enumerate(rows, start=2):  # row 1 is the header
-        if not row.get("name") or not row.get("email") or not row.get("team_name"):
-            raise ValueError(f"Row {i} is missing a required column (name, email, team_name)")
+        if not row.get("name") or not row.get("email"):
+            raise ValueError(f"Row {i} is missing a required column (name, email)")
         for f in required_fields:
             if not (row.get(f.shortname) or "").strip():
                 raise ValueError(f'Row {i} is missing a value for the required field "{f.name}" ({f.shortname})')
@@ -178,12 +180,13 @@ async def bulk_invite_from_csv(db: AsyncSession, org: Org, file_bytes: bytes) ->
 
     for row in rows:
         email = row["email"].strip().lower()
-        team = await _get_or_create_team(db, org.id, row["team_name"].strip())
+        team_name = (row.get("team_name") or "").strip()
+        team_id = (await _get_or_create_team(db, org.id, team_name)).id if team_name else None
         role = RoleName(row.get("role", "learner").strip().lower())
 
         try:
             user = await invite_user(
-                db, org=org, email=email, name=row["name"].strip(), role=role, team_id=team.id,
+                db, org=org, email=email, name=row["name"].strip(), role=role, team_id=team_id,
                 phone=(row.get("phone") or "").strip() or None,
                 location=(row.get("location") or "").strip() or None,
                 city=(row.get("city") or "").strip() or None,

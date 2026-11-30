@@ -527,7 +527,11 @@ async def _user_out(db: AsyncSession, user: User) -> UserOut:
     out.team_name = team_name
     if user.custom_role is not None:
         out.custom_role_name = user.custom_role.name
-    caps = permission_service.user_capabilities(user)
+    caps = permission_service.user_capabilities(
+        user,
+        team_lead_capabilities=getattr(user, "_team_lead_capabilities", None),
+        learner_capabilities=getattr(user, "_learner_capabilities", None),
+    )
     out.capabilities = sorted(caps) if caps is not None else None
     if user.role != RoleName.SUPER_ADMIN:
         org_row = (await db.execute(select(Org.slug, Org.status, Org.suspension_reason).where(Org.id == user.org_id))).first()

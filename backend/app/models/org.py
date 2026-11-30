@@ -183,5 +183,22 @@ class Org(Base):
     zoom_client_id: Mapped[str | None] = mapped_column(String(300), nullable=True)
     zoom_client_secret: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
+    # Per-org overrides of what the two non-delegated-by-default built-in
+    # roles (Team Lead, Learner) can do — see
+    # permission_service.user_capabilities. NULL (the default for every
+    # existing/new org) means "use the hardcoded default
+    # (_TEAM_LEAD_CAPABILITIES / Learner's empty set)" — unchanged from
+    # before this existed. An Org Admin setting either of these (even to
+    # an empty list, which is NOT the same as NULL — empty means
+    # "deliberately zero capabilities", NULL means "not customized, keep
+    # following the hardcoded default as it changes release to release")
+    # replaces that role's effective capability set for every user with
+    # that role in this org. Super Admin and Org Admin are deliberately
+    # NOT overridable this way — they bypass capability checks entirely
+    # by design (BUILTIN_CAPABILITIES[...] = None) and editing "all
+    # capabilities" doesn't mean anything to override.
+    team_lead_capabilities: Mapped[list[str] | None] = mapped_column(ARRAY(String), nullable=True, default=None)
+    learner_capabilities: Mapped[list[str] | None] = mapped_column(ARRAY(String), nullable=True, default=None)
+
     teams: Mapped[list["Team"]] = relationship(back_populates="org")
     users: Mapped[list["User"]] = relationship(back_populates="org")

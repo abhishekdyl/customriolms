@@ -1,17 +1,28 @@
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, require_capability, require_role
 from app.core.database import get_db
+from app.models.org import Org
 from app.models.user import RoleName, User
 from app.schemas.custom_role import (
-    CapabilityGroupOut, CapabilityOut, CustomRoleIn, CustomRoleOut, CustomRoleUpdate, RoleArchetypeOut,
+    BuiltinRoleOut, BuiltinRoleUpdate, CapabilityGroupOut, CapabilityOut, CustomRoleIn, CustomRoleOut,
+    CustomRoleUpdate, RoleArchetypeOut,
 )
 from app.services import audit_log_service, custom_role_service
-from app.services.permission_service import ALL_CAPABILITIES, CAPABILITY_CATALOG, _TEAM_LEAD_CAPABILITIES
+from app.services.permission_service import ALL_CAPABILITIES, CAPABILITY_CATALOG, _TEAM_LEAD_CAPABILITIES, validate_capabilities
 from app.models.custom_role import RoleScope
+
+# The hardcoded default for each overridable built-in role, keyed the
+# same way the URL path/request body identifies it ("team_lead" /
+# "learner") — Learner's is simply empty, same as
+# permission_service.BUILTIN_CAPABILITIES[RoleName.LEARNER].
+_BUILTIN_ROLE_DEFAULTS: dict[str, tuple[str, frozenset[str]]] = {
+    "team_lead": ("Team Lead", _TEAM_LEAD_CAPABILITIES),
+    "learner": ("Learner", frozenset()),
+}
 
 # Defining roles — deciding what a role CAN grant — is reserved to the
 # fixed Org Admin role itself (require_role, not require_capability): a
@@ -130,3 +141,61 @@ async def delete_role(role_id: uuid.UUID, db: AsyncSession = Depends(get_db), cu
         entity_type="custom_role", entity_id=role_id, entity_label=name,
         detail=f"Deleted role \"{name}\"",
     )
+
+
+def _builtin_role_out(role_key: str, org: Org) -> BuiltinRoleOut:
+    label, default_caps = _BUILTIN_ROLE_DEFAULTS[role_key]
+    override = org.team_lead_capabilities if role_key == "team_lead" else org.learner_capabilities
+    return BuiltinRoleOut(
+        role=role_key, label=label,
+        capabilities=sorted(override) if override is not None else sorted(default_caps),
+        default_capabilities=sorted(default_caps),
+        is_customized=override is not None,
+    )
+
+
+@router.get(
+    "/builtin", response_model=list[BuiltinRoleOut],
+    dependencies=[Depends(require_role(RoleName.ORG_ADMIN))],
+)
+async def list_builtin_roles(db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Team Lead and Learner's capabilities, editable the same way a
+    custom role's are — see Org.team_lead_capabilities/learner_capabilities's
+    docstring for why Super Admin/Org Admin aren't here too (they bypass
+    capability checks entirely; there's nothing to override)."""
+    org = await db.get(Org, current_user.org_id)
+    return [_builtin_role_out(key, org) for key in _BUILTIN_ROLE_DEFAULTS]
+
+
+@router.patch(
+    "/builtin/{role}", response_model=BuiltinRoleOut,
+    dependencies=[Depends(require_role(RoleName.ORG_ADMIN))],
+)
+async def update_builtin_role(
+    role: str, body: BuiltinRoleUpdate,
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user),
+):
+    if role not in _BUILTIN_ROLE_DEFAULTS:
+        raise HTTPException(status_code=404, detail="Not a built-in role that can be customized here")
+    org = await db.get(Org, current_user.org_id)
+    try:
+        capabilities = validate_capabilities(body.capabilities) if body.capabilities is not None else None
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if role == "team_lead":
+        org.team_lead_capabilities = capabilities
+    else:
+        org.learner_capabilities = capabilities
+    await db.commit()
+    await db.refresh(org)
+    label = _BUILTIN_ROLE_DEFAULTS[role][0]
+    await audit_log_service.record(
+        db, org_id=current_user.org_id, actor=current_user, action="role.updated",
+        entity_type="builtin_role", entity_id=None, entity_label=label,
+        detail=(
+            f"Reset {label}'s capabilities to the default"
+            if capabilities is None
+            else f"Customized {label}'s capabilities ({len(capabilities)} capabilities)"
+        ),
+    )
+    return _builtin_role_out(role, org)

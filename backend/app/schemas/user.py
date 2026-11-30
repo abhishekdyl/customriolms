@@ -57,7 +57,7 @@ class BulkInviteRow(BaseModel):
     the first bad row) and does not actually construct this model."""
     name: str
     email: EmailStr
-    team_name: str
+    team_name: str | None = None
     role: RoleName = RoleName.LEARNER
     phone: str | None = None
     location: str | None = None

@@ -142,18 +142,44 @@ def validate_capabilities(keys: list[str]) -> list[str]:
     return sorted(set(keys))
 
 
-def user_capabilities(user: User) -> frozenset[str] | None:
+def user_capabilities(
+    user: User,
+    team_lead_capabilities: list[str] | None = None,
+    learner_capabilities: list[str] | None = None,
+) -> frozenset[str] | None:
     """None = every capability (Super Admin / Org Admin). Otherwise the
-    exact set this user's role (built-in or custom) grants."""
+    exact set this user's role (built-in or custom) grants.
+
+    team_lead_capabilities/learner_capabilities are that user's OWN org's
+    Org.team_lead_capabilities / Org.learner_capabilities columns — an
+    Org Admin's per-org override of what those two built-in roles can do
+    (see Org's docstring on them), passed in explicitly rather than
+    fetched here so this function stays a plain sync lookup with no DB
+    access of its own. Every caller that already has (or can cheaply
+    read off the request's authenticated user — see deps._validate_token
+    stashing them as transient attributes) the org's override columns
+    should pass them; a caller that doesn't falls back to today's
+    unconditional hardcoded default, so leaving this unset anywhere is
+    always backward-compatible, never incorrect, just not override-aware
+    yet."""
     if user.role == RoleName.CUSTOM:
         if user.custom_role is None:
             return frozenset()  # orphaned (role deleted out from under them) — fail closed
         return frozenset(user.custom_role.capabilities)
+    if user.role == RoleName.TEAM_LEAD and team_lead_capabilities is not None:
+        return frozenset(team_lead_capabilities)
+    if user.role == RoleName.LEARNER and learner_capabilities is not None:
+        return frozenset(learner_capabilities)
     return BUILTIN_CAPABILITIES.get(user.role, frozenset())
 
 
-def has_capability(user: User, capability: str) -> bool:
-    caps = user_capabilities(user)
+def has_capability(
+    user: User,
+    capability: str,
+    team_lead_capabilities: list[str] | None = None,
+    learner_capabilities: list[str] | None = None,
+) -> bool:
+    caps = user_capabilities(user, team_lead_capabilities, learner_capabilities)
     return caps is None or capability in caps
 
 
