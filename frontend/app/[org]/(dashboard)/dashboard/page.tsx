@@ -2,11 +2,11 @@
 
 import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Sparkles, Plus } from "lucide-react";
+import { Sparkles, Plus, UserPlus, X } from "lucide-react";
 import { Topbar } from "@/components/shell/topbar";
 import { PageLoader } from "@/components/ui/loading";
 import { useTeams } from "@/lib/hooks/use-teams";
-import { useUsers } from "@/lib/hooks/use-users";
+import { useUsers, useChangeTeam } from "@/lib/hooks/use-users";
 import { useSkills } from "@/lib/hooks/use-skills";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
 import { useLearnerProgress, useTeamSkillCoverage } from "@/lib/hooks/use-progress";
@@ -202,16 +202,27 @@ function TeamLeadDashboard() {
   const { data: teamsData, isLoading: teamsLoading } = useTeams();
   const { data: users, isLoading: usersLoading } = useUsers();
   const { data: progressData, isLoading: progressLoading } = useLearnerProgress();
+  const changeTeam = useChangeTeam();
+  const [addingId, setAddingId] = useState("");
   const loading = teamsLoading || usersLoading || progressLoading;
 
   const progressById = useMemo(
     () => new Map((progressData ?? []).map((p) => [p.user_id, p])),
     [progressData],
   );
-  const myTeam = teamsData?.find((t) => t.name === currentUser?.team_name);
+  const myTeamId = currentUser?.team_id ?? null;
+  const myTeam = teamsData?.find((t) => t.id === myTeamId);
   const myMembers = useMemo(
-    () => (users ?? []).filter((u) => u.team_name === currentUser?.team_name),
-    [users, currentUser?.team_name],
+    () => (users ?? []).filter((u) => u.team_id === myTeamId),
+    [users, myTeamId],
+  );
+  // Everyone else in the org, pickable to add into this team — the same
+  // useChangeTeam mutation the Org Admin's Teams page uses, scoped
+  // server-side (see users.py's change_team) to only allow a Team Lead
+  // to assign into/remove from their own team.
+  const candidates = useMemo(
+    () => (users ?? []).filter((u) => u.team_id !== myTeamId),
+    [users, myTeamId],
   );
   const myLearners = useMemo(() => myMembers.filter((u) => u.role === "learner"), [myMembers]);
 
@@ -284,15 +295,51 @@ function TeamLeadDashboard() {
                     <span className="text-[11.5px] text-ink-faint w-[34px] text-right">{progress}%</span>
                   </>
                 )}
+                {myTeamId && (
+                  <button
+                    title="Remove from team"
+                    onClick={() => changeTeam.mutate({ id: u.id, team_id: null })}
+                    disabled={changeTeam.isPending}
+                    className="shrink-0 text-ink-faint hover:text-danger"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             );
           })}
           {myMembers.length === 0 && (
             <div className="text-[12.5px] text-ink-faint">
-              No one is on your team yet — ask your Org Admin to add members under Users &amp; Access.
+              No one is on your team yet — add someone below, or ask your Org Admin to add members under Users &amp; Access.
             </div>
           )}
         </div>
+
+        {myTeamId ? (
+          <div className="mt-3 flex items-center gap-2">
+            <select
+              value={addingId}
+              onChange={(e) => setAddingId(e.target.value)}
+              className="h-8 max-w-[280px] flex-1 rounded-md border border-line-soft bg-surface px-2 text-[12.5px]"
+            >
+              <option value="">Add a user to your team…</option>
+              {candidates.map((u) => (
+                <option key={u.id} value={u.id}>{u.full_name} ({u.email})</option>
+              ))}
+            </select>
+            <button
+              disabled={!addingId || changeTeam.isPending}
+              onClick={() => changeTeam.mutate({ id: addingId, team_id: myTeamId }, { onSuccess: () => setAddingId("") })}
+              className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-[11.5px] font-medium text-white disabled:opacity-50"
+            >
+              <UserPlus className="h-3.5 w-3.5" /> Add
+            </button>
+          </div>
+        ) : (
+          <p className="mt-3 text-[11.5px] text-ink-faint">
+            You aren&apos;t assigned to a team yet — ask your Org Admin to set you up as a Team Lead on a team first.
+          </p>
+        )}
       </div>
       )}
     </div>

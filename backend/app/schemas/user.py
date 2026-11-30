@@ -50,11 +50,19 @@ class InviteUserRequest(BaseModel):
 
 
 class BulkInviteRow(BaseModel):
-    """One row of an uploaded CSV — name/email/team columns, validated before any DB write."""
+    """One row of an uploaded CSV — name/email/team columns, validated
+    before any DB write. Documentation only: invite_service.bulk_invite_from_csv
+    does its own manual row-by-row validation (so it can collect and
+    report per-row problems rather than failing the whole request on
+    the first bad row) and does not actually construct this model."""
     name: str
     email: EmailStr
     team_name: str
     role: RoleName = RoleName.LEARNER
+    phone: str | None = None
+    location: str | None = None
+    city: str | None = None
+    country: str | None = None
 
 
 class BulkInviteResult(BaseModel):

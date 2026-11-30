@@ -195,8 +195,20 @@ async def change_role(user_id: uuid.UUID, body: UpdateRoleRequest, db: AsyncSess
 async def change_team(user_id: uuid.UUID, body: UpdateTeamRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Moves a user to a different team (or to no team). Separate from
     /role — the Users & Access page's bulk 'Move to team' action and the
-    single-invite team picker both need this without also touching role."""
+    single-invite team picker both need this without also touching role.
+
+    A Team Lead — or a custom role scoped to "own team" — holds
+    users.manage_team too (see permission_service's docstring on it),
+    but only to manage their OWN team's membership: they may assign
+    someone INTO their own team, or remove someone who's currently IN
+    their own team, never touch any other team. Same spirit as
+    invite_single_user's own-team check above."""
     user = await _get_user_or_404(db, user_id, current_user.org_id)
+    if is_team_scoped(current_user):
+        if body.team_id not in (current_user.team_id, None):
+            raise HTTPException(status_code=403, detail="You can only assign users into your own team")
+        if body.team_id is None and user.team_id != current_user.team_id:
+            raise HTTPException(status_code=403, detail="You can only remove users from your own team")
     if body.team_id is not None:
         team_check = await db.execute(select(Team).where(Team.id == body.team_id, Team.org_id == current_user.org_id))
         if team_check.scalar_one_or_none() is None:

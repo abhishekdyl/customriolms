@@ -80,16 +80,24 @@ function exampleValueFor(field: ProfileField): string {
   }
 }
 
-// One column per field the org has actually defined (keyed by
-// shortname — exactly what the backend's CSV reader matches on),
-// appended after the four fixed columns, so the template an admin
-// downloads always matches what bulk-invite expects right now,
-// mandatory fields included. Takes the live field list directly rather
-// than trusting a value already in React state, so a template built
-// the instant after a field was added/removed is never stale.
+// name/email/team_name are mandatory (see invite_service.bulk_invite_from_csv's
+// row check); role/phone/location/city/country are all optional — left
+// blank in a row, they're simply not set on that user (same as leaving
+// them blank on the single-invite form). One column per custom field
+// the org has actually defined (keyed by shortname — exactly what the
+// backend's CSV reader matches on) is appended after those eight fixed
+// columns, so the template an admin downloads always matches what
+// bulk-invite expects right now, mandatory fields included. Takes the
+// live field list directly rather than trusting a value already in
+// React state, so a template built the instant after a field was
+// added/removed is never stale. The asterisk convention used in the UI
+// hint below is deliberately NOT baked into these header names — the
+// backend matches columns by exact name ("name", not "name*"), so a
+// literal asterisk in the header would break a re-upload of this exact
+// file.
 function buildCsvTemplate(customFields: ProfileField[]): string {
-  const headers = ["name", "email", "team_name", "role", ...customFields.map((f) => f.shortname)];
-  const exampleRow = ["Jane Doe", "jane.doe@example.com", "Assembly Line Ops", "learner", ...customFields.map(exampleValueFor)];
+  const headers = ["name", "email", "team_name", "role", "phone", "location", "city", "country", ...customFields.map((f) => f.shortname)];
+  const exampleRow = ["Jane Doe", "jane.doe@example.com", "Assembly Line Ops", "learner", "+919876543210", "HQ", "Bengaluru", "India", ...customFields.map(exampleValueFor)];
   return `${headers.join(",")}\n${exampleRow.join(",")}\n`;
 }
 
@@ -223,7 +231,12 @@ export default function UsersPage() {
 
   const applyBulkTeam = async () => {
     if (!bulkTeamId) return;
-    const results = await Promise.allSettled(selected.map((id) => changeTeam.mutateAsync({ id, team_id: bulkTeamId })));
+    // "__none__" is a sentinel for the "No team" option below — a plain
+    // empty string already means "nothing picked yet" (the disabled
+    // placeholder option), so unassigning needs its own distinct value
+    // to still pass the `if (!bulkTeamId) return` guard above.
+    const team_id = bulkTeamId === "__none__" ? null : bulkTeamId;
+    const results = await Promise.allSettled(selected.map((id) => changeTeam.mutateAsync({ id, team_id })));
     reportFailures(results, "Move to team");
     clearSelection();
   };
@@ -281,6 +294,9 @@ export default function UsersPage() {
           <div className="mt-2.5 text-[13px] text-ink">Drop a CSV to bulk-invite learners</div>
           <div className="mt-1 text-xs text-ink-faint">
             Assigns team and role automatically from the file{domainRestricted ? ` — rows outside ${org!.allowed_domains.map((d) => "@" + d).join("/")} are skipped` : ""}
+          </div>
+          <div className="mt-1 text-[11px] text-ink-faint">
+            Required columns: name*, email*, team_name*. Optional: role, phone, location, city, country.
           </div>
           {requiredFields.length > 0 && (
             <div className="mt-1 text-[11px] text-ink-faint">
@@ -446,6 +462,7 @@ export default function UsersPage() {
             className="rounded-md border-none bg-white/10 px-2 py-1.5 text-xs text-white"
           >
             <option value="">Move to team…</option>
+            <option value="__none__" className="text-ink">No team (unassign)</option>
             {teams?.map((t) => (
               <option key={t.id} value={t.id} className="text-ink">{t.name}</option>
             ))}

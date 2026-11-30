@@ -150,6 +150,11 @@ class UserOut(BaseModel):
     # lookup, not a column on User (null for Super Admin).
     org_slug: str | None = None
     must_change_password: bool = False
+    # A real column on User (model_validate copies it straight across,
+    # unlike team_name below) — the stable id a Team Lead's own "My Team"
+    # dashboard filters/assigns by, since team names aren't guaranteed
+    # unique within an org.
+    team_id: uuid.UUID | None = None
     team_name: str | None = None  # filled in by /auth/me via a lookup, not a column on User
     profile_image_url: str | None = None  # built from avatar_key, not a column (see _user_out)
     phone: str | None = None

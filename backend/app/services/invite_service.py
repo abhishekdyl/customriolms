@@ -48,6 +48,10 @@ async def invite_user(
     role: RoleName,
     team_id: uuid.UUID | None,
     custom_role_id: uuid.UUID | None = None,
+    phone: str | None = None,
+    location: str | None = None,
+    city: str | None = None,
+    country: str | None = None,
 ) -> User:
     """
     Single source of truth for creating an admin-added user. Both the
@@ -67,6 +71,12 @@ async def invite_user(
     Accounts are created ACTIVE with the shared default password rather
     than the invite-link/set-your-own-password flow — must_change_password
     is what forces them to replace it on first login.
+
+    phone/location/city/country are optional and, until now, were never
+    collectible at creation time on either the single-invite or bulk-CSV
+    path even though every one of them is already editable afterward via
+    UpdateProfileRequest/AdminUpdateUserRequest — purely so an admin
+    (or a bulk CSV) doesn't have to fill them in twice.
     """
     existing = await db.execute(select(User).where(User.email == email))
     if existing.scalar_one_or_none():
@@ -99,6 +109,10 @@ async def invite_user(
         custom_role_id=custom_role_id,
         status=UserStatus.ACTIVE,
         must_change_password=True,
+        phone=phone,
+        location=location,
+        city=city,
+        country=country,
     )
     db.add(user)
     await db.flush()
@@ -109,8 +123,9 @@ async def invite_user(
 async def bulk_invite_from_csv(db: AsyncSession, org: Org, file_bytes: bytes) -> BulkInviteResult:
     """
     Expects columns: name, email, team_name, role (role optional, defaults
-    to learner) — plus one column per org-defined custom profile field
-    (see profile_field_service), keyed by its shortname, exactly as
+    to learner), and phone/location/city/country (all optional) — plus
+    one column per org-defined custom profile field (see
+    profile_field_service), keyed by its shortname, exactly as
     GET /api/v1/org-profile-fields and the downloadable template list
     them. A required custom field (UserInfoField.required) must have both
     its column present in the header and a value on every row — those are
@@ -167,7 +182,13 @@ async def bulk_invite_from_csv(db: AsyncSession, org: Org, file_bytes: bytes) ->
         role = RoleName(row.get("role", "learner").strip().lower())
 
         try:
-            user = await invite_user(db, org=org, email=email, name=row["name"].strip(), role=role, team_id=team.id)
+            user = await invite_user(
+                db, org=org, email=email, name=row["name"].strip(), role=role, team_id=team.id,
+                phone=(row.get("phone") or "").strip() or None,
+                location=(row.get("location") or "").strip() or None,
+                city=(row.get("city") or "").strip() or None,
+                country=(row.get("country") or "").strip() or None,
+            )
         except AlreadyRegistered:
             skipped.append(email)
             continue

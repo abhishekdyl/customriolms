@@ -60,6 +60,7 @@ export interface User {
   // Super Admin, who isn't a member of any customer org.
   org_slug?: string | null;
   must_change_password?: boolean;
+  team_id?: string | null;
   team_name?: string | null;
   profile_image_url?: string | null;
   phone?: string | null;

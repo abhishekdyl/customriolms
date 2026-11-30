@@ -98,10 +98,18 @@ ALL_CAPABILITIES: frozenset[str] = frozenset(key for group in CAPABILITY_CATALOG
 # What Team Lead can do today, reproduced exactly from every
 # require_role(ORG_ADMIN, TEAM_LEAD) gate in the API as of this feature's
 # introduction — a Team Lead's access is unchanged by this feature.
+#
+# users.manage_team was added later so a Team Lead can assign/unassign
+# members of their own team from the "My Team" dashboard — the endpoint
+# it gates (PATCH /users/{id}/team) enforces the "own team only" part
+# itself via is_team_scoped(), same pattern as users.invite's existing
+# "can only invite into your own team" check, so granting the capability
+# here does NOT let a Team Lead touch any other team's membership.
 _TEAM_LEAD_CAPABILITIES: frozenset[str] = frozenset({
     "courses.view", "courses.assign",
     "categories.view",
     "users.view", "users.invite",
+    "users.manage_team",
     "teams.view",
     "reports.view",
     "certificates.view",
