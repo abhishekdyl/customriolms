@@ -129,6 +129,13 @@ class GoogleRegisterRequest(GoogleLoginRequest):
     org_name: str
 
 
+class GoogleJoinRequest(GoogleLoginRequest):
+    # Google's equivalent of UserRegisterRequest.org_slug — the org code
+    # typed in when /auth/google (login) comes back 404 and the frontend
+    # offers "Register in organisation" instead of "Create organisation".
+    org_slug: str
+
+
 class UserOut(BaseModel):
     id: uuid.UUID
     firstname: str

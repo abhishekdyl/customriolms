@@ -160,7 +160,7 @@ function LoginForm() {
           <div className="flex items-center gap-3 my-5">
             <div className="h-px flex-1 bg-line-soft" /><span className="text-xs text-ink-faint">or</span><div className="h-px flex-1 bg-line-soft" />
           </div>
-          <GoogleSignInButton mode="login" />
+          <GoogleSignInButton />
 
           <div className="flex items-center justify-center gap-1.5 pt-6">
             <span className="text-xs text-ink-faint">{b?.login_footer_prompt ?? DEFAULTS.footerPrompt}</span>

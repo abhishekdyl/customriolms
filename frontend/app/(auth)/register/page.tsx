@@ -218,7 +218,7 @@ function OrgRegisterForm() {
        * pointer-events) until one's typed above; the component itself
        * also re-checks this and shows an inline error if clicked early. */}
       <div className={!orgName.trim() ? "pointer-events-none opacity-50" : ""}>
-        <GoogleSignInButton mode="register" orgName={orgName} />
+        <GoogleSignInButton />
       </div>
       {!orgName.trim() && (
         <p className="mt-1.5 text-center text-[11px] text-ink-faint">Enter your organization name above to continue with Google.</p>

@@ -26,8 +26,8 @@ from app.services import storage_service
 from app.services import profile_field_service
 from app.services import permission_service
 from app.schemas.auth import (
-    ChangePasswordRequest, ForgotPasswordRequest, GoogleLoginRequest, GoogleRegisterRequest, LoginRequest, RegisterRequest,
-    ResetPasswordRequest, TokenResponse, UpdateProfileRequest, UserOut, UserRegisterRequest,
+    ChangePasswordRequest, ForgotPasswordRequest, GoogleJoinRequest, GoogleLoginRequest, GoogleRegisterRequest, LoginRequest,
+    RegisterRequest, ResetPasswordRequest, TokenResponse, UpdateProfileRequest, UserOut, UserRegisterRequest,
 )
 from app.schemas.profile_field import ProfileFieldValueOut, ProfileFieldValuesUpdate
 
@@ -292,6 +292,79 @@ async def google_register(body: GoogleRegisterRequest, db: AsyncSession = Depend
     )
 
 
+@router.post("/google/join")
+async def google_join(body: GoogleJoinRequest, db: AsyncSession = Depends(get_db)):
+    """Google's equivalent of /auth/register_user (the registration
+    page's "Register as a user" tab) — join an *existing* org as a
+    Learner, reached from the frontend's own fallback when /auth/google
+    (login) 404s: "no account for that email, want to create an org or
+    join one with a code?". Reuses the exact same checks register_user
+    enforces (self-serve-signup toggle, org lookup, allowed_domains,
+    seat limit, required custom fields) so a Google signer-upper can't
+    end up held to a looser bar than someone who typed a password.
+
+    Deliberately NOT a TokenResponse, same reasoning as register_user:
+    the account is created status=INVITED and sits there until an Org
+    Admin approves it — Google verifying the *email* doesn't mean this
+    person is who the org wants let in, so this can't skip the same
+    human approval step the password path requires.
+    """
+    settings_row = (await db.execute(select(PlatformSettings).where(PlatformSettings.id == SINGLETON_ID))).scalar_one_or_none()
+    if settings_row is not None and not settings_row.allow_self_serve_signup:
+        raise HTTPException(
+            status_code=403,
+            detail="Self-serve sign-up is currently disabled. Contact your Riosmart representative for access.",
+        )
+
+    org_result = await db.execute(select(Org).where(Org.slug == body.org_slug))
+    org = org_result.scalar_one_or_none()
+    if org is None or org.status == OrgStatus.SUSPENDED:
+        raise HTTPException(status_code=404, detail="Organisation not found. Check the organisation code with your admin.")
+
+    payload = await _verify_google_credential(body.credential)
+    email = payload["email"].lower()
+    existing = await db.execute(select(User).where(or_(User.email == email, User.google_sub == payload["sub"])))
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=400, detail="An account already exists for that Google email — log in instead.")
+
+    if org.allowed_domains:
+        domain = email.rsplit("@", 1)[-1]
+        if domain not in [d.lower() for d in org.allowed_domains]:
+            raise HTTPException(
+                status_code=400,
+                detail=f"This organisation only accepts email addresses from: {', '.join('@' + d for d in org.allowed_domains)}",
+            )
+
+    if org.user_limit:
+        count_result = await db.execute(
+            select(func.count(User.id)).where(User.org_id == org.id, User.status != UserStatus.DEACTIVATED)
+        )
+        if count_result.scalar_one() >= org.user_limit:
+            raise HTTPException(status_code=400, detail="This organisation has reached its seat limit. Contact the organisation admin.")
+
+    # Google's sign-up has no form to collect an org's custom fields —
+    # if any are required, this quick path can't satisfy them, so it
+    # points the person at the form that can rather than silently
+    # dropping the requirement.
+    fields = await profile_field_service.list_fields(db, org.id)
+    required_names = [f.name for f in fields if f.required]
+    if required_names:
+        raise HTTPException(
+            status_code=400,
+            detail=f"This organisation requires additional details ({', '.join(required_names)}) — please use the registration form instead of Google sign-up.",
+        )
+
+    firstname, lastname = split_full_name(payload.get("name") or email.split("@")[0])
+    user = User(
+        org_id=org.id, firstname=firstname, lastname=lastname, email=email, username=email,
+        hashed_password=None, google_sub=payload["sub"], role=RoleName.LEARNER, status=UserStatus.INVITED,
+    )
+    db.add(user)
+    await db.commit()
+
+    return {"detail": "Registration submitted. An organisation admin needs to approve your account before you can log in."}
+
+
 @router.post("/google", response_model=TokenResponse)
 async def google_login(body: GoogleLoginRequest, db: AsyncSession = Depends(get_db)):
     """Google's equivalent of /auth/login. Matches an EXISTING user by
@@ -315,6 +388,13 @@ async def google_login(body: GoogleLoginRequest, db: AsyncSession = Depends(get_
         raise HTTPException(status_code=401, detail="This account is no longer active.")
     if user.status == UserStatus.SUSPENDED:
         raise HTTPException(status_code=403, detail="Your account has been suspended. Contact your administrator.")
+    # Same gate /auth/login enforces on a self-registered account — without
+    # this, a Google sign-in a split second after /auth/google/join would
+    # walk straight past the approval step that endpoint exists to enforce
+    # (google_sub is already set the moment the pending account is
+    # created, so there'd be nothing else stopping it).
+    if user.status == UserStatus.INVITED:
+        raise HTTPException(status_code=403, detail="Your registration is pending approval from your organisation admin.")
     if user.role != RoleName.SUPER_ADMIN:
         org_result = await db.execute(select(Org.status, Org.suspension_reason).where(Org.id == user.org_id))
         org_row = org_result.first()

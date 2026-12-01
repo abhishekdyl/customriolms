@@ -130,6 +130,19 @@ export function useGoogleRegister() {
   });
 }
 
+/** Google Sign-In's "join an EXISTING org with a code" path — the Google
+ * counterpart of useRegisterUser. No TokenResponse here: the backend
+ * creates the account status=INVITED and it waits for Org Admin
+ * approval, same as the plain-password self-register flow, so there's
+ * nothing to log in with yet. Caller (SmartGoogleButton) shows the
+ * returned message instead of redirecting. */
+export function useGoogleJoin() {
+  return useMutation({
+    mutationFn: (body: { credential: string; org_slug: string }) =>
+      api.post<{ detail: string }>("/api/v1/auth/google/join", body),
+  });
+}
+
 /** Step 1 of forgot-password — always "succeeds" from the caller's point
  * of view (the backend intentionally responds the same way whether or
  * not the email exists, so there's nothing to branch on besides a real
