@@ -2,16 +2,18 @@
 import { useRef, useState } from "react";
 import {
   Upload, Send, QrCode, Smartphone, ShieldCheck, ShieldQuestion, UserMinus, Check, X, UserCog, Users as UsersIcon,
+  Plus, Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { QRCodeSVG } from "@/components/shell/qr-code";
 import { UserProfileDialog } from "@/components/shell/users/user-profile-dialog";
 import { CustomFieldInput } from "@/components/shell/custom-field-input";
-import { useMyOrg } from "@/lib/hooks/use-orgs";
+import { useMyOrg, useUpdateMyOrg } from "@/lib/hooks/use-orgs";
 import { useTeams } from "@/lib/hooks/use-teams";
-import { useProfileFields } from "@/lib/hooks/use-profile-fields";
+import { useProfileFields, useCreateProfileField, useDeleteProfileField } from "@/lib/hooks/use-profile-fields";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
 import {
   useUsers, useInviteUser, useBulkInvite, useChangeRole, useChangeTeam, useUpdateUserStatus, useRemoveUser,
@@ -20,7 +22,8 @@ import {
 import { useCustomRoles } from "@/lib/hooks/use-custom-roles";
 import { hasCapability } from "@/lib/capabilities";
 import { ApiError } from "@/lib/api-client";
-import type { AppUser, BulkInviteResult, CustomRole, ProfileField, RoleName } from "@/lib/types";
+import { toastSuccess } from "@/lib/toast";
+import type { AppUser, BulkInviteResult, CustomRole, ProfileField, ProfileFieldType, RoleName } from "@/lib/types";
 
 function errorText(e: unknown, fallback: string) {
   return e instanceof ApiError && typeof e.message === "string" && !e.message.startsWith("[") ? e.message : fallback;
@@ -190,6 +193,158 @@ function downloadCsvTemplate(customFields: ProfileField[]) {
   URL.revokeObjectURL(url);
 }
 
+const fieldTypeOptions: { value: ProfileFieldType; label: string }[] = [
+  { value: "input", label: "Short text" },
+  { value: "textarea", label: "Long text" },
+  { value: "checkbox", label: "Checkbox" },
+  { value: "radio", label: "Radio buttons" },
+  { value: "select", label: "Dropdown" },
+  { value: "datetime", label: "Date/Time" },
+];
+
+/** Moved here from Org Settings — these are about who gets asked what
+ * when they're added, same audience as the rest of this page. */
+function CustomFieldsCard({ canManage }: { canManage: boolean }) {
+  const { data: fields = [], isLoading } = useProfileFields();
+  const create = useCreateProfileField();
+  const del = useDeleteProfileField();
+  const [adding, setAdding] = useState(false);
+  const [shortname, setShortname] = useState("");
+  const [name, setName] = useState("");
+  const [fieldType, setFieldType] = useState<ProfileFieldType>("input");
+  const [options, setOptions] = useState("");
+  const [required, setRequired] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const needsOptions = fieldType === "radio" || fieldType === "select";
+
+  const reset = () => {
+    setAdding(false); setShortname(""); setName(""); setFieldType("input");
+    setOptions(""); setRequired(false); setLocalError(null);
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanShortname = shortname.trim().toLowerCase().replace(/\s+/g, "_");
+    if (!cleanShortname || !name.trim()) {
+      setLocalError("Shortname and label are both required.");
+      return;
+    }
+    const optionList = options.split(",").map((o) => o.trim()).filter(Boolean);
+    if (needsOptions && optionList.length === 0) {
+      setLocalError("Add at least one option (comma-separated) for radio/dropdown fields.");
+      return;
+    }
+    setLocalError(null);
+    create.mutate(
+      { shortname: cleanShortname, name: name.trim(), field_type: fieldType, options: optionList, required },
+      {
+        onSuccess: () => { reset(); toastSuccess("Field added."); },
+        onError: (err) => setLocalError(err instanceof ApiError ? err.message : "Couldn't create field."),
+      }
+    );
+  };
+
+  return (
+    <section className="rounded-lg border border-line bg-surface p-4">
+      <div className="mb-1 flex items-center justify-between">
+        <span className="text-[12.5px] font-medium text-ink">Custom profile fields</span>
+        {canManage && !adding && (
+          <button type="button" onClick={() => setAdding(true)} className="flex items-center gap-1 text-[12.5px] font-medium text-primary">
+            <Plus size={14} /> Add field
+          </button>
+        )}
+      </div>
+      <p className="mb-3 text-[11px] text-ink-faint">
+        Extra questions every user in your org sees on their own profile, beyond the built-in fields.
+      </p>
+
+      {isLoading ? (
+        <p className="text-[12.5px] text-ink-faint">Loading…</p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {fields.map((f) => (
+            <div key={f.id} className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2.5">
+              <div>
+                <div className="text-[13px] text-ink">
+                  {f.name} {f.required && <span className="text-danger">*</span>}
+                </div>
+                <div className="text-[11px] text-ink-faint">
+                  {fieldTypeOptions.find((o) => o.value === f.field_type)?.label} · {f.shortname}
+                  {f.options.length > 0 && ` · ${f.options.join(", ")}`}
+                </div>
+              </div>
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() => del.mutate(f.id)}
+                  disabled={del.isPending}
+                  className="flex-shrink-0 rounded-md p-1.5 text-ink-faint hover:bg-danger-soft hover:text-danger"
+                  aria-label={`Delete ${f.name}`}
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
+            </div>
+          ))}
+          {fields.length === 0 && !adding && <p className="text-[12.5px] text-ink-faint">No custom fields yet.</p>}
+        </div>
+      )}
+
+      {adding && (
+        <form onSubmit={submit} className="mt-4 flex flex-col gap-3 rounded-md border border-line-soft bg-bg-soft p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-[12.5px] font-medium text-ink">New field</span>
+            <button type="button" onClick={reset} className="text-ink-faint"><X size={14} /></button>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">Label</Label>
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Employee ID" maxLength={200} />
+            </div>
+            <div>
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">Shortname (key)</Label>
+              <Input value={shortname} onChange={(e) => setShortname(e.target.value)} placeholder="e.g. employee_id" maxLength={100} />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">Field type</Label>
+              <select
+                value={fieldType}
+                onChange={(e) => setFieldType(e.target.value as ProfileFieldType)}
+                className="h-10 w-full rounded-md border border-line bg-surface px-2.5 text-[13px] outline-none focus-visible:border-primary"
+              >
+                {fieldTypeOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </div>
+            <div className="flex items-end pb-2">
+              <label className="flex items-center gap-2 text-[12.5px] text-ink-soft">
+                <input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} />
+                Required
+              </label>
+            </div>
+          </div>
+          {needsOptions && (
+            <div>
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">Options (comma-separated)</Label>
+              <Input value={options} onChange={(e) => setOptions(e.target.value)} placeholder="e.g. Morning, Evening, Night" />
+            </div>
+          )}
+          {localError && <p className="text-[12px] text-danger">{localError}</p>}
+          <div className="flex items-center gap-2">
+            {/* "Add field" IS this form's save button — there's no separate
+             * draft state to commit, each field is created the moment
+             * it's submitted. */}
+            <Button type="submit" disabled={create.isPending}>{create.isPending ? "Adding…" : "Add field"}</Button>
+            <button type="button" onClick={reset} className="text-[12.5px] text-ink-faint">Cancel</button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
 export default function UsersPage() {
   const { data: org } = useMyOrg();
   const { data: teams } = useTeams();
@@ -206,6 +361,22 @@ export default function UsersPage() {
   // but lacks both still gets a read-only view of the same dialog.
   const canEditProfile = hasCapability(me, "users.manage_profile");
   const canLoginAs = hasCapability(me, "users.login_as");
+  // Same capability PATCH /orgs/me itself is gated on server-side — an
+  // Org Admin (or a custom role granted it) can edit the allowed-domains
+  // allowlist; everyone else who can see this page just sees it read-only
+  // via the domainRestricted banner further down.
+  const canManageDomains = hasCapability(me, "org_settings.manage");
+  // Gates the Custom Profile Fields card's Add/Delete controls — mirrors
+  // the server's own org-profile-fields router, which requires this
+  // capability for every verb including the list GET.
+  const canManageProfileFields = hasCapability(me, "profile_fields.manage");
+  const updateOrg = useUpdateMyOrg();
+  // null = "no local edit yet, just show the server value" — reset back
+  // to null on a successful save so it then tracks the fresh org.allowed_domains
+  // again rather than drifting from it.
+  const [domainsDraft, setDomainsDraft] = useState<string | null>(null);
+  const domainsValue = domainsDraft ?? (org?.allowed_domains.join(", ") ?? "");
+  const domainsDirty = domainsDraft !== null && domainsDraft !== (org?.allowed_domains.join(", ") ?? "");
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
   const [managedTeamsUserId, setManagedTeamsUserId] = useState<string | null>(null);
 
@@ -357,6 +528,63 @@ export default function UsersPage() {
             style={{ width: `${Math.min(100, (activeCount / (seatLimit || 1)) * 100)}%` }}
           />
         </div>
+      </div>
+
+      {/* Org-level invite controls — who can join, and what they're asked
+       * on the way in. Side by side since they're both small, related
+       * settings rather than the main business of this page. */}
+      <div className="mb-5 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        {/* Allowed email domains */}
+        <div className="rounded-lg border border-line bg-surface px-4 py-3.5">
+          <div className="mb-1.5 flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+            <span className="text-[12.5px] font-medium text-ink">Allowed email domains</span>
+          </div>
+          {canManageDomains ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  placeholder="example.com, partner-example.com"
+                  value={domainsValue}
+                  onChange={(e) => setDomainsDraft(e.target.value)}
+                  className="max-w-md flex-1"
+                />
+                {domainsDirty && (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={updateOrg.isPending}
+                      onClick={() =>
+                        updateOrg.mutate(
+                          { allowed_domains: domainsValue.split(",").map((d) => d.trim()).filter(Boolean) },
+                          { onSuccess: () => { setDomainsDraft(null); toastSuccess("Allowed domains updated."); } }
+                        )
+                      }
+                    >
+                      {updateOrg.isPending ? "Saving…" : "Save"}
+                    </Button>
+                    <button type="button" onClick={() => setDomainsDraft(null)} className="text-[11.5px] text-ink-faint">
+                      Cancel
+                    </button>
+                  </div>
+                )}
+              </div>
+              <p className="mt-1.5 text-[11px] text-ink-faint">
+                Comma-separated, no &quot;@&quot; needed. Blocks invites, bulk CSV rows, and self-registration from any
+                other domain. Leave blank to allow any domain. Doesn&apos;t affect existing members.
+              </p>
+            </>
+          ) : domainRestricted ? (
+            <span className="text-[12.5px] text-ink-faint">
+              Invites are restricted to {org!.allowed_domains.map((d) => `@${d}`).join(", ")}.
+            </span>
+          ) : (
+            <span className="text-[12.5px] text-ink-faint">No restriction — any email domain can be invited.</span>
+          )}
+        </div>
+
+        <CustomFieldsCard canManage={canManageProfileFields} />
       </div>
 
       {/* Invite tools */}

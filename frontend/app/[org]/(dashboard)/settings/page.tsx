@@ -1,159 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, ShieldCheck, AlertCircle, CreditCard, Plus, Trash2, X, Video, KeyRound } from "lucide-react";
+import { Building2, AlertCircle, CreditCard, Video, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useMyOrg, useUpdateMyOrg, useDeactivateMyOrg, useUploadOrgLogo, useDeleteOrgLogo } from "@/lib/hooks/use-orgs";
-import {
-  useProfileFields, useCreateProfileField, useUpdateProfileField, useDeleteProfileField,
-} from "@/lib/hooks/use-profile-fields";
-import type { Org, ProfileFieldType } from "@/lib/types";
+import type { Org } from "@/lib/types";
 import { API_URL, ApiError } from "@/lib/api-client";
 import { ALL_COUNTRIES } from "@/lib/countries";
-
-const fieldTypeOptions: { value: ProfileFieldType; label: string }[] = [
-  { value: "input", label: "Short text" },
-  { value: "textarea", label: "Long text" },
-  { value: "checkbox", label: "Checkbox" },
-  { value: "radio", label: "Radio buttons" },
-  { value: "select", label: "Dropdown" },
-  { value: "datetime", label: "Date/Time" },
-];
-
-function CustomFieldsCard() {
-  const { data: fields = [], isLoading } = useProfileFields();
-  const create = useCreateProfileField();
-  const del = useDeleteProfileField();
-  const [adding, setAdding] = useState(false);
-  const [shortname, setShortname] = useState("");
-  const [name, setName] = useState("");
-  const [fieldType, setFieldType] = useState<ProfileFieldType>("input");
-  const [options, setOptions] = useState("");
-  const [required, setRequired] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
-
-  const needsOptions = fieldType === "radio" || fieldType === "select";
-
-  const reset = () => {
-    setAdding(false); setShortname(""); setName(""); setFieldType("input");
-    setOptions(""); setRequired(false); setLocalError(null);
-  };
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanShortname = shortname.trim().toLowerCase().replace(/\s+/g, "_");
-    if (!cleanShortname || !name.trim()) {
-      setLocalError("Shortname and label are both required.");
-      return;
-    }
-    const optionList = options.split(",").map((o) => o.trim()).filter(Boolean);
-    if (needsOptions && optionList.length === 0) {
-      setLocalError("Add at least one option (comma-separated) for radio/dropdown fields.");
-      return;
-    }
-    setLocalError(null);
-    create.mutate(
-      { shortname: cleanShortname, name: name.trim(), field_type: fieldType, options: optionList, required },
-      { onSuccess: reset, onError: (err) => setLocalError(err instanceof ApiError ? err.message : "Couldn't create field.") }
-    );
-  };
-
-  return (
-    <section className="mb-6 rounded-[14px] border border-line bg-surface p-5">
-      <div className="mb-1 flex items-center justify-between">
-        <h2 className="font-head text-[14.5px] text-ink">Custom profile fields</h2>
-        {!adding && (
-          <button type="button" onClick={() => setAdding(true)} className="flex items-center gap-1 text-[12.5px] font-medium text-primary">
-            <Plus size={14} /> Add field
-          </button>
-        )}
-      </div>
-      <p className="mb-4 text-[12px] text-ink-faint">
-        Extra questions every user in your org sees on their own profile, beyond the built-in fields.
-      </p>
-
-      {isLoading ? (
-        <p className="text-[12.5px] text-ink-faint">Loading…</p>
-      ) : (
-        <div className="flex flex-col gap-2">
-          {fields.map((f) => (
-            <div key={f.id} className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2.5">
-              <div>
-                <div className="text-[13px] text-ink">
-                  {f.name} {f.required && <span className="text-danger">*</span>}
-                </div>
-                <div className="text-[11px] text-ink-faint">
-                  {fieldTypeOptions.find((o) => o.value === f.field_type)?.label} · {f.shortname}
-                  {f.options.length > 0 && ` · ${f.options.join(", ")}`}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => del.mutate(f.id)}
-                disabled={del.isPending}
-                className="flex-shrink-0 rounded-md p-1.5 text-ink-faint hover:bg-danger-soft hover:text-danger"
-                aria-label={`Delete ${f.name}`}
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-          ))}
-          {fields.length === 0 && !adding && <p className="text-[12.5px] text-ink-faint">No custom fields yet.</p>}
-        </div>
-      )}
-
-      {adding && (
-        <form onSubmit={submit} className="mt-4 flex flex-col gap-3 rounded-md border border-line-soft bg-bg-soft p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-[12.5px] font-medium text-ink">New field</span>
-            <button type="button" onClick={reset} className="text-ink-faint"><X size={14} /></button>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label className="mb-1 block text-[11.5px] text-ink-soft">Label</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Employee ID" maxLength={200} />
-            </div>
-            <div>
-              <Label className="mb-1 block text-[11.5px] text-ink-soft">Shortname (key)</Label>
-              <Input value={shortname} onChange={(e) => setShortname(e.target.value)} placeholder="e.g. employee_id" maxLength={100} />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label className="mb-1 block text-[11.5px] text-ink-soft">Field type</Label>
-              <select
-                value={fieldType}
-                onChange={(e) => setFieldType(e.target.value as ProfileFieldType)}
-                className="h-10 w-full rounded-md border border-line bg-surface px-2.5 text-[13px] outline-none focus-visible:border-primary"
-              >
-                {fieldTypeOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </div>
-            <div className="flex items-end pb-2">
-              <label className="flex items-center gap-2 text-[12.5px] text-ink-soft">
-                <input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} />
-                Required
-              </label>
-            </div>
-          </div>
-          {needsOptions && (
-            <div>
-              <Label className="mb-1 block text-[11.5px] text-ink-soft">Options (comma-separated)</Label>
-              <Input value={options} onChange={(e) => setOptions(e.target.value)} placeholder="e.g. Morning, Evening, Night" />
-            </div>
-          )}
-          {localError && <p className="text-[12px] text-danger">{localError}</p>}
-          <div className="flex items-center gap-2">
-            <Button type="submit" disabled={create.isPending}>{create.isPending ? "Adding…" : "Add field"}</Button>
-            <button type="button" onClick={reset} className="text-[12.5px] text-ink-faint">Cancel</button>
-          </div>
-        </form>
-      )}
-    </section>
-  );
-}
 
 function BillingDetailsCard({ org }: { org: Org }) {
   const updateOrg = useUpdateMyOrg();
@@ -437,9 +292,6 @@ const planLabel: Record<string, string> = { starter: "Starter", growth: "Growth"
 type Draft = {
   name: string; slug: string; industry: string; timezone: string; contact_email: string;
   allow_custom_username: boolean;
-  // Comma-separated text in the draft, same as the Super Admin's
-  // Organizations-page dialog — parsed into a list only on save.
-  allowed_domains: string;
 };
 
 export default function OrgSettingsPage() {
@@ -467,7 +319,6 @@ export default function OrgSettingsPage() {
         timezone: org.timezone,
         contact_email: org.contact_email ?? "",
         allow_custom_username: org.allow_custom_username,
-        allowed_domains: org.allowed_domains.join(", "),
       });
     }
   }, [org]);
@@ -482,21 +333,15 @@ export default function OrgSettingsPage() {
     draft.industry !== (org.industry ?? industryOptions[0]) ||
     draft.timezone !== org.timezone ||
     draft.contact_email !== (org.contact_email ?? "") ||
-    draft.allow_custom_username !== org.allow_custom_username ||
-    draft.allowed_domains !== org.allowed_domains.join(", ");
+    draft.allow_custom_username !== org.allow_custom_username;
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (!dirty) return;
     // Backend's contact_email is EmailStr | None — "" is neither a valid
     // email nor null, and 422s. Send null when the field is empty.
-    const { allowed_domains, ...rest } = draft;
     updateOrg.mutate(
-      {
-        ...rest,
-        contact_email: draft.contact_email.trim() === "" ? null : draft.contact_email,
-        allowed_domains: allowed_domains.split(",").map((d) => d.trim()).filter(Boolean),
-      },
+      { ...draft, contact_email: draft.contact_email.trim() === "" ? null : draft.contact_email },
       {
         onSuccess: () => {
           setSaved(true);
@@ -542,22 +387,8 @@ export default function OrgSettingsPage() {
         </div>
       </div>
 
-      {/* Domain restriction */}
-      <div className="mb-5 rounded-lg border border-line bg-surface px-4 py-3.5">
-        <div className="mb-1.5 flex items-center gap-1.5">
-          <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-          <span className="text-[12.5px] font-medium text-ink">Allowed email domains</span>
-        </div>
-        <Input
-          placeholder="example.com, partner-example.com"
-          value={draft.allowed_domains}
-          onChange={(e) => setDraft({ ...draft, allowed_domains: e.target.value })}
-        />
-        <p className="mt-1.5 text-[11px] text-ink-faint">
-          Comma-separated, no &quot;@&quot; needed. Blocks invites, bulk CSV rows, and self-registration from any other
-          domain. Leave blank to allow any domain. Doesn&apos;t affect existing members.
-        </p>
-      </div>
+      {/* Domain restriction now lives on Users & Access — it's about who
+       * can be invited/join, not the org's own profile. */}
 
       {/* Logo */}
       <div className="mb-6 flex items-center gap-3">
@@ -685,7 +516,6 @@ export default function OrgSettingsPage() {
               onClick={() => setDraft({
                 name: org.name, slug: org.slug, industry: org.industry ?? industryOptions[0],
                 timezone: org.timezone, contact_email: org.contact_email ?? "", allow_custom_username: org.allow_custom_username,
-                allowed_domains: org.allowed_domains.join(", "),
               })}
               disabled={updateOrg.isPending}
               className="text-xs text-ink-faint"
@@ -696,8 +526,6 @@ export default function OrgSettingsPage() {
           {saved && <span className="text-xs text-success">Saved</span>}
         </div>
       </form>
-
-      <CustomFieldsCard />
 
       <BillingDetailsCard org={org} />
 
