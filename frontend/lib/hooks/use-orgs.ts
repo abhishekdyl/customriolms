@@ -76,6 +76,37 @@ export function useDeactivateMyOrg() {
   });
 }
 
+/** Org Settings' danger-zone "Request deletion" button — see
+ * orgs.py's request_org_deletion. Doesn't suspend the org by itself;
+ * that only happens once a Super Admin approves. */
+export function useRequestOrgDeletion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (note?: string) => api.post<Org>("/api/v1/orgs/me/request-deletion", { note: note || null }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["orgs", "me"] }),
+  });
+}
+
+/** Lets the Org Admin back out of their own request before a Super Admin
+ * has approved it. */
+export function useCancelOrgDeletionRequest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<Org>("/api/v1/orgs/me/cancel-deletion-request"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["orgs", "me"] }),
+  });
+}
+
+/** The Org Admin's own final, irreversible step — only unlocked once
+ * approved and the cooling-off window has passed. Permanently wipes the
+ * org; nothing to invalidate afterward since this account won't exist
+ * to ask again. */
+export function useFinalizeOrgDeletion() {
+  return useMutation({
+    mutationFn: () => api.post("/api/v1/orgs/me/finalize-deletion"),
+  });
+}
+
 export function useCreateOrg() {
   const qc = useQueryClient();
   return useMutation({
@@ -121,6 +152,36 @@ export function useDeleteOrg() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/api/v1/orgs/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["orgs"] }),
+  });
+}
+
+/** Super Admin's "confirm" step for a pending deletion request — also
+ * immediately suspends the org and starts the 15-day cooling-off clock.
+ * See orgs.py's approve_org_deletion. */
+export function useApproveOrgDeletion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post<Org>(`/api/v1/orgs/${id}/approve-deletion`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["orgs"] }),
+  });
+}
+
+/** Denies a still-pending deletion request — the org was never touched. */
+export function useRejectOrgDeletion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post<Org>(`/api/v1/orgs/${id}/reject-deletion`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["orgs"] }),
+  });
+}
+
+/** Super Admin's alternative to waiting out the cooling-off window —
+ * permanently wipes an already-approved org right now. Irreversible. */
+export function useUrgentDeleteOrg() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post(`/api/v1/orgs/${id}/urgent-delete`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["orgs"] }),
   });
 }

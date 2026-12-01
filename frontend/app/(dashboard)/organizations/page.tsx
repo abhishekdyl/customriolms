@@ -6,7 +6,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { OrgDetailDrawer } from "@/components/shell/org-detail-drawer";
-import { useOrgs, useCreateOrg, useUpdateOrg, useUpdateOrgAdmin, useUpdateOrgStatus } from "@/lib/hooks/use-orgs";
+import {
+  useOrgs, useCreateOrg, useUpdateOrg, useUpdateOrgAdmin, useUpdateOrgStatus,
+  useApproveOrgDeletion, useRejectOrgDeletion, useUrgentDeleteOrg,
+} from "@/lib/hooks/use-orgs";
 import { ApiError } from "@/lib/api-client";
 import { planLabel, statusStyle, formatDate, daysLeft } from "@/lib/org-display";
 import type { Org, OrgPlan, OrgStatus } from "@/lib/types";
@@ -85,6 +88,97 @@ function CreateOrgDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
   );
 }
 
+/** The deletion-request review strip at the top of EditOrgDialog — only
+ * rendered once org.deletion_requested_at is set. Separate component so
+ * its own confirm-text state resets cleanly per org without entangling
+ * the rest of the dialog's form state. */
+function DeletionRequestPanel({ org }: { org: Org }) {
+  const approve = useApproveOrgDeletion();
+  const reject = useRejectOrgDeletion();
+  const urgentDelete = useUrgentDeleteOrg();
+  const [confirmUrgent, setConfirmUrgent] = useState(false);
+  const [urgentConfirmText, setUrgentConfirmText] = useState("");
+
+  return (
+    <div className="rounded-lg border border-danger/30 bg-danger-soft p-3.5">
+      <p className="mb-1 text-xs font-semibold text-danger">Deletion requested</p>
+      <p className="mb-2 text-[12.5px] text-ink-soft">
+        Requested {formatDate(org.deletion_requested_at!)}
+        {org.deletion_request_note && <>: &ldquo;{org.deletion_request_note}&rdquo;</>}
+      </p>
+
+      {!org.deletion_approved_at ? (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => approve.mutate(org.id)}
+            disabled={approve.isPending}
+            className="rounded-md border border-danger px-3 py-1.5 text-xs font-medium text-danger"
+          >
+            {approve.isPending ? "Approving…" : "Approve"}
+          </button>
+          <button
+            type="button"
+            onClick={() => reject.mutate(org.id)}
+            disabled={reject.isPending}
+            className="rounded-md border border-line px-3 py-1.5 text-xs font-medium text-ink-soft"
+          >
+            {reject.isPending ? "Rejecting…" : "Reject"}
+          </button>
+        </div>
+      ) : (
+        <div>
+          <p className="mb-2 text-[12.5px] text-ink-soft">
+            Approved — organisation suspended.{" "}
+            {org.deletion_eligible_at && new Date(org.deletion_eligible_at) > new Date() ? (
+              <>The Org Admin can finish deleting it themselves from {formatDate(org.deletion_eligible_at)} onward.</>
+            ) : (
+              <>The Org Admin can now finish deleting it themselves.</>
+            )}
+          </p>
+          {!confirmUrgent ? (
+            <button
+              type="button"
+              onClick={() => setConfirmUrgent(true)}
+              className="rounded-md border border-danger px-3 py-1.5 text-xs font-medium text-danger"
+            >
+              Urgent delete now (skip waiting)
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Input
+                value={urgentConfirmText}
+                onChange={(e) => setUrgentConfirmText(e.target.value)}
+                placeholder={org.name}
+                className="h-8 max-w-[180px] text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => urgentDelete.mutate(org.id)}
+                disabled={urgentConfirmText !== org.name || urgentDelete.isPending}
+                className="rounded-md border border-danger bg-danger px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+              >
+                {urgentDelete.isPending ? "Deleting…" : "Confirm permanent delete"}
+              </button>
+              <button type="button" onClick={() => setConfirmUrgent(false)} className="text-xs text-ink-faint">
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {(approve.isError || reject.isError || urgentDelete.isError) && (
+        <p className="mt-2 text-[11.5px] text-danger">
+          {[approve.error, reject.error, urgentDelete.error]
+            .filter((e): e is ApiError => e instanceof ApiError)
+            .map((e) => e.message)[0] ?? "Something went wrong — try again."}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function EditOrgDialog({ org, onOpenChange }: { org: Org | null; onOpenChange: (v: boolean) => void }) {
   const updateOrg = useUpdateOrg();
   const updateAdmin = useUpdateOrgAdmin();
@@ -159,6 +253,7 @@ function EditOrgDialog({ org, onOpenChange }: { org: Org | null; onOpenChange: (
           <DialogTitle>Edit organization</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="flex flex-col gap-3.5 p-6">
+          {org.deletion_requested_at && <DeletionRequestPanel org={org} />}
           {(updateOrg.isError || updateAdmin.isError) && (
             <p className="rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">
               {updateOrg.error instanceof ApiError ? updateOrg.error.message
@@ -360,6 +455,11 @@ export default function OrganizationsPage() {
                   <span className="text-[11px] text-ink-faint">({org.slug})</span>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${statusStyle[org.status]}`}>{org.status}</span>
                   <span className="rounded-full bg-line-soft px-2 py-0.5 text-[11px] font-medium text-ink-soft">{planLabel[org.plan]}</span>
+                  {org.deletion_requested_at && (
+                    <span className="rounded-full bg-danger-soft px-2 py-0.5 text-[11px] font-medium text-danger">
+                      {org.deletion_approved_at ? "Deletion approved" : "Deletion requested"}
+                    </span>
+                  )}
                 </div>
                 <div className="mt-0.5 flex items-center gap-3 text-xs text-ink-faint">
                   <span>{org.admin_name ? `${org.admin_name} · ${org.admin_email}` : "No Org Admin"}</span>

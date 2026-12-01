@@ -38,6 +38,21 @@ async def get_current_user_allow_trial_suspended(
     return await _validate_token(token, db, allow_trial_suspended=True)
 
 
+async def get_current_user_allow_pending_deletion_suspended(
+    token: str = Depends(oauth2_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    """Same as get_current_user, except an org suspended for
+    suspension_reason="pending_deletion" is let through instead of
+    403ing — used only by orgs.py's /orgs/me/finalize-deletion, the one
+    action an Org Admin still needs to take AFTER a Super Admin's
+    approve-deletion has already suspended their org (see Org model's
+    docstring on the deletion workflow). Every other suspension reason
+    (manual, trial_expired) is still blocked here exactly like every
+    other endpoint."""
+    return await _validate_token(token, db, allow_pending_deletion_suspended=True)
+
+
 async def get_current_user_via_header_or_query(
     authorization: str | None = Header(default=None),
     token: str | None = Query(default=None),
@@ -97,7 +112,9 @@ async def get_optional_user_via_header_or_query(
     return await _validate_token(resolved, db)
 
 
-async def _validate_token(token: str, db: AsyncSession, allow_trial_suspended: bool = False) -> User:
+async def _validate_token(
+    token: str, db: AsyncSession, allow_trial_suspended: bool = False, allow_pending_deletion_suspended: bool = False,
+) -> User:
     credentials_error = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -179,7 +196,10 @@ async def _validate_token(token: str, db: AsyncSession, allow_trial_suspended: b
                 await db.commit()
                 org_status, suspension_reason = OrgStatus.SUSPENDED, "trial_expired"
 
-            if org_status == OrgStatus.SUSPENDED and not (allow_trial_suspended and suspension_reason == "trial_expired"):
+            suspension_allowed = (allow_trial_suspended and suspension_reason == "trial_expired") or (
+                allow_pending_deletion_suspended and suspension_reason == "pending_deletion"
+            )
+            if org_status == OrgStatus.SUSPENDED and not suspension_allowed:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail=(

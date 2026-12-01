@@ -87,6 +87,13 @@ class OrgOut(BaseModel):
     zoom_account_id: str | None = None
     zoom_client_id: str | None = None
     zoom_client_secret_set: bool = False
+    # Org-Admin-requests / Super-Admin-approves deletion workflow — see
+    # Org model's docstring on these four columns. All null = no deletion
+    # in motion for this org.
+    deletion_requested_at: datetime | None = None
+    deletion_request_note: str | None = None
+    deletion_approved_at: datetime | None = None
+    deletion_eligible_at: datetime | None = None
 
     class Config:
         from_attributes = True
@@ -124,6 +131,14 @@ class OrgUpdateRequest(BaseModel):
     user_limit: int | None = Field(default=None, ge=1)
     storage_limit_mb: int | None = Field(default=None, ge=1)
     allowed_domains: list[str] | None = None
+
+
+class OrgDeletionRequestIn(BaseModel):
+    """Org Admin's own request to delete their organization — the start
+    of the request/approve/finalize workflow (see Org model's docstring).
+    The note is shown to the Super Admin reviewing the request; purely
+    informational, never validated."""
+    note: str | None = Field(default=None, max_length=1000)
 
 
 class OrgAdminUpdateRequest(BaseModel):
