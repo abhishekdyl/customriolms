@@ -145,15 +145,22 @@ class OrgAdminUpdateRequest(BaseModel):
 class OrgProfileUpdateRequest(BaseModel):
     """The Org Settings page's own self-service edit — an Org Admin's org,
     not the platform's. Deliberately a different, smaller field set than
-    OrgUpdateRequest above: no plan, user_limit, or allowed_domains here —
-    those stay Super-Admin-only, changed from the Organizations page, not
-    from inside the org itself."""
+    OrgUpdateRequest above: no plan or user_limit here — those stay
+    Super-Admin-only, changed from the Organizations page, not from
+    inside the org itself. allowed_domains IS editable here (an Org
+    Admin can restrict/relax who can join their own org), on top of
+    staying Super-Admin-editable from the Organizations page."""
     name: str | None = Field(default=None, min_length=2, max_length=200)
     slug: str | None = Field(default=None, min_length=2, max_length=100, pattern=r"^[a-z0-9-]+$")
     industry: str | None = None
     timezone: str | None = None
     contact_email: EmailStr | None = None
     allow_custom_username: bool | None = None
+    # [] clears the restriction back to "no restriction" — same
+    # empty-list-clears convention used elsewhere on this model
+    # (PlatformSettingsUpdateRequest.brand_features, etc.). None (omitted)
+    # leaves the existing list untouched.
+    allowed_domains: list[str] | None = None
     default_module_points: int | None = Field(default=None, ge=0, le=100_000)
     default_course_points: int | None = Field(default=None, ge=0, le=100_000)
     default_perfect_quiz_points: int | None = Field(default=None, ge=0, le=100_000)

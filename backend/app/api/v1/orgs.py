@@ -70,9 +70,10 @@ async def get_my_org(db: AsyncSession = Depends(get_db), current_user: User = De
 async def update_my_org(body: OrgProfileUpdateRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     """The Org Settings page's Save changes — an Org Admin editing their
     own org's profile (name, slug, industry, timezone, contact email,
-    and their own Razorpay account for paid course enrolment).
-    Deliberately can't touch plan/user_limit/allowed_domains/status —
-    those stay on the Super-Admin-only endpoints above."""
+    their own Razorpay account for paid course enrolment, and — as of
+    this change — their own allowed_domains allowlist). Deliberately
+    can't touch plan/user_limit/status — those stay on the
+    Super-Admin-only endpoints above."""
     org = (await db.execute(select(Org).where(Org.id == current_user.org_id))).scalar_one()
 
     if body.slug is not None and body.slug != org.slug:
@@ -90,6 +91,12 @@ async def update_my_org(body: OrgProfileUpdateRequest, db: AsyncSession = Depend
         value = getattr(body, field)
         if value is not None:
             setattr(org, field, value)
+
+    if body.allowed_domains is not None:
+        # Same normalization as the Super-Admin PATCH /{org_id} path —
+        # lowercased, bare domain (no "@"), blanks dropped; [] clears
+        # the restriction entirely.
+        org.allowed_domains = [d.strip().lstrip("@").lower() for d in body.allowed_domains if d.strip()]
 
     await db.commit()
     await db.refresh(org)
@@ -699,7 +706,7 @@ async def update_org(org_id: str, body: OrgUpdateRequest, db: AsyncSession = Dep
     if body.storage_limit_mb is not None:
         org.storage_limit_mb = body.storage_limit_mb
     if body.allowed_domains is not None:
-        org.allowed_domains = [d.strip().lower() for d in body.allowed_domains if d.strip()]
+        org.allowed_domains = [d.strip().lstrip("@").lower() for d in body.allowed_domains if d.strip()]
 
     await db.commit()
     await db.refresh(org)

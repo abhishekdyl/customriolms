@@ -437,6 +437,9 @@ const planLabel: Record<string, string> = { starter: "Starter", growth: "Growth"
 type Draft = {
   name: string; slug: string; industry: string; timezone: string; contact_email: string;
   allow_custom_username: boolean;
+  // Comma-separated text in the draft, same as the Super Admin's
+  // Organizations-page dialog — parsed into a list only on save.
+  allowed_domains: string;
 };
 
 export default function OrgSettingsPage() {
@@ -464,6 +467,7 @@ export default function OrgSettingsPage() {
         timezone: org.timezone,
         contact_email: org.contact_email ?? "",
         allow_custom_username: org.allow_custom_username,
+        allowed_domains: org.allowed_domains.join(", "),
       });
     }
   }, [org]);
@@ -478,15 +482,21 @@ export default function OrgSettingsPage() {
     draft.industry !== (org.industry ?? industryOptions[0]) ||
     draft.timezone !== org.timezone ||
     draft.contact_email !== (org.contact_email ?? "") ||
-    draft.allow_custom_username !== org.allow_custom_username;
+    draft.allow_custom_username !== org.allow_custom_username ||
+    draft.allowed_domains !== org.allowed_domains.join(", ");
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (!dirty) return;
     // Backend's contact_email is EmailStr | None — "" is neither a valid
     // email nor null, and 422s. Send null when the field is empty.
+    const { allowed_domains, ...rest } = draft;
     updateOrg.mutate(
-      { ...draft, contact_email: draft.contact_email.trim() === "" ? null : draft.contact_email },
+      {
+        ...rest,
+        contact_email: draft.contact_email.trim() === "" ? null : draft.contact_email,
+        allowed_domains: allowed_domains.split(",").map((d) => d.trim()).filter(Boolean),
+      },
       {
         onSuccess: () => {
           setSaved(true);
@@ -532,15 +542,22 @@ export default function OrgSettingsPage() {
         </div>
       </div>
 
-      {/* Domain restriction notice */}
-      {org.allowed_domains.length > 0 && (
-        <div className="mb-5 flex items-center gap-2 rounded-lg bg-primary-soft px-4 py-3">
-          <ShieldCheck className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
-          <span className="text-[12.5px] text-ink">
-            Invites are restricted to {org.allowed_domains.map((d) => `@${d}`).join(", ")}. Contact Riosmart to change this.
-          </span>
+      {/* Domain restriction */}
+      <div className="mb-5 rounded-lg border border-line bg-surface px-4 py-3.5">
+        <div className="mb-1.5 flex items-center gap-1.5">
+          <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+          <span className="text-[12.5px] font-medium text-ink">Allowed email domains</span>
         </div>
-      )}
+        <Input
+          placeholder="example.com, partner-example.com"
+          value={draft.allowed_domains}
+          onChange={(e) => setDraft({ ...draft, allowed_domains: e.target.value })}
+        />
+        <p className="mt-1.5 text-[11px] text-ink-faint">
+          Comma-separated, no &quot;@&quot; needed. Blocks invites, bulk CSV rows, and self-registration from any other
+          domain. Leave blank to allow any domain. Doesn&apos;t affect existing members.
+        </p>
+      </div>
 
       {/* Logo */}
       <div className="mb-6 flex items-center gap-3">
@@ -668,6 +685,7 @@ export default function OrgSettingsPage() {
               onClick={() => setDraft({
                 name: org.name, slug: org.slug, industry: org.industry ?? industryOptions[0],
                 timezone: org.timezone, contact_email: org.contact_email ?? "", allow_custom_username: org.allow_custom_username,
+                allowed_domains: org.allowed_domains.join(", "),
               })}
               disabled={updateOrg.isPending}
               className="text-xs text-ink-faint"
