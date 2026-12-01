@@ -1,13 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Building2, AlertCircle, CreditCard, Video, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  useMyOrg, useUpdateMyOrg, useDeactivateMyOrg, useUploadOrgLogo, useDeleteOrgLogo,
-  useRequestOrgDeletion, useCancelOrgDeletionRequest, useFinalizeOrgDeletion,
+  useMyOrg, useUpdateMyOrg, useUploadOrgLogo, useDeleteOrgLogo,
+  useRequestOrgDeletion, useCancelOrgDeletionRequest,
 } from "@/lib/hooks/use-orgs";
 import type { Org } from "@/lib/types";
 import { API_URL, ApiError } from "@/lib/api-client";
@@ -300,22 +299,17 @@ type Draft = {
 export default function OrgSettingsPage() {
   const { data: org, isLoading } = useMyOrg();
   const updateOrg = useUpdateMyOrg();
-  const deactivate = useDeactivateMyOrg();
   const uploadLogo = useUploadOrgLogo();
   const deleteLogo = useDeleteOrgLogo();
   const requestDeletion = useRequestOrgDeletion();
   const cancelDeletionRequest = useCancelOrgDeletionRequest();
-  const finalizeDeletion = useFinalizeOrgDeletion();
   const logoInputRef = useRef<HTMLInputElement>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
-  const router = useRouter();
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saved, setSaved] = useState(false);
-  const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const [deletionNote, setDeletionNote] = useState("");
   const [confirmRequestDeletion, setConfirmRequestDeletion] = useState(false);
-  const [finalizeConfirmText, setFinalizeConfirmText] = useState("");
 
   // Seed the draft once the org loads — and again whenever a save
   // succeeds, so "dirty" goes back to false against the new saved values.
@@ -358,20 +352,6 @@ export default function OrgSettingsPage() {
         },
       }
     );
-  };
-
-  const confirmedDeactivate = () => {
-    deactivate.mutate(undefined, {
-      onSuccess: () => {
-        // Every session org-wide, including this one, just got revoked
-        // server-side — the token in localStorage is already dead, so
-        // there's nothing left to do here but send the admin to log back
-        // in (which will now be blocked, same as any suspended org).
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("refresh_token");
-        router.push("/login");
-      },
-    });
   };
 
   return (
@@ -542,53 +522,11 @@ export default function OrgSettingsPage() {
 
       <LiveClassesCredentialsCard org={org} />
 
-      {/* Danger zone */}
+      {/* Danger zone — one button covers both deactivate and delete; which
+       * one actually happens is the Super Admin's call once the request
+       * lands on their side (see the Organizations page). */}
       <div className="rounded-[10px] border border-danger/20 bg-danger-soft p-5">
         <div className="mb-1.5 font-head text-sm text-ink">Danger zone</div>
-        {confirmDeactivate ? (
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[12.5px] text-ink-soft">
-              Deactivate {org.name}? Learners lose access immediately; data is kept and can be restored by Riosmart support.
-            </span>
-            <div className="flex flex-shrink-0 items-center gap-2">
-              <button
-                onClick={confirmedDeactivate}
-                disabled={deactivate.isPending}
-                className="rounded-md border border-danger px-3.5 py-2 text-xs font-medium text-danger"
-              >
-                {deactivate.isPending ? "Deactivating…" : "Confirm"}
-              </button>
-              <button onClick={() => setConfirmDeactivate(false)} className="text-xs text-ink-faint">
-                Cancel
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center justify-between">
-            <span className="text-[12.5px] text-ink-soft">
-              Deactivating pauses learner access without deleting any data. To permanently delete your organisation
-              instead, use the section below.
-            </span>
-            <button
-              onClick={() => setConfirmDeactivate(true)}
-              className="ml-3 flex-shrink-0 rounded-md border border-danger px-3.5 py-2 text-xs font-medium text-danger"
-            >
-              Deactivate organization
-            </button>
-          </div>
-        )}
-        {deactivate.isError && (
-          <p className="mt-3 flex items-center gap-1.5 text-[12px] text-danger">
-            <AlertCircle className="h-3.5 w-3.5" />
-            {deactivate.error instanceof ApiError ? deactivate.error.message : "Couldn't deactivate — try again."}
-          </p>
-        )}
-      </div>
-
-      {/* Delete organisation — a separate, Super-Admin-approved workflow
-       * from plain Deactivate above. */}
-      <div className="mt-5 rounded-[10px] border border-danger/20 bg-danger-soft p-5">
-        <div className="mb-1.5 font-head text-sm text-ink">Delete organization</div>
 
         {!org.deletion_requested_at && (
           confirmRequestDeletion ? (
@@ -612,7 +550,7 @@ export default function OrgSettingsPage() {
                   disabled={requestDeletion.isPending}
                   className="rounded-md border border-danger px-3.5 py-2 text-xs font-medium text-danger"
                 >
-                  {requestDeletion.isPending ? "Sending…" : "Send deletion request"}
+                  {requestDeletion.isPending ? "Sending…" : "Send Deactivate / Delete organization"}
                 </button>
                 <button onClick={() => setConfirmRequestDeletion(false)} className="text-xs text-ink-faint">
                   Cancel
@@ -622,14 +560,14 @@ export default function OrgSettingsPage() {
           ) : (
             <div className="flex items-center justify-between">
               <span className="text-[12.5px] text-ink-soft">
-                Request permanent deletion. A Super Admin must approve it — once approved your organisation is
-                suspended, and after a 15-day cooling-off period you can delete everything for good, yourself.
+                Sends a request to a Super Admin. Once approved your organisation is suspended right away; whether and
+                when it's permanently deleted afterward is then up to Riosmart.
               </span>
               <button
                 onClick={() => setConfirmRequestDeletion(true)}
                 className="ml-3 flex-shrink-0 rounded-md border border-danger px-3.5 py-2 text-xs font-medium text-danger"
               >
-                Request deletion
+                Deactivate / Delete organization
               </button>
             </div>
           )
@@ -638,8 +576,8 @@ export default function OrgSettingsPage() {
         {org.deletion_requested_at && !org.deletion_approved_at && (
           <div className="flex items-center justify-between gap-3">
             <span className="text-[12.5px] text-ink-soft">
-              Deletion requested on {new Date(org.deletion_requested_at).toLocaleDateString()} — waiting on a Super
-              Admin to approve it.
+              Request sent on {new Date(org.deletion_requested_at).toLocaleDateString()} — waiting on a Super Admin to
+              approve it.
             </span>
             <button
               onClick={() => cancelDeletionRequest.mutate()}
@@ -652,51 +590,16 @@ export default function OrgSettingsPage() {
         )}
 
         {org.deletion_approved_at && (
-          <div>
-            {org.deletion_eligible_at && new Date(org.deletion_eligible_at) > new Date() ? (
-              <p className="text-[12.5px] text-ink-soft">
-                Approved — your organisation is suspended. You'll be able to permanently delete everything, including
-                all users, courses and certificates, from{" "}
-                <span className="font-medium text-ink">{new Date(org.deletion_eligible_at).toLocaleDateString()}</span> onward.
-              </p>
-            ) : (
-              <div>
-                <p className="mb-2 text-[12.5px] text-ink-soft">
-                  You can now permanently delete everything in <span className="font-medium text-ink">{org.name}</span> —
-                  all users, courses, enrolments and certificates. This cannot be undone. Type the organisation name to confirm.
-                </p>
-                <div className="flex items-center gap-2">
-                  <Input
-                    value={finalizeConfirmText}
-                    onChange={(e) => setFinalizeConfirmText(e.target.value)}
-                    placeholder={org.name}
-                    className="max-w-[220px]"
-                  />
-                  <button
-                    onClick={() =>
-                      finalizeDeletion.mutate(undefined, {
-                        onSuccess: () => {
-                          localStorage.removeItem("access_token");
-                          localStorage.removeItem("refresh_token");
-                          router.push("/login");
-                        },
-                      })
-                    }
-                    disabled={finalizeConfirmText !== org.name || finalizeDeletion.isPending}
-                    className="flex-shrink-0 rounded-md border border-danger bg-danger px-3.5 py-2 text-xs font-medium text-white disabled:opacity-50"
-                  >
-                    {finalizeDeletion.isPending ? "Deleting…" : "Delete everything permanently"}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
+          <p className="text-[12.5px] text-ink-soft">
+            Approved — your organisation has been suspended. You'll need to contact your Riosmart representative from
+            here on.
+          </p>
         )}
 
-        {(requestDeletion.isError || cancelDeletionRequest.isError || finalizeDeletion.isError) && (
+        {(requestDeletion.isError || cancelDeletionRequest.isError) && (
           <p className="mt-3 flex items-center gap-1.5 text-[12px] text-danger">
             <AlertCircle className="h-3.5 w-3.5" />
-            {[requestDeletion.error, cancelDeletionRequest.error, finalizeDeletion.error]
+            {[requestDeletion.error, cancelDeletionRequest.error]
               .filter((e): e is ApiError => e instanceof ApiError)
               .map((e) => e.message)[0] ?? "Something went wrong — try again."}
           </p>

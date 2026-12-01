@@ -65,20 +65,11 @@ export function useDeleteOrgLogo() {
   });
 }
 
-export function useDeactivateMyOrg() {
-  const qc = useQueryClient();
-  return useMutation({
-    // Ends every active session org-wide, including the admin who just
-    // clicked this — see orgs.py's deactivate_my_org. Nothing to
-    // invalidate afterward since the token doing the asking is dead too.
-    mutationFn: () => api.post<Org>("/api/v1/orgs/me/deactivate"),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["orgs", "me"] }),
-  });
-}
-
-/** Org Settings' danger-zone "Request deletion" button — see
- * orgs.py's request_org_deletion. Doesn't suspend the org by itself;
- * that only happens once a Super Admin approves. */
+/** Org Settings' single danger-zone "Deactivate / Delete organization"
+ * button — see orgs.py's request_org_deletion. Sends a request to the
+ * Super Admin; doesn't suspend the org by itself, that only happens
+ * once the Super Admin approves (at which point every session,
+ * including this admin's own, ends). */
 export function useRequestOrgDeletion() {
   const qc = useQueryClient();
   return useMutation({
@@ -94,16 +85,6 @@ export function useCancelOrgDeletionRequest() {
   return useMutation({
     mutationFn: () => api.post<Org>("/api/v1/orgs/me/cancel-deletion-request"),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["orgs", "me"] }),
-  });
-}
-
-/** The Org Admin's own final, irreversible step — only unlocked once
- * approved and the cooling-off window has passed. Permanently wipes the
- * org; nothing to invalidate afterward since this account won't exist
- * to ask again. */
-export function useFinalizeOrgDeletion() {
-  return useMutation({
-    mutationFn: () => api.post("/api/v1/orgs/me/finalize-deletion"),
   });
 }
 
@@ -176,8 +157,10 @@ export function useRejectOrgDeletion() {
   });
 }
 
-/** Super Admin's alternative to waiting out the cooling-off window —
- * permanently wipes an already-approved org right now. Irreversible. */
+/** The Super Admin's only way to actually wipe an org's data — used both
+ * for "force delete now" (right after approving) and for the "this org
+ * has been suspended for a while, delete it?" prompt once the 15-day
+ * cooling-off window has passed. Irreversible. */
 export function useUrgentDeleteOrg() {
   const qc = useQueryClient();
   return useMutation({

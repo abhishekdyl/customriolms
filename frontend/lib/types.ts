@@ -724,11 +724,12 @@ export interface Org {
   zoom_account_id: string | null;
   zoom_client_id: string | null;
   zoom_client_secret_set: boolean;
-  // Org-Admin-requests / Super-Admin-approves deletion workflow — all
-  // null means no deletion is in motion. Once deletion_approved_at is
-  // set the org is already suspended; deletion_eligible_at is when the
-  // Org Admin's own finalize-deletion button unlocks (a Super Admin can
-  // urgent-delete sooner).
+  // Org-Admin-requests / Super-Admin-approves "Deactivate / Delete"
+  // workflow — all null means no request is in motion. Once
+  // deletion_approved_at is set the org is already suspended;
+  // deletion_eligible_at is when the Organizations page starts
+  // prompting the Super Admin to permanently delete it (they can force
+  // it sooner).
   deletion_requested_at: string | null;
   deletion_request_note: string | null;
   deletion_approved_at: string | null;

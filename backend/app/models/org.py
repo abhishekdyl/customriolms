@@ -86,21 +86,26 @@ class Org(Base):
     allowed_domains: Mapped[list[str]] = mapped_column(ARRAY(String), default=list, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
-    # Org-Admin-requested, Super-Admin-approved deletion workflow (separate
-    # from the plain Suspend above). All four None = no deletion in motion.
-    # Flow: Org Admin calls POST /orgs/me/request-deletion -> sets
-    # deletion_requested_at (+ optional deletion_request_note). Super Admin
+    # Org-Admin-requested, Super-Admin-approved "Deactivate / Delete
+    # organization" workflow — the Org Admin's one danger-zone button now
+    # covers both; there's no separate instant self-service deactivate in
+    # the UI any more. All four None = no request in motion.
+    # Flow: Org Admin calls POST /orgs/me/request-deletion (optional
+    # deletion_request_note) -> sets deletion_requested_at. Super Admin
     # then either rejects (clears both, org untouched) or approves via
     # POST /orgs/{id}/approve-deletion, which sets deletion_approved_at,
     # computes deletion_eligible_at = approved_at + 15 days, AND suspends
     # the org immediately (status=SUSPENDED, suspension_reason=
-    # "pending_deletion") the same way deactivate_my_org does — this is the
-    # "super admin's own hand suspends it" step. Once deletion_eligible_at
-    # has passed, the Org Admin can finish the job themselves (POST
-    # /orgs/me/finalize-deletion — "org admin's own hand deletes it"),
-    # permanently wiping every row via org_deletion_service.cascade_delete_org.
-    # A Super Admin can instead skip the 15-day wait entirely with POST
-    # /orgs/{id}/urgent-delete (requires approval to have already happened).
+    # "pending_deletion") the same way a plain Suspend does — every
+    # session (including the Org Admin's own) ends right there, so from
+    # this point on it's entirely in the Super Admin's hands. The
+    # Organizations page then either prompts "this org has been
+    # suspended for a while, delete it?" once deletion_eligible_at has
+    # passed, or lets the Super Admin force it immediately via POST
+    # /orgs/{id}/urgent-delete — both call the same endpoint, which
+    # permanently wipes every row via org_deletion_service.cascade_delete_org
+    # the moment a Super Admin confirms it (there is no Org-Admin-facing
+    # way to execute the actual deletion).
     deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deletion_request_note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     deletion_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

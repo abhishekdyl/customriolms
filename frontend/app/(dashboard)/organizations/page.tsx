@@ -99,9 +99,14 @@ function DeletionRequestPanel({ org }: { org: Org }) {
   const [confirmUrgent, setConfirmUrgent] = useState(false);
   const [urgentConfirmText, setUrgentConfirmText] = useState("");
 
+  const eligible = !!org.deletion_eligible_at && new Date(org.deletion_eligible_at) <= new Date();
+  const daysSuspended = org.deletion_approved_at
+    ? Math.floor((Date.now() - new Date(org.deletion_approved_at).getTime()) / (1000 * 60 * 60 * 24))
+    : 0;
+
   return (
     <div className="rounded-lg border border-danger/30 bg-danger-soft p-3.5">
-      <p className="mb-1 text-xs font-semibold text-danger">Deletion requested</p>
+      <p className="mb-1 text-xs font-semibold text-danger">Deactivate / Delete requested</p>
       <p className="mb-2 text-[12.5px] text-ink-soft">
         Requested {formatDate(org.deletion_requested_at!)}
         {org.deletion_request_note && <>: &ldquo;{org.deletion_request_note}&rdquo;</>}
@@ -115,7 +120,7 @@ function DeletionRequestPanel({ org }: { org: Org }) {
             disabled={approve.isPending}
             className="rounded-md border border-danger px-3 py-1.5 text-xs font-medium text-danger"
           >
-            {approve.isPending ? "Approving…" : "Approve"}
+            {approve.isPending ? "Approving…" : "Approve (suspend now)"}
           </button>
           <button
             type="button"
@@ -126,23 +131,55 @@ function DeletionRequestPanel({ org }: { org: Org }) {
             {reject.isPending ? "Rejecting…" : "Reject"}
           </button>
         </div>
-      ) : (
+      ) : eligible ? (
         <div>
-          <p className="mb-2 text-[12.5px] text-ink-soft">
-            Approved — organisation suspended.{" "}
-            {org.deletion_eligible_at && new Date(org.deletion_eligible_at) > new Date() ? (
-              <>The Org Admin can finish deleting it themselves from {formatDate(org.deletion_eligible_at)} onward.</>
-            ) : (
-              <>The Org Admin can now finish deleting it themselves.</>
-            )}
+          <p className="mb-2 text-[12.5px] font-medium text-danger">
+            This organisation has been suspended for {daysSuspended} day{daysSuspended === 1 ? "" : "s"}. Delete it
+            permanently?
           </p>
           {!confirmUrgent ? (
             <button
               type="button"
               onClick={() => setConfirmUrgent(true)}
-              className="rounded-md border border-danger px-3 py-1.5 text-xs font-medium text-danger"
+              className="rounded-md border border-danger bg-danger px-3 py-1.5 text-xs font-medium text-white"
             >
-              Urgent delete now (skip waiting)
+              Delete everything permanently
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Input
+                value={urgentConfirmText}
+                onChange={(e) => setUrgentConfirmText(e.target.value)}
+                placeholder={org.name}
+                className="h-8 max-w-[180px] text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => urgentDelete.mutate(org.id)}
+                disabled={urgentConfirmText !== org.name || urgentDelete.isPending}
+                className="rounded-md border border-danger bg-danger px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+              >
+                {urgentDelete.isPending ? "Deleting…" : "Confirm permanent delete"}
+              </button>
+              <button type="button" onClick={() => setConfirmUrgent(false)} className="text-xs text-ink-faint">
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div>
+          <p className="mb-2 text-[12.5px] text-ink-soft">
+            Approved — organisation suspended. It'll be eligible for permanent deletion from{" "}
+            {formatDate(org.deletion_eligible_at!)} onward.
+          </p>
+          {!confirmUrgent ? (
+            <button
+              type="button"
+              onClick={() => setConfirmUrgent(true)}
+              className="rounded-md border border-line px-3 py-1.5 text-xs font-medium text-ink-soft"
+            >
+              Force delete now (skip waiting)
             </button>
           ) : (
             <div className="flex items-center gap-2">

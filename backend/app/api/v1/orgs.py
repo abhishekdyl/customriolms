@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_current_user_allow_pending_deletion_suspended, require_capability, require_role
+from app.api.deps import get_current_user, require_capability, require_role
 from app.core.countries import ALL_COUNTRIES
 from app.core.database import get_db
 from app.core.security import hash_password
@@ -14,7 +14,7 @@ from app.models.org_payment import OrgPayment
 from app.models.platform_settings import SINGLETON_ID, PlatformSettings
 from app.models.user import RoleName, User, split_full_name
 from app.schemas.billing import OrgPaymentOut
-from app.services import org_deletion_service, permission_service, profile_field_service, storage_service
+from app.services import org_deletion_service, profile_field_service, storage_service
 from app.schemas.org import (
     ActivateLicenseRequest,
     BrandingOut,
@@ -205,25 +205,13 @@ async def request_org_deletion(
     return OrgOut.model_validate({**org.__dict__, "user_count": count_result.scalar_one()})
 
 
-@router.post("/me/cancel-deletion-request", response_model=OrgOut)
-async def cancel_org_deletion_request(
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user_allow_pending_deletion_suspended),
-):
+@router.post("/me/cancel-deletion-request", response_model=OrgOut, dependencies=org_admin_only)
+async def cancel_org_deletion_request(db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Lets an Org Admin change their mind before a Super Admin has acted
-    on the request. Once it's been approved the org is already suspended
-    (pending_deletion) — there's nothing left to "cancel" here, but the
-    Org Admin can still legitimately reach this page/button while
-    suspended, so this uses the same pending-deletion-aware auth as
-    finalize-deletion (see that dependency's docstring) purely to give
-    the clearer 409 below instead of a blanket "org suspended" 403."""
-    if not permission_service.has_capability(
-        current_user, "org_settings.manage",
-        team_lead_capabilities=getattr(current_user, "_team_lead_capabilities", None),
-        learner_capabilities=getattr(current_user, "_learner_capabilities", None),
-    ):
-        raise HTTPException(status_code=403, detail="You don't have the 'org_settings.manage' permission")
-
+    on the request. Only reachable pre-approval: approving immediately
+    suspends the org and revokes every session (including the admin's
+    own), so by the time a request is approved there's no session left
+    to call this with anyway — nothing special to handle here."""
     org = (await db.execute(select(Org).where(Org.id == current_user.org_id))).scalar_one()
     if org.deletion_requested_at is None:
         raise HTTPException(status_code=409, detail="There is no pending deletion request to cancel.")
@@ -240,44 +228,6 @@ async def cancel_org_deletion_request(
 
     count_result = await db.execute(select(func.count(User.id)).where(User.org_id == org.id, User.status != "deactivated"))
     return OrgOut.model_validate({**org.__dict__, "user_count": count_result.scalar_one()})
-
-
-@router.post("/me/finalize-deletion", status_code=204)
-async def finalize_my_org_deletion(
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user_allow_pending_deletion_suspended),
-):
-    """The Org Admin's own final, irreversible step — only unlocked once a
-    Super Admin has approved the request AND the cooling-off window has
-    passed. Wipes every row belonging to this org (see
-    org_deletion_service.cascade_delete_org); there is no undo after this
-    call returns.
-
-    Deliberately doesn't use the org_admin_only/require_capability
-    dependency: by the time this is callable the org is already SUSPENDED
-    (approve-deletion did that), and the normal get_current_user 403s any
-    request from a suspended org before a capability check would even
-    run. get_current_user_allow_pending_deletion_suspended is the one
-    exception to that — see its own docstring — so the capability check
-    happens by hand here instead."""
-    if not permission_service.has_capability(
-        current_user, "org_settings.manage",
-        team_lead_capabilities=getattr(current_user, "_team_lead_capabilities", None),
-        learner_capabilities=getattr(current_user, "_learner_capabilities", None),
-    ):
-        raise HTTPException(status_code=403, detail="You don't have the 'org_settings.manage' permission")
-
-    org = (await db.execute(select(Org).where(Org.id == current_user.org_id))).scalar_one()
-    if org.deletion_approved_at is None:
-        raise HTTPException(status_code=409, detail="A Super Admin has not approved a deletion request for this organisation yet.")
-    if org.deletion_eligible_at is not None and datetime.now(timezone.utc) < org.deletion_eligible_at:
-        raise HTTPException(
-            status_code=409,
-            detail=f"This organisation can be permanently deleted from {org.deletion_eligible_at.isoformat()} onward.",
-        )
-
-    await org_deletion_service.cascade_delete_org(db, org.id)
-    await db.commit()
 
 
 @router.get("", response_model=list[OrgOut], dependencies=super_admin_only)
@@ -901,14 +851,13 @@ async def delete_org(org_id: str, db: AsyncSession = Depends(get_db)):
 
 @router.post("/{org_id}/approve-deletion", response_model=OrgOut, dependencies=super_admin_only)
 async def approve_org_deletion(org_id: str, db: AsyncSession = Depends(get_db)):
-    """Super Admin's "confirm" step for an Org-Admin-initiated deletion
-    request. This is also the "super admin's own hand suspends it" step:
-    approving immediately suspends the org (same effect as Suspend —
-    reversible, no data lost yet, every session ends) and starts the
-    15-day cooling-off clock after which the Org Admin can finish the job
-    themselves via /orgs/me/finalize-deletion. A Super Admin who doesn't
-    want to wait can skip straight to /orgs/{id}/urgent-delete instead,
-    any time after this call."""
+    """Super Admin's "confirm" step for an Org-Admin-initiated Deactivate /
+    Delete request. Approving immediately suspends the org (same effect
+    as a plain Suspend — reversible, no data lost yet, every session
+    ends) and starts the 15-day cooling-off clock, after which the
+    Organizations page starts prompting to permanently delete it. A
+    Super Admin who doesn't want to wait can call
+    /orgs/{id}/urgent-delete right away instead — see its docstring."""
     result = await db.execute(select(Org).where(Org.id == org_id, Org.slug != PLATFORM_ORG_SLUG))
     org = result.scalar_one_or_none()
     if org is None:
@@ -959,11 +908,16 @@ async def reject_org_deletion(org_id: str, db: AsyncSession = Depends(get_db)):
 
 @router.post("/{org_id}/urgent-delete", status_code=204, dependencies=super_admin_only)
 async def urgent_delete_org(org_id: str, db: AsyncSession = Depends(get_db)):
-    """Super Admin's "alternative" path — skips the 15-day cooling-off
-    window and permanently wipes the org right now. Still requires the
-    request to have been approved first (deletion_approved_at set), so an
-    org can't be urgent-deleted out of nowhere without that confirmation
-    step ever happening. Irreversible — see org_deletion_service."""
+    """The Super Admin's only path to actually wiping an org's data — there
+    is no Org-Admin-facing equivalent (see Org model's docstring on the
+    deletion workflow: the Org Admin can only request a Deactivate /
+    Delete, never execute it themselves). Works the moment a request is
+    approved (deletion_approved_at set) and doesn't care whether the
+    15-day cooling-off window has passed — the Organizations page just
+    calls this earlier, with a "force delete now" framing, instead of
+    waiting for deletion_eligible_at to prompt "this org has been
+    suspended for a while, delete it?". Irreversible either way — see
+    org_deletion_service."""
     result = await db.execute(select(Org).where(Org.id == org_id, Org.slug != PLATFORM_ORG_SLUG))
     org = result.scalar_one_or_none()
     if org is None:
