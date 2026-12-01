@@ -96,7 +96,7 @@ export function useUpdateOrgStatus() {
 export function useUpdateOrg() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: string; name?: string; plan?: OrgPlan; user_limit?: number }) =>
+    mutationFn: ({ id, ...body }: { id: string; name?: string; plan?: OrgPlan; user_limit?: number; allowed_domains?: string[] }) =>
       api.patch<Org>(`/api/v1/orgs/${id}`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["orgs"] }),
   });

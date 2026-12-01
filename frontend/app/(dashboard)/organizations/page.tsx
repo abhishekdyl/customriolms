@@ -89,6 +89,11 @@ function EditOrgDialog({ org, onOpenChange }: { org: Org | null; onOpenChange: (
   const updateOrg = useUpdateOrg();
   const updateAdmin = useUpdateOrgAdmin();
   const [form, setForm] = useState({ name: org?.name ?? "", plan: (org?.plan ?? "starter") as OrgPlan, user_limit: org?.user_limit ?? 20 });
+  // Comma/space-separated domains, typed as free text and split on
+  // submit — matches how it's DISPLAYED read-only elsewhere (Org Admin's
+  // own Settings page, users/page.tsx's bulk-import hint), just editable
+  // here since this is the only place in the app that can set it.
+  const [allowedDomains, setAllowedDomains] = useState(org?.allowed_domains?.join(", ") ?? "");
   // The Org Admin's own details are shown read-only by default — this is
   // someone else's account, being edited from the platform side, not a
   // field on the org itself — and only unlocked on request so it's never
@@ -102,6 +107,7 @@ function EditOrgDialog({ org, onOpenChange }: { org: Org | null; onOpenChange: (
   useMemo(() => {
     if (org) {
       setForm({ name: org.name, plan: org.plan, user_limit: org.user_limit });
+      setAllowedDomains(org.allowed_domains?.join(", ") ?? "");
       setAdminEditable(false);
       setAdminName(org.admin_name ?? "");
       setAdminEmail(org.admin_email ?? "");
@@ -116,8 +122,16 @@ function EditOrgDialog({ org, onOpenChange }: { org: Org | null; onOpenChange: (
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Strip a leading "@" some admins will type out of habit — the
+    // backend (and every place that checks this list, e.g.
+    // invite_service.create_user) compares against the bare domain with
+    // no "@", so a stored "@example.com" would silently never match.
+    const domains = allowedDomains
+      .split(",")
+      .map((d) => d.trim().replace(/^@+/, ""))
+      .filter(Boolean);
     updateOrg.mutate(
-      { id: org.id, name: form.name, plan: form.plan, user_limit: form.user_limit },
+      { id: org.id, name: form.name, plan: form.plan, user_limit: form.user_limit, allowed_domains: domains },
       {
         onSuccess: () => {
           if (adminChanged && org.admin_id) {
@@ -179,6 +193,18 @@ function EditOrgDialog({ org, onOpenChange }: { org: Org | null; onOpenChange: (
               required
             />
             <p className="mt-1 text-[11px] text-ink-faint">Changing plan resets this to that plan&apos;s default unless you edit it here too.</p>
+          </div>
+          <div>
+            <Label className="mb-1.5 block">Allowed email domains</Label>
+            <Input
+              placeholder="example.com, partner-example.com"
+              value={allowedDomains}
+              onChange={(e) => setAllowedDomains(e.target.value)}
+            />
+            <p className="mt-1 text-[11px] text-ink-faint">
+              Comma-separated, no &quot;@&quot; needed. Blocks invites, bulk CSV rows, and self-registration from any other
+              email domain. Leave blank to allow any domain.
+            </p>
           </div>
 
           <div className="mt-1 border-t border-line-soft pt-3.5">
