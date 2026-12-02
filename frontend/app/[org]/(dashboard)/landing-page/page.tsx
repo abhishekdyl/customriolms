@@ -70,6 +70,8 @@ const DEFAULT_DATA: Record<LandingPageSectionType, Record<string, unknown>> = {
     button: { enabled: true, text: "", url: "", font_size: 15, color: "#FFFFFF", bg_color: "#3D5AFE", radius: 10, padding: "md" },
     position: { preset: "center-center", offset_x: 0, offset_y: 0 },
     overlay: 30,
+    autoslide: true,
+    slide_seconds: 5,
   },
   feature: {
     heading: { enabled: true, text: "", font_size: 36, color: "#14142B" },
@@ -91,6 +93,24 @@ const DEFAULT_DATA: Record<LandingPageSectionType, Record<string, unknown>> = {
 function field(data: Record<string, unknown>, key: string): string {
   const v = data[key];
   return typeof v === "string" ? v : "";
+}
+
+/** JSON.stringify with every object's keys sorted first. Postgres JSONB
+ * does NOT preserve the key order a JS object was saved with, so after
+ * one round-trip through the backend, a freshly-fetched section's `data`
+ * can come back with its keys in a different order than the draft that
+ * was sent — same content, different string. Plain JSON.stringify would
+ * then see those as different and call the section "dirty" (unsaved
+ * changes) forever after the very first save, even with nothing actually
+ * changed. Used instead of JSON.stringify wherever two copies of a
+ * section's data are compared for equality. */
+function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const keys = Object.keys(value as Record<string, unknown>).sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify((value as Record<string, unknown>)[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
 }
 
 // ---------------------------------------------------------------- generic bits
@@ -314,15 +334,15 @@ function ToggleIconButton({ active, onClick, icon: Icon, label }: { active: bool
   );
 }
 
-function NumberField({ label, value, onChange, min, max, suffix }: {
-  label: string; value: number; onChange: (v: number) => void; min?: number; max?: number; suffix?: string;
+function NumberField({ label, value, onChange, min, max, suffix, title, compact }: {
+  label: string; value: number; onChange: (v: number) => void; min?: number; max?: number; suffix?: string; title?: string; compact?: boolean;
 }) {
   return (
-    <div>
+    <div title={title}>
       <Label className="mb-1 block text-[11.5px] text-ink-soft">{label}</Label>
       <div className="flex items-center gap-1">
         <Input
-          type="number" value={value} min={min} max={max} className="h-9 w-20"
+          type="number" value={value} min={min} max={max} className={`h-9 ${compact ? "w-16" : "w-20"}`}
           onChange={(e) => onChange(e.target.value === "" ? 0 : Number(e.target.value))}
         />
         {suffix && <span className="text-[11.5px] text-ink-faint">{suffix}</span>}
@@ -413,102 +433,111 @@ function ButtonStyleFields({ label = "Button", value, onChange }: {
   );
 }
 
-/** Every section's own box — padding, margin, content width, and (mostly
- * for Hero) min/max height — same controls regardless of section type,
- * since the shapes (NormalizedLayout/LAYOUT_DEFAULTS) are shared with
- * the renderer. Shown once per section, not duplicated per type. */
-function LayoutFields({ type, data, onChange }: {
+/** One box-model row (padding or margin): a short row label, then one
+ * compact px input per side it names — a few (Section's padding is just
+ * Top/Bottom/Sides) or all four (an Image's padding/margin) — side by
+ * side instead of one labeled column per field. Each side has its own
+ * independent onChange, so (unlike a shared T/R/B/L tuple) a field that
+ * doesn't apply to a given box is simply left out rather than silently
+ * ignored. */
+function BoxField({ label, fields, min, max }: {
+  label: string; fields: { side: string; value: number; onChange: (v: number) => void }[]; min?: number; max?: number;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-14 shrink-0 text-[11.5px] text-ink-soft">{label}</span>
+      {fields.map((f, i) => (
+        <div key={i} className="flex items-center gap-1">
+          <Input
+            type="number" value={f.value} min={min} max={max} className="h-8 w-14 px-1.5 text-[12.5px]"
+            onChange={(e) => f.onChange(e.target.value === "" ? 0 : Number(e.target.value))}
+          />
+          <span className="text-[10px] text-ink-faint">{f.side}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** One combined, compact box for everything about a section's spacing and
+ * size — both the section's own outer box (padding/margin/content-width/
+ * min-max-height, same controls for all 12 types) and, for any section
+ * that takes an uploaded image (IMAGE_SECTION_TYPES), that image's own
+ * independent padding/margin/width-height. Shown as two short rows per
+ * sub-section, in one bordered panel, rather than two separate full-size
+ * cards — each used to take up a lot of vertical space on its own. */
+function SpacingSizeFields({ type, data, onChange }: {
   type: LandingPageSectionType; data: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void;
 }) {
   const defaults = type === "feature"
     ? { ...LAYOUT_DEFAULTS.feature, maxWidth: (data.layout === "image-left" || data.layout === "image-right") ? 1024 : 896 }
     : LAYOUT_DEFAULTS[type];
   const box = normalizeLayout(data._layout, defaults);
-  const set = (patch: Partial<SectionLayout>) =>
+  const setBox = (patch: Partial<SectionLayout>) =>
     onChange({ _layout: { ...((data._layout as Record<string, unknown>) ?? {}), ...patch } });
 
-  return (
-    <div className="rounded-md border border-line-soft p-3">
-      <div className="mb-2 text-[12.5px] font-medium text-ink">Section spacing &amp; size</div>
-      <div className="flex flex-wrap gap-3">
-        <NumberField label="Padding top" value={box.padding_top} onChange={(v) => set({ padding_top: v })} min={0} max={300} suffix="px" />
-        <NumberField label="Padding bottom" value={box.padding_bottom} onChange={(v) => set({ padding_bottom: v })} min={0} max={300} suffix="px" />
-        <NumberField label="Padding sides" value={box.padding_x} onChange={(v) => set({ padding_x: v })} min={0} max={200} suffix="px" />
-        <NumberField label="Margin top" value={box.margin_top} onChange={(v) => set({ margin_top: v })} min={-200} max={300} suffix="px" />
-        <NumberField label="Margin bottom" value={box.margin_bottom} onChange={(v) => set({ margin_bottom: v })} min={-200} max={300} suffix="px" />
-        <NumberField label="Content width" value={box.max_width} onChange={(v) => set({ max_width: v })} min={0} max={1600} suffix="px (0 = full width)" />
-        <NumberField label="Min height" value={box.min_height ?? 0} onChange={(v) => set({ min_height: v })} min={0} max={1200} suffix="px (0 = default)" />
-        <NumberField label="Max height" value={box.max_height ?? 0} onChange={(v) => set({ max_height: v })} min={0} max={1200} suffix="px (0 = none, crops content)" />
-      </div>
-    </div>
-  );
-}
-
-/** Four px inputs for one box-model row (padding or margin), top/right/
- * bottom/left side by side — a compact grid instead of one labeled
- * column per side, matching how a CSS box-model editor usually looks. */
-function Box4Field({ label, values, onChange, min, max }: {
-  label: string; values: [number, number, number, number]; onChange: (v: [number, number, number, number]) => void; min?: number; max?: number;
-}) {
-  const sideLabels = ["T", "R", "B", "L"];
-  return (
-    <div>
-      <Label className="mb-1 block text-[11.5px] text-ink-soft">{label}</Label>
-      <div className="flex items-center gap-2">
-        {values.map((v, i) => (
-          <div key={i} className="flex items-center gap-1">
-            <Input
-              type="number" value={v} min={min} max={max} className="h-9 w-16"
-              onChange={(e) => {
-                const next = [...values] as [number, number, number, number];
-                next[i] = e.target.value === "" ? 0 : Number(e.target.value);
-                onChange(next);
-              }}
-            />
-            <span className="text-[10px] text-ink-faint">{sideLabels[i]}</span>
-          </div>
-        ))}
-        <span className="text-[11.5px] text-ink-faint">px</span>
-      </div>
-    </div>
-  );
-}
-
-/** Every image-bearing section's own image box — independent of the
- * section's outer box (LayoutFields, above): padding and margin on each
- * side, plus width/max-width and height/max-height, so an uploaded image
- * can be shrunk, framed, or offset instead of always stretching to fill
- * its slot. One shared panel for any section type in IMAGE_SECTION_TYPES
- * (hero, navbar, feature, gallery, team, testimonials, logo cloud) —
- * reuse this instead of a per-section image-size control. */
-function ImageLayoutFields({ data, onChange }: {
-  data: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void;
-}) {
-  const box = normalizeImageBox(data._image_layout);
-  const set = (patch: Partial<ImageBox>) =>
+  const imgBox = normalizeImageBox(data._image_layout);
+  const setImg = (patch: Partial<ImageBox>) =>
     onChange({ _image_layout: { ...((data._image_layout as Record<string, unknown>) ?? {}), ...patch } });
+  const hasImage = IMAGE_SECTION_TYPES.has(type);
 
   return (
     <div className="rounded-md border border-line-soft p-3">
-      <div className="mb-2 text-[12.5px] font-medium text-ink">Image spacing &amp; size</div>
-      <div className="flex flex-col gap-3">
-        <Box4Field
-          label="Padding" values={[box.padding_top, box.padding_right, box.padding_bottom, box.padding_left]}
-          onChange={([t, r, b, l]) => set({ padding_top: t, padding_right: r, padding_bottom: b, padding_left: l })}
-          min={0} max={300}
+      <div className="mb-2 text-[12.5px] font-medium text-ink">Spacing &amp; size</div>
+
+      <div className="flex flex-col gap-1.5">
+        <div className="text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Section</div>
+        <BoxField
+          label="Padding" min={0} max={300}
+          fields={[
+            { side: "T", value: box.padding_top, onChange: (v) => setBox({ padding_top: v }) },
+            { side: "B", value: box.padding_bottom, onChange: (v) => setBox({ padding_bottom: v }) },
+            { side: "Sides", value: box.padding_x, onChange: (v) => setBox({ padding_x: v }) },
+          ]}
         />
-        <Box4Field
-          label="Margin" values={[box.margin_top, box.margin_right, box.margin_bottom, box.margin_left]}
-          onChange={([t, r, b, l]) => set({ margin_top: t, margin_right: r, margin_bottom: b, margin_left: l })}
-          min={-200} max={300}
+        <BoxField
+          label="Margin" min={-200} max={300}
+          fields={[
+            { side: "T", value: box.margin_top, onChange: (v) => setBox({ margin_top: v }) },
+            { side: "B", value: box.margin_bottom, onChange: (v) => setBox({ margin_bottom: v }) },
+          ]}
         />
-        <div className="flex flex-wrap gap-3">
-          <NumberField label="Width" value={box.width} onChange={(v) => set({ width: v })} min={0} max={2000} suffix="px (0 = fit content)" />
-          <NumberField label="Max-width" value={box.max_width} onChange={(v) => set({ max_width: v })} min={0} max={2000} suffix="px (0 = none)" />
-          <NumberField label="Height" value={box.height} onChange={(v) => set({ height: v })} min={0} max={2000} suffix="px (0 = fit content)" />
-          <NumberField label="Max-height" value={box.max_height} onChange={(v) => set({ max_height: v })} min={0} max={2000} suffix="px (0 = none)" />
+        <div className="flex flex-wrap gap-3 pt-1">
+          <NumberField label="Content width" compact value={box.max_width} onChange={(v) => setBox({ max_width: v })} min={0} max={1600} suffix="px" title="0 = full width" />
+          <NumberField label="Min height" compact value={box.min_height ?? 0} onChange={(v) => setBox({ min_height: v })} min={0} max={1200} suffix="px" title="0 = default" />
+          <NumberField label="Max height" compact value={box.max_height ?? 0} onChange={(v) => setBox({ max_height: v })} min={0} max={1200} suffix="px" title="0 = none, crops content" />
         </div>
       </div>
+
+      {hasImage && (
+        <div className="mt-3 flex flex-col gap-1.5 border-t border-line-soft pt-3">
+          <div className="text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Image</div>
+          <BoxField
+            label="Padding" min={0} max={300}
+            fields={[
+              { side: "T", value: imgBox.padding_top, onChange: (v) => setImg({ padding_top: v }) },
+              { side: "R", value: imgBox.padding_right, onChange: (v) => setImg({ padding_right: v }) },
+              { side: "B", value: imgBox.padding_bottom, onChange: (v) => setImg({ padding_bottom: v }) },
+              { side: "L", value: imgBox.padding_left, onChange: (v) => setImg({ padding_left: v }) },
+            ]}
+          />
+          <BoxField
+            label="Margin" min={-200} max={300}
+            fields={[
+              { side: "T", value: imgBox.margin_top, onChange: (v) => setImg({ margin_top: v }) },
+              { side: "R", value: imgBox.margin_right, onChange: (v) => setImg({ margin_right: v }) },
+              { side: "B", value: imgBox.margin_bottom, onChange: (v) => setImg({ margin_bottom: v }) },
+              { side: "L", value: imgBox.margin_left, onChange: (v) => setImg({ margin_left: v }) },
+            ]}
+          />
+          <div className="flex flex-wrap gap-3 pt-1">
+            <NumberField label="Width" compact value={imgBox.width} onChange={(v) => setImg({ width: v })} min={0} max={2000} suffix="px" title="0 = fit content" />
+            <NumberField label="Max-width" compact value={imgBox.max_width} onChange={(v) => setImg({ max_width: v })} min={0} max={2000} suffix="px" title="0 = none" />
+            <NumberField label="Height" compact value={imgBox.height} onChange={(v) => setImg({ height: v })} min={0} max={2000} suffix="px" title="0 = fit content" />
+            <NumberField label="Max-height" compact value={imgBox.max_height} onChange={(v) => setImg({ max_height: v })} min={0} max={2000} suffix="px" title="0 = none" />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -579,7 +608,7 @@ function SectionFields({ type, data, onChange }: {
       // heading/subheading/button_text strings, a single
       // background_image_key) still shows its real current content here
       // instead of a blank form — see normalizeHeroData's own comment.
-      const { images, heading, subheading, button, position, overlay } = normalizeHeroData(data);
+      const { images, heading, subheading, button, position, overlay, autoslide, slideSeconds } = normalizeHeroData(data);
       return (
         <div className="flex flex-col gap-4">
           <div>
@@ -602,6 +631,21 @@ function SectionFields({ type, data, onChange }: {
               )}
             />
           </div>
+
+          {images.length > 1 && (
+            <div className="flex flex-wrap items-end gap-3 rounded-md border border-line-soft p-3">
+              <div className="flex items-center gap-2">
+                <Switch checked={autoslide} onCheckedChange={(v) => onChange({ autoslide: v })} />
+                <Label className="text-[11.5px] text-ink-soft">Auto-slide</Label>
+              </div>
+              {autoslide && (
+                <NumberField
+                  label="Slide duration" value={slideSeconds} onChange={(v) => onChange({ slide_seconds: Math.max(1, v) })}
+                  min={1} max={30} suffix="sec"
+                />
+              )}
+            </div>
+          )}
 
           <PositionField value={position} onChange={(patch) => onChange({ position: { ...position, ...patch } })} />
 
@@ -840,7 +884,7 @@ function SectionCard({ section, isFirst, isLast, onMove }: {
   const [draft, setDraft] = useState(section.data);
   const update = useUpdateLandingPageSection();
   const del = useDeleteLandingPageSection();
-  const dirty = JSON.stringify(draft) !== JSON.stringify(section.data);
+  const dirty = stableStringify(draft) !== stableStringify(section.data);
 
   return (
     <div className="rounded-[12px] border border-line bg-surface">
@@ -882,10 +926,7 @@ function SectionCard({ section, isFirst, isLast, onMove }: {
           </div>
           <div className="flex flex-col gap-4">
             <SectionFields type={section.type} data={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />
-            <LayoutFields type={section.type} data={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />
-            {IMAGE_SECTION_TYPES.has(section.type) && (
-              <ImageLayoutFields data={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />
-            )}
+            <SpacingSizeFields type={section.type} data={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />
           </div>
           <div className="mt-4 flex items-center gap-3">
             <Button

@@ -518,14 +518,16 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
  * always stretching edge-to-edge — same ImageBox primitive used by every
  * other image-bearing section. When no width/height is set, behaves
  * exactly as before (full-bleed, cropped to cover). */
-function HeroCarousel({ images, minHeight, imageBox }: { images: HeroImage[]; minHeight: number; imageBox: NormalizedImageBox }) {
+function HeroCarousel({ images, minHeight, imageBox, autoslide, slideSeconds }: {
+  images: HeroImage[]; minHeight: number; imageBox: NormalizedImageBox; autoslide: boolean; slideSeconds: number;
+}) {
   const [active, setActive] = useState(0);
 
   useEffect(() => {
-    if (images.length < 2) return;
-    const id = setInterval(() => setActive((i) => (i + 1) % images.length), 5000);
+    if (images.length < 2 || !autoslide) return;
+    const id = setInterval(() => setActive((i) => (i + 1) % images.length), Math.max(1, slideSeconds) * 1000);
     return () => clearInterval(id);
-  }, [images.length]);
+  }, [images.length, autoslide, slideSeconds]);
 
   const hasCustomSize = !!(imageBox.width || imageBox.max_width || imageBox.height || imageBox.max_height);
   const frameStyle: CSSProperties = {
@@ -601,7 +603,7 @@ function HeroCarousel({ images, minHeight, imageBox }: { images: HeroImage[]; mi
  * looks like. */
 export function normalizeHeroData(data: Record<string, unknown>): {
   images: HeroImage[]; heading: TextStyle; subheading: TextStyle; button: ButtonStyle;
-  position: BlockPosition; overlay: number;
+  position: BlockPosition; overlay: number; autoslide: boolean; slideSeconds: number;
 } {
   let images = Array.isArray(data.images) ? (data.images as HeroImage[]) : [];
   if (images.length === 0 && (data.background_image_key || data.background_image_url)) {
@@ -618,11 +620,13 @@ export function normalizeHeroData(data: Record<string, unknown>): {
   const button = normalizeButtonStyle(rawButton, 15, "#FFFFFF");
   const position = normalizePosition(data.position);
   const overlay = typeof data.overlay === "number" ? data.overlay : 30;
-  return { images, heading, subheading, button, position, overlay };
+  const autoslide = typeof data.autoslide === "boolean" ? data.autoslide : true;
+  const slideSeconds = typeof data.slide_seconds === "number" && data.slide_seconds > 0 ? data.slide_seconds : 5;
+  return { images, heading, subheading, button, position, overlay, autoslide, slideSeconds };
 }
 
 function HeroSection({ data }: { data: Record<string, unknown> }) {
-  const { images, heading, subheading, button, position, overlay } = normalizeHeroData(data);
+  const { images, heading, subheading, button, position, overlay, autoslide, slideSeconds } = normalizeHeroData(data);
   // Hero's own box: min/max height controls the banner's size directly
   // (max_height crops it — a carousel's images already cover-fill, so
   // cropping just shows less of each); padding/margin add space around
@@ -647,7 +651,7 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
   return (
     <section style={style}>
       {images.length > 0 ? (
-        <HeroCarousel images={images} minHeight={minHeight} imageBox={imageBox} />
+        <HeroCarousel images={images} minHeight={minHeight} imageBox={imageBox} autoslide={autoslide} slideSeconds={slideSeconds} />
       ) : (
         <div className="absolute inset-0 bg-line-soft" style={{ minHeight }} />
       )}
