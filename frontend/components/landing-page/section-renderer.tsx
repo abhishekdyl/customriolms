@@ -46,6 +46,13 @@ export interface ButtonStyle extends TextStyle {
   bg_color?: string;
   radius?: number; // px; 999+ reads as a pill
   padding?: "sm" | "md" | "lg" | "xl";
+  // A fine pixel nudge for the button itself, same idea as BlockPosition's
+  // offset_x/offset_y — independent of wherever the heading/subheading
+  // ended up, so the button can be pulled away from its normal spot right
+  // under the text (e.g. lower, or off to a side) instead of always
+  // following the text flow exactly.
+  offset_x?: number;
+  offset_y?: number;
 }
 export interface BlockPosition {
   preset?: string; // 9-way grid, e.g. "top-left" / "center-center" / "bottom-right"
@@ -211,8 +218,16 @@ const POSITION_CLASSES: Record<string, string> = {
   "bottom-center": "items-end justify-center",
   "bottom-right": "items-end justify-end",
 };
+// Only sets the *default* (inherited) text-align for the group — NOT the
+// flex cross-axis alignment. Leaving cross-axis alignment at its default
+// (stretch) makes every child (heading/subheading/button) span the full
+// width of the group box, which is what makes each element's OWN
+// text-align actually move its text: text-align has no visible effect on
+// a block that's already exactly as wide as its content (which is what
+// items-start/items-center/items-end would do here), only on one that's
+// wider than its content.
 const H_ALIGN: Record<string, string> = {
-  left: "items-start text-left", center: "items-center text-center", right: "items-end text-right",
+  left: "text-left", center: "text-center", right: "text-right",
 };
 
 function legacyPresetPx(preset: unknown, pxDefault: number): number | undefined {
@@ -257,6 +272,8 @@ export function normalizeButtonStyle(raw: unknown, pxDefault: number, colorDefau
     bg_color: typeof obj.bg_color === "string" ? obj.bg_color : "#3D5AFE",
     radius: typeof obj.radius === "number" ? obj.radius : 10,
     padding,
+    offset_x: typeof obj.offset_x === "number" ? obj.offset_x : 0,
+    offset_y: typeof obj.offset_y === "number" ? obj.offset_y : 0,
   };
 }
 
@@ -322,8 +339,14 @@ export function ButtonEl({ btn, className }: { btn: ButtonStyle; className?: str
       {btn.text}
     </a>
   );
-  if (!btn.align) return <div className={className}>{anchor}</div>;
-  return <div className={`flex ${JUSTIFY[btn.align]} ${className ?? ""}`}>{anchor}</div>;
+  // The nudge is its own inline style (not part of the flex/justify
+  // choice above) so it works the same way regardless of whether align
+  // is set — a plain px offset from wherever the button would otherwise
+  // land, same idea as the hero's own position nudge.
+  const nudgeStyle: CSSProperties | undefined =
+    btn.offset_x || btn.offset_y ? { transform: `translate(${btn.offset_x ?? 0}px, ${btn.offset_y ?? 0}px)` } : undefined;
+  if (!btn.align) return <div className={className} style={nudgeStyle}>{anchor}</div>;
+  return <div className={`flex ${JUSTIFY[btn.align]} ${className ?? ""}`} style={nudgeStyle}>{anchor}</div>;
 }
 
 export interface HeroImage {

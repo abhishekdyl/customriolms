@@ -275,6 +275,34 @@ function PositionGrid({ value, onChange }: { value: string; onChange: (v: string
   );
 }
 
+/** A pair of px-nudge sliders, left/right and up/down — the fine-position
+ * half of PositionField below, and reused as-is for ButtonStyleFields'
+ * own "Button position" control, so a button can be nudged away from
+ * wherever it landed in the text flow the exact same way the whole
+ * heading/subheading block can be nudged from its anchor point. */
+function NudgeSliders({ offsetX, offsetY, onChange, range = 150 }: {
+  offsetX: number; offsetY: number; onChange: (patch: { offset_x?: number; offset_y?: number }) => void; range?: number;
+}) {
+  return (
+    <div className="flex flex-1 flex-col gap-2">
+      <div>
+        <Label className="mb-1 block text-[11px] text-ink-faint">Nudge left / right ({offsetX}px)</Label>
+        <input
+          type="range" min={-range} max={range} value={offsetX}
+          onChange={(e) => onChange({ offset_x: Number(e.target.value) })} className="w-full"
+        />
+      </div>
+      <div>
+        <Label className="mb-1 block text-[11px] text-ink-faint">Nudge up / down ({offsetY}px)</Label>
+        <input
+          type="range" min={-range} max={range} value={offsetY}
+          onChange={(e) => onChange({ offset_y: Number(e.target.value) })} className="w-full"
+        />
+      </div>
+    </div>
+  );
+}
+
 /** A 9-way preset anchor plus a small pixel nudge in either direction —
  * "mostly bottom-left, but a bit further right" instead of being stuck
  * exactly on one of the 9 points. */
@@ -284,22 +312,7 @@ function PositionField({ value, onChange }: { value: BlockPosition; onChange: (p
       <Label className="mb-1 block text-[11.5px] text-ink-soft">Text position on the banner</Label>
       <div className="flex flex-wrap items-start gap-4 rounded-md border border-line-soft p-3">
         <PositionGrid value={value.preset ?? "center-center"} onChange={(preset) => onChange({ preset })} />
-        <div className="flex flex-1 flex-col gap-2">
-          <div>
-            <Label className="mb-1 block text-[11px] text-ink-faint">Nudge left / right ({value.offset_x ?? 0}px)</Label>
-            <input
-              type="range" min={-150} max={150} value={value.offset_x ?? 0}
-              onChange={(e) => onChange({ offset_x: Number(e.target.value) })} className="w-full"
-            />
-          </div>
-          <div>
-            <Label className="mb-1 block text-[11px] text-ink-faint">Nudge up / down ({value.offset_y ?? 0}px)</Label>
-            <input
-              type="range" min={-150} max={150} value={value.offset_y ?? 0}
-              onChange={(e) => onChange({ offset_y: Number(e.target.value) })} className="w-full"
-            />
-          </div>
-        </div>
+        <NudgeSliders offsetX={value.offset_x ?? 0} offsetY={value.offset_y ?? 0} onChange={onChange} />
       </div>
     </div>
   );
@@ -426,6 +439,17 @@ function ButtonStyleFields({ label = "Button", value, onChange }: {
                 <ToggleIconButton active={!!value.italic} onClick={() => onChange({ italic: !value.italic })} icon={Italic} label="Italic" />
               </div>
             </div>
+          </div>
+          {/* Independent of wherever the heading/subheading ended up — the
+           * button's own fine position, same nudge control the whole text
+           * block gets (PositionField, above), so it's not stuck exactly
+           * where it falls in the text flow. */}
+          <div className="rounded-md border border-line-soft p-3">
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">Button position (independent of the text)</Label>
+            <NudgeSliders
+              offsetX={value.offset_x ?? 0} offsetY={value.offset_y ?? 0}
+              onChange={(patch) => onChange(patch)}
+            />
           </div>
         </div>
       )}
