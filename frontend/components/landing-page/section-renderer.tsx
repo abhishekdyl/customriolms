@@ -56,6 +56,82 @@ export interface HeroImage {
   link_url?: string;
 }
 
+export interface NavbarLink {
+  label: string;
+  url: string;
+}
+export interface NavbarData {
+  logo_image_key?: string;
+  logo_image_url?: string;
+  links: NavbarLink[];
+  // "logo-left" (default) puts the logo left and links right; "logo-center"
+  // stacks the logo centered above a centered link row; "logo-right"
+  // mirrors the default with links on the left instead.
+  layout?: "logo-left" | "logo-center" | "logo-right";
+  logo_size?: "sm" | "md" | "lg";
+  link_size?: "sm" | "md" | "lg";
+  background_color?: string;
+  text_color?: string;
+}
+
+const LOGO_HEIGHT: Record<string, string> = { sm: "h-6", md: "h-8", lg: "h-11" };
+const LINK_TEXT_SIZE: Record<string, string> = { sm: "text-xs", md: "text-[13.5px]", lg: "text-base" };
+
+/** Same on-the-fly-migration idea as normalizeHeroData — a navbar saved
+ * before layout/color/size controls existed just gets this editor's
+ * defaults (logo left, links right, app's own ink/paper colors) rather
+ * than needing a backfill. */
+export function normalizeNavbarData(data: Record<string, unknown>): Required<Pick<NavbarData, "links" | "layout" | "logo_size" | "link_size" | "background_color" | "text_color">> & NavbarData {
+  return {
+    logo_image_key: typeof data.logo_image_key === "string" ? data.logo_image_key : undefined,
+    logo_image_url: typeof data.logo_image_url === "string" ? data.logo_image_url : undefined,
+    links: Array.isArray(data.links) ? (data.links as NavbarLink[]) : [],
+    layout: (data.layout as NavbarData["layout"]) ?? "logo-left",
+    logo_size: (data.logo_size as NavbarData["logo_size"]) ?? "md",
+    link_size: (data.link_size as NavbarData["link_size"]) ?? "md",
+    background_color: typeof data.background_color === "string" ? data.background_color : "#FFFFFF",
+    text_color: typeof data.text_color === "string" ? data.text_color : "#4E4B66",
+  };
+}
+
+function NavbarSection({ data }: { data: Record<string, unknown> }) {
+  const { logo_image_url, links, layout, logo_size, link_size, background_color, text_color } = normalizeNavbarData(data);
+
+  const logo = logo_image_url ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={logo_image_url} alt="" className={LOGO_HEIGHT[logo_size]} />
+  ) : <span />;
+
+  const linkRow = (
+    <div className="flex flex-wrap items-center gap-6">
+      {links.map((l, i) => (
+        <a key={i} href={l.url} className={`${LINK_TEXT_SIZE[link_size]} hover:opacity-70`} style={{ color: text_color }}>
+          {l.label}
+        </a>
+      ))}
+    </div>
+  );
+
+  if (layout === "logo-center") {
+    return (
+      <nav className="flex flex-col items-center gap-3 border-b border-line-soft px-6 py-4" style={{ backgroundColor: background_color }}>
+        {logo}
+        {linkRow}
+      </nav>
+    );
+  }
+
+  return (
+    <nav
+      className={`flex items-center justify-between border-b border-line-soft px-6 py-4 ${layout === "logo-right" ? "flex-row-reverse" : ""}`}
+      style={{ backgroundColor: background_color }}
+    >
+      {logo}
+      {linkRow}
+    </nav>
+  );
+}
+
 /** A single image acts as a static banner; two or more auto-rotate as a
  * carousel with dot navigation — the Org Admin doesn't pick a mode, it
  * just follows from how many images they uploaded. */
@@ -193,21 +269,8 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
   const url = (key: string) => (typeof d[`${key}_url`] === "string" ? (d[`${key}_url`] as string) : undefined);
 
   switch (section.type) {
-    case "navbar": {
-      const links = (d.links as { label: string; url: string }[]) ?? [];
-      const logo = url("logo_image");
-      return (
-        <nav className="flex items-center justify-between border-b border-line-soft px-6 py-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {logo ? <img src={logo} alt="" className="h-8" /> : <span />}
-          <div className="flex gap-6">
-            {links.map((l, i) => (
-              <a key={i} href={l.url} className="text-[13.5px] text-ink-soft hover:text-ink">{l.label}</a>
-            ))}
-          </div>
-        </nav>
-      );
-    }
+    case "navbar":
+      return <NavbarSection data={d} />;
 
     case "hero":
       return <HeroSection data={d} />;

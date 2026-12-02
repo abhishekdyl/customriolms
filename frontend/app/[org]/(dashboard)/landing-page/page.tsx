@@ -31,7 +31,7 @@ import {
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import type { LandingPageSection, LandingPageSectionType } from "@/lib/types";
 import { ApiError } from "@/lib/api-client";
-import { SectionRenderer, normalizeHeroData } from "@/components/landing-page/section-renderer";
+import { SectionRenderer, normalizeHeroData, normalizeNavbarData } from "@/components/landing-page/section-renderer";
 import type { HeroImage, HeroTextElement } from "@/components/landing-page/section-renderer";
 
 const SECTION_LABELS: Record<LandingPageSectionType, string> = {
@@ -52,7 +52,7 @@ const SECTION_LABELS: Record<LandingPageSectionType, string> = {
 // What a brand-new section of each type starts out with — just enough
 // that the editor below has something to render immediately.
 const DEFAULT_DATA: Record<LandingPageSectionType, Record<string, unknown>> = {
-  navbar: { links: [] },
+  navbar: { links: [], layout: "logo-left", logo_size: "md", link_size: "md", background_color: "#FFFFFF", text_color: "#4E4B66" },
   // One image behaves as a static banner; two or more auto-rotate as a
   // carousel (see HeroCarousel in section-renderer.tsx) — there's no
   // separate "mode" to pick, it just follows from how many are uploaded.
@@ -285,14 +285,44 @@ function SectionFields({ type, data, onChange }: {
   const url = (key: string) => (typeof data[`${key}_url`] === "string" ? (data[`${key}_url`] as string) : undefined);
 
   switch (type) {
-    case "navbar":
+    case "navbar": {
+      // Normalized so a navbar saved before these controls existed still
+      // shows its real current layout/colors here — see
+      // normalizeNavbarData's own comment.
+      const nav = normalizeNavbarData(data);
       return (
         <div className="flex flex-col gap-3">
-          <ImageField label="Logo" imageKey={field(data, "logo_image_key")} imageUrl={url("logo_image")} onChange={(k) => onChange({ logo_image_key: k })} />
+          <ImageField label="Logo" imageKey={nav.logo_image_key ?? ""} imageUrl={nav.logo_image_url} onChange={(k) => onChange({ logo_image_key: k })} />
+
+          <SelectField
+            label="Layout" value={nav.layout} onChange={(v) => onChange({ layout: v })}
+            options={[
+              { value: "logo-left", label: "Logo left, links right" },
+              { value: "logo-center", label: "Logo centered above links" },
+              { value: "logo-right", label: "Logo right, links left" },
+            ]}
+          />
+
+          <div className="grid grid-cols-2 gap-3">
+            <SelectField
+              label="Logo size" value={nav.logo_size} onChange={(v) => onChange({ logo_size: v })}
+              options={[{ value: "sm", label: "Small" }, { value: "md", label: "Medium" }, { value: "lg", label: "Large" }]}
+            />
+            <SelectField
+              label="Link text size" value={nav.link_size} onChange={(v) => onChange({ link_size: v })}
+              options={[{ value: "sm", label: "Small" }, { value: "md", label: "Medium" }, { value: "lg", label: "Large" }]}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <ColorField label="Background color" value={nav.background_color} onChange={(v) => onChange({ background_color: v })} />
+            <ColorField label="Link text color" value={nav.text_color} onChange={(v) => onChange({ text_color: v })} />
+          </div>
+
           <div>
             <Label className="mb-1 block text-[11.5px] text-ink-soft">Nav links</Label>
             <RepeatingList
-              items={(data.links as { label: string; url: string }[]) ?? []}
+              items={nav.links}
               empty={{ label: "", url: "" }}
               addLabel="Add link"
               onChange={(links) => onChange({ links })}
@@ -306,6 +336,7 @@ function SectionFields({ type, data, onChange }: {
           </div>
         </div>
       );
+    }
 
     case "hero": {
       // Normalized so a section saved before this editor existed (plain
