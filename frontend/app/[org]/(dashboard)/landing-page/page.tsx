@@ -32,8 +32,11 @@ import {
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import type { LandingPageSection, LandingPageSectionType } from "@/lib/types";
 import { ApiError } from "@/lib/api-client";
-import { SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeLayout, LAYOUT_DEFAULTS } from "@/components/landing-page/section-renderer";
-import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout } from "@/components/landing-page/section-renderer";
+import {
+  SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeLayout, LAYOUT_DEFAULTS,
+  normalizeImageBox, IMAGE_SECTION_TYPES,
+} from "@/components/landing-page/section-renderer";
+import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout, ImageBox } from "@/components/landing-page/section-renderer";
 
 const SECTION_LABELS: Record<LandingPageSectionType, string> = {
   navbar: "Navbar / Header",
@@ -441,6 +444,75 @@ function LayoutFields({ type, data, onChange }: {
   );
 }
 
+/** Four px inputs for one box-model row (padding or margin), top/right/
+ * bottom/left side by side — a compact grid instead of one labeled
+ * column per side, matching how a CSS box-model editor usually looks. */
+function Box4Field({ label, values, onChange, min, max }: {
+  label: string; values: [number, number, number, number]; onChange: (v: [number, number, number, number]) => void; min?: number; max?: number;
+}) {
+  const sideLabels = ["T", "R", "B", "L"];
+  return (
+    <div>
+      <Label className="mb-1 block text-[11.5px] text-ink-soft">{label}</Label>
+      <div className="flex items-center gap-2">
+        {values.map((v, i) => (
+          <div key={i} className="flex items-center gap-1">
+            <Input
+              type="number" value={v} min={min} max={max} className="h-9 w-16"
+              onChange={(e) => {
+                const next = [...values] as [number, number, number, number];
+                next[i] = e.target.value === "" ? 0 : Number(e.target.value);
+                onChange(next);
+              }}
+            />
+            <span className="text-[10px] text-ink-faint">{sideLabels[i]}</span>
+          </div>
+        ))}
+        <span className="text-[11.5px] text-ink-faint">px</span>
+      </div>
+    </div>
+  );
+}
+
+/** Every image-bearing section's own image box — independent of the
+ * section's outer box (LayoutFields, above): padding and margin on each
+ * side, plus width/max-width and height/max-height, so an uploaded image
+ * can be shrunk, framed, or offset instead of always stretching to fill
+ * its slot. One shared panel for any section type in IMAGE_SECTION_TYPES
+ * (hero, navbar, feature, gallery, team, testimonials, logo cloud) —
+ * reuse this instead of a per-section image-size control. */
+function ImageLayoutFields({ data, onChange }: {
+  data: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void;
+}) {
+  const box = normalizeImageBox(data._image_layout);
+  const set = (patch: Partial<ImageBox>) =>
+    onChange({ _image_layout: { ...((data._image_layout as Record<string, unknown>) ?? {}), ...patch } });
+
+  return (
+    <div className="rounded-md border border-line-soft p-3">
+      <div className="mb-2 text-[12.5px] font-medium text-ink">Image spacing &amp; size</div>
+      <div className="flex flex-col gap-3">
+        <Box4Field
+          label="Padding" values={[box.padding_top, box.padding_right, box.padding_bottom, box.padding_left]}
+          onChange={([t, r, b, l]) => set({ padding_top: t, padding_right: r, padding_bottom: b, padding_left: l })}
+          min={0} max={300}
+        />
+        <Box4Field
+          label="Margin" values={[box.margin_top, box.margin_right, box.margin_bottom, box.margin_left]}
+          onChange={([t, r, b, l]) => set({ margin_top: t, margin_right: r, margin_bottom: b, margin_left: l })}
+          min={-200} max={300}
+        />
+        <div className="flex flex-wrap gap-3">
+          <NumberField label="Width" value={box.width} onChange={(v) => set({ width: v })} min={0} max={2000} suffix="px (0 = fit content)" />
+          <NumberField label="Max-width" value={box.max_width} onChange={(v) => set({ max_width: v })} min={0} max={2000} suffix="px (0 = none)" />
+          <NumberField label="Height" value={box.height} onChange={(v) => set({ height: v })} min={0} max={2000} suffix="px (0 = fit content)" />
+          <NumberField label="Max-height" value={box.max_height} onChange={(v) => set({ max_height: v })} min={0} max={2000} suffix="px (0 = none)" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- per-type editors
 
 function SectionFields({ type, data, onChange }: {
@@ -811,6 +883,9 @@ function SectionCard({ section, isFirst, isLast, onMove }: {
           <div className="flex flex-col gap-4">
             <SectionFields type={section.type} data={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />
             <LayoutFields type={section.type} data={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />
+            {IMAGE_SECTION_TYPES.has(section.type) && (
+              <ImageLayoutFields data={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />
+            )}
           </div>
           <div className="mt-4 flex items-center gap-3">
             <Button

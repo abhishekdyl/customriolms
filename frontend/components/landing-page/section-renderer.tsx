@@ -109,6 +109,59 @@ export function normalizeLayout(raw: unknown, defaults: { paddingY: number; padd
   };
 }
 
+/** Every uploaded image's own box — independent of the section's outer
+ * box above. Padding/margin on each side (not just X/Y, since an image
+ * sometimes needs to sit off-center within its slot), plus a width/
+ * max-width and height/max-height so the Org Admin can shrink or frame
+ * an image instead of it always stretching to fill its container. Stored
+ * per-section under `data._image_layout` (one shared box for every image
+ * in that section — a gallery's photos, a team's member photos, etc. —
+ * rather than one row per image, since in practice they're sized the
+ * same way). All values are px; 0/unset means "don't touch" (fit the
+ * content exactly as it was before this control existed). */
+export interface ImageBox {
+  padding_top?: number; padding_right?: number; padding_bottom?: number; padding_left?: number;
+  margin_top?: number; margin_right?: number; margin_bottom?: number; margin_left?: number;
+  width?: number; max_width?: number;
+  height?: number; max_height?: number;
+}
+export type NormalizedImageBox = Required<ImageBox>;
+
+/** Every section type that lets the Org Admin upload at least one image —
+ * used by the builder to decide whether to show the "Image spacing &
+ * size" panel at all. */
+export const IMAGE_SECTION_TYPES = new Set([
+  "navbar", "hero", "feature", "gallery", "team", "testimonials", "logo_cloud",
+]);
+
+export function normalizeImageBox(raw: unknown): NormalizedImageBox {
+  const obj = (raw ?? {}) as Record<string, unknown>;
+  const num = (key: string): number => (typeof obj[key] === "number" ? (obj[key] as number) : 0);
+  return {
+    padding_top: num("padding_top"), padding_right: num("padding_right"),
+    padding_bottom: num("padding_bottom"), padding_left: num("padding_left"),
+    margin_top: num("margin_top"), margin_right: num("margin_right"),
+    margin_bottom: num("margin_bottom"), margin_left: num("margin_left"),
+    width: num("width"), max_width: num("max_width"),
+    height: num("height"), max_height: num("max_height"),
+  };
+}
+
+/** CSS for an `<img>` (or similar) element from its ImageBox — spread
+ * this into the element's own `style`, after any size defaults that
+ * section already computes (e.g. Feature's size-preset height), so an
+ * explicit value here always wins over that default. */
+export function imageBoxStyle(box: NormalizedImageBox): CSSProperties {
+  return {
+    paddingTop: box.padding_top || undefined, paddingRight: box.padding_right || undefined,
+    paddingBottom: box.padding_bottom || undefined, paddingLeft: box.padding_left || undefined,
+    marginTop: box.margin_top || undefined, marginRight: box.margin_right || undefined,
+    marginBottom: box.margin_bottom || undefined, marginLeft: box.margin_left || undefined,
+    width: box.width || undefined, maxWidth: box.max_width || undefined,
+    height: box.height || undefined, maxHeight: box.max_height || undefined,
+  };
+}
+
 function outerLayoutStyle(layout: NormalizedLayout, backgroundColor?: string): CSSProperties {
   return {
     paddingTop: layout.padding_top, paddingBottom: layout.padding_bottom,
@@ -362,13 +415,14 @@ function FeatureSection({ data }: { data: Record<string, unknown> }) {
   const box = normalizeLayout(data._layout, { ...LAYOUT_DEFAULTS.feature, maxWidth: sideBySide ? 1024 : 896 });
   const style = outerLayoutStyle(box, background_color);
 
+  const imgBox = normalizeImageBox(data._image_layout);
   const image = image_url ? (
     sideBySide ? (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={image_url} alt="" className="h-full w-full rounded-xl object-cover" style={{ minHeight: FEATURE_IMAGE_HEIGHT[image_size] }} />
+      <img src={image_url} alt="" className="h-full w-full rounded-xl object-cover" style={{ minHeight: FEATURE_IMAGE_HEIGHT[image_size], ...imageBoxStyle(imgBox) }} />
     ) : (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={image_url} alt="" className="mx-auto rounded-xl object-cover" style={{ maxHeight: FEATURE_IMAGE_HEIGHT[image_size] }} />
+      <img src={image_url} alt="" className="mx-auto rounded-xl object-cover" style={{ maxHeight: FEATURE_IMAGE_HEIGHT[image_size], ...imageBoxStyle(imgBox) }} />
     )
   ) : null;
 
@@ -420,9 +474,10 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
     marginLeft: box.max_width ? "auto" : undefined, marginRight: box.max_width ? "auto" : undefined,
   };
 
+  const imgBox = normalizeImageBox(data._image_layout);
   const logo = logo_image_url ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={logo_image_url} alt="" className={LOGO_HEIGHT[logo_size]} />
+    <img src={logo_image_url} alt="" className={LOGO_HEIGHT[logo_size]} style={imageBoxStyle(imgBox)} />
   ) : <span />;
 
   const linkRow = (
@@ -458,7 +513,12 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
 /** A single image acts as a static banner; two or more auto-rotate as a
  * carousel with dot navigation — the Org Admin doesn't pick a mode, it
  * just follows from how many images they uploaded. */
-function HeroCarousel({ images, minHeight }: { images: HeroImage[]; minHeight: number }) {
+/** `imageBox` lets the Org Admin frame the banner image smaller than the
+ * full section (shrink it and give it its own padding/margin) instead of
+ * always stretching edge-to-edge — same ImageBox primitive used by every
+ * other image-bearing section. When no width/height is set, behaves
+ * exactly as before (full-bleed, cropped to cover). */
+function HeroCarousel({ images, minHeight, imageBox }: { images: HeroImage[]; minHeight: number; imageBox: NormalizedImageBox }) {
   const [active, setActive] = useState(0);
 
   useEffect(() => {
@@ -467,29 +527,52 @@ function HeroCarousel({ images, minHeight }: { images: HeroImage[]; minHeight: n
     return () => clearInterval(id);
   }, [images.length]);
 
+  const hasCustomSize = !!(imageBox.width || imageBox.max_width || imageBox.height || imageBox.max_height);
+  const frameStyle: CSSProperties = {
+    position: "absolute",
+    top: imageBox.margin_top || 0, right: imageBox.margin_right || 0,
+    bottom: imageBox.margin_bottom || 0, left: imageBox.margin_left || 0,
+    paddingTop: imageBox.padding_top || undefined, paddingRight: imageBox.padding_right || undefined,
+    paddingBottom: imageBox.padding_bottom || undefined, paddingLeft: imageBox.padding_left || undefined,
+    display: hasCustomSize ? "flex" : undefined,
+    justifyContent: hasCustomSize ? "center" : undefined,
+    alignItems: hasCustomSize ? "center" : undefined,
+  };
+  const boxStyle: CSSProperties = hasCustomSize
+    ? {
+        position: "relative", overflow: "hidden",
+        width: imageBox.width || "100%", maxWidth: imageBox.max_width || undefined,
+        height: imageBox.height || "100%", maxHeight: imageBox.max_height || undefined,
+      }
+    : { position: "absolute", inset: 0 };
+
   return (
     <>
-      {images.map((img, i) => {
-        const layer = (
-          <div
-            className="absolute inset-0 transition-opacity duration-700"
-            style={{
-              backgroundImage: img.image_url ? `url(${img.image_url})` : undefined,
-              backgroundColor: img.image_url ? undefined : "#E4E4F0",
-              backgroundSize: "cover",
-              backgroundPosition: "center",
-              opacity: i === active ? 1 : 0,
-              pointerEvents: i === active ? "auto" : "none",
-              minHeight,
-            }}
-          />
-        );
-        return img.link_url ? (
-          <a key={i} href={img.link_url} className="contents" aria-label="Banner link">{layer}</a>
-        ) : (
-          <div key={i}>{layer}</div>
-        );
-      })}
+      <div style={frameStyle}>
+        <div style={boxStyle}>
+          {images.map((img, i) => {
+            const layer = (
+              <div
+                className="absolute inset-0 transition-opacity duration-700"
+                style={{
+                  backgroundImage: img.image_url ? `url(${img.image_url})` : undefined,
+                  backgroundColor: img.image_url ? undefined : "#E4E4F0",
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                  opacity: i === active ? 1 : 0,
+                  pointerEvents: i === active ? "auto" : "none",
+                  minHeight: hasCustomSize ? undefined : minHeight,
+                }}
+              />
+            );
+            return img.link_url ? (
+              <a key={i} href={img.link_url} className="contents" aria-label="Banner link">{layer}</a>
+            ) : (
+              <div key={i}>{layer}</div>
+            );
+          })}
+        </div>
+      </div>
       {images.length > 1 && (
         <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 gap-1.5">
           {images.map((_, i) => (
@@ -551,6 +634,7 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
     marginLeft: box.max_width ? "auto" : undefined, marginRight: box.max_width ? "auto" : undefined,
   };
   const minHeight = box.min_height ?? 420;
+  const imageBox = normalizeImageBox(data._image_layout);
 
   const hasAnyText =
     (heading.enabled !== false && heading.text) ||
@@ -563,7 +647,7 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
   return (
     <section style={style}>
       {images.length > 0 ? (
-        <HeroCarousel images={images} minHeight={minHeight} />
+        <HeroCarousel images={images} minHeight={minHeight} imageBox={imageBox} />
       ) : (
         <div className="absolute inset-0 bg-line-soft" style={{ minHeight }} />
       )}
@@ -630,6 +714,7 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
     case "testimonials": {
       const items = (d.items as { quote: string; name: string; role: string; avatar_url?: string }[]) ?? [];
       const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.testimonials);
+      const imgBox = normalizeImageBox(d._image_layout);
       return (
         <Shell as="section" layout={box} innerClassName="grid grid-cols-1 gap-6 sm:grid-cols-3">
           {items.map((it, i) => (
@@ -637,7 +722,7 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
               <p className="mb-3 text-[13.5px] text-ink-soft">"{it.quote}"</p>
               <div className="flex items-center gap-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {it.avatar_url && <img src={it.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />}
+                {it.avatar_url && <img src={it.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" style={imageBoxStyle(imgBox)} />}
                 <div>
                   <div className="text-[12.5px] font-medium text-ink">{it.name}</div>
                   <div className="text-[11px] text-ink-faint">{it.role}</div>
@@ -652,12 +737,13 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
     case "logo_cloud": {
       const logos = (d.logos as { image_url?: string; alt: string }[]) ?? [];
       const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.logo_cloud);
+      const imgBox = normalizeImageBox(d._image_layout);
       return (
         <Shell as="section" layout={box} outerClassName="text-center" innerClassName="flex flex-wrap items-center justify-center gap-10">
           {str(d, "heading") && <p className="mb-6 w-full text-[12.5px] uppercase tracking-wide text-ink-faint">{str(d, "heading")}</p>}
           {logos.map((l, i) => (
             // eslint-disable-next-line @next/next/no-img-element
-            l.image_url ? <img key={i} src={l.image_url} alt={l.alt} className="h-8 opacity-70" /> : null
+            l.image_url ? <img key={i} src={l.image_url} alt={l.alt} className="h-8 opacity-70" style={imageBoxStyle(imgBox)} /> : null
           ))}
         </Shell>
       );
@@ -684,13 +770,14 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
     case "gallery": {
       const images = (d.images as { image_url?: string; caption?: string }[]) ?? [];
       const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.gallery);
+      const imgBox = normalizeImageBox(d._image_layout);
       return (
         <Shell as="section" layout={box} innerClassName="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {images.map((im, i) =>
             im.image_url ? (
               <figure key={i}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={im.image_url} alt={im.caption ?? ""} className="aspect-video w-full rounded-lg object-cover" />
+                <img src={im.image_url} alt={im.caption ?? ""} className="aspect-video w-full rounded-lg object-cover" style={imageBoxStyle(imgBox)} />
                 {im.caption && <figcaption className="mt-1 text-[11.5px] text-ink-faint">{im.caption}</figcaption>}
               </figure>
             ) : null
@@ -716,6 +803,7 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
     case "team": {
       const members = (d.members as { name: string; role: string; bio?: string; photo_url?: string }[]) ?? [];
       const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.team);
+      const imgBox = normalizeImageBox(d._image_layout);
       return (
         <Shell as="section" layout={box} outerClassName="text-center">
           {str(d, "heading") && <h2 className="mb-8 font-head text-2xl text-ink">{str(d, "heading")}</h2>}
@@ -723,7 +811,7 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
             {members.map((m, i) => (
               <div key={i}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {m.photo_url && <img src={m.photo_url} alt="" className="mx-auto mb-2 h-20 w-20 rounded-full object-cover" />}
+                {m.photo_url && <img src={m.photo_url} alt="" className="mx-auto mb-2 h-20 w-20 rounded-full object-cover" style={imageBoxStyle(imgBox)} />}
                 <div className="text-[13px] font-medium text-ink">{m.name}</div>
                 <div className="text-[11.5px] text-ink-faint">{m.role}</div>
               </div>
