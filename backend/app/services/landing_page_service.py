@@ -82,11 +82,23 @@ def resolve_image_urls(data):
     "<field>_url" next to every "<field>_key" it finds, mirroring the
     key-stored/URL-resolved-on-read pattern Org.logo_key and
     PlatformSettings.brand_logo_key already use for their one logo slot
-    — generalized here since a section's shape isn't fixed."""
+    — generalized here since a section's shape isn't fixed.
+
+    Two passes, deliberately: a section's own stored `data` can already
+    contain a stale "<field>_url" sibling sitting right next to
+    "<field>_key" (the builder's own edit form round-trips whatever `_url`
+    it was last given back into the PATCH body, since it doesn't know
+    which fields are which — see ImageField in the builder page). Postgres
+    JSONB does not preserve key order, so that stale literal "_url" could
+    just as easily be visited AFTER its "_key" sibling in dict iteration
+    as before it; a single pass that overwrites resolved[url_field] while
+    copying would then have that fresh overwrite immediately clobbered by
+    the later, stale plain copy. Copying every key first and only then
+    overwriting every "_url" derived from a "_key" guarantees the freshly
+    presigned URL always wins, regardless of the stored order."""
     if isinstance(data, dict):
-        resolved = {}
+        resolved = {key: resolve_image_urls(value) for key, value in data.items()}
         for key, value in data.items():
-            resolved[key] = resolve_image_urls(value)
             if key.endswith("_key") and isinstance(value, str) and value:
                 url_field = key[: -len("_key")] + "_url"
                 resolved[url_field] = storage_service.presigned_get_url(value)

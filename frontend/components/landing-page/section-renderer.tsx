@@ -55,13 +55,22 @@ export interface ButtonStyle extends TextStyle {
   bg_color?: string;
   radius?: number; // px; 999+ reads as a pill
   padding?: "sm" | "md" | "lg" | "xl";
-  // A fine pixel nudge for the button itself, same idea as BlockPosition's
-  // offset_x/offset_y — independent of wherever the heading/subheading
-  // ended up, so the button can be pulled away from its normal spot right
-  // under the text (e.g. lower, or off to a side) instead of always
-  // following the text flow exactly.
+  // A small nudge (relative to wherever the button falls in the normal
+  // text flow, right after the subheading) — kept for the common case of
+  // just pulling it a bit off from there. offset_x/offset_y only move it;
+  // they don't apply when follow_text is false below.
   offset_x?: number;
   offset_y?: number;
+  // Hero only: when false, the button stops following the heading/
+  // subheading block entirely and is placed on its own, anywhere on the
+  // banner — its own 9-way anchor + fine nudge (`position`, same shape as
+  // the text block's own BlockPosition), rendered as an independent
+  // overlay rather than inline after the subheading. This is what actually
+  // lets a button sit somewhere the text isn't (e.g. bottom-right while
+  // the heading is top-left), which the small in-flow nudge above can't
+  // reach on its own.
+  follow_text?: boolean;
+  position?: BlockPosition;
 }
 export interface BlockPosition {
   preset?: string; // 9-way grid, e.g. "top-left" / "center-center" / "bottom-right"
@@ -78,16 +87,27 @@ export interface BlockPosition {
  * look as before anything is touched). */
 export interface SectionLayout {
   padding_top?: number;
+  padding_right?: number;
   padding_bottom?: number;
+  padding_left?: number;
+  /** Superseded by padding_left/padding_right above (full T/R/B/L control,
+   * matching ImageBox below) — kept only so a section saved before those
+   * existed still renders with the same horizontal padding it always had;
+   * normalizeLayout falls back to this for both sides when the specific
+   * one isn't set. Never written by the builder anymore. */
   padding_x?: number;
   margin_top?: number;
+  margin_right?: number;
   margin_bottom?: number;
+  margin_left?: number;
   max_width?: number; // caps the section's centered content column; 0/unset = that type's default
   min_height?: number;
   max_height?: number; // content is clipped if it doesn't fit — mainly useful for hero's banner
 }
-export type NormalizedLayout = Required<Pick<SectionLayout, "padding_top" | "padding_bottom" | "padding_x" | "margin_top" | "margin_bottom" | "max_width">> &
-  Pick<SectionLayout, "min_height" | "max_height">;
+export type NormalizedLayout = Required<Pick<SectionLayout,
+  "padding_top" | "padding_right" | "padding_bottom" | "padding_left" |
+  "margin_top" | "margin_right" | "margin_bottom" | "margin_left" | "max_width"
+>> & Pick<SectionLayout, "min_height" | "max_height">;
 
 /** Each section type's own sensible defaults — what it looks like before
  * anyone touches its layout controls. Shared with the builder's generic
@@ -113,12 +133,16 @@ export const LAYOUT_DEFAULTS: Record<string, { paddingY: number; paddingX: numbe
 export function normalizeLayout(raw: unknown, defaults: { paddingY: number; paddingX: number; maxWidth?: number; minHeight?: number }): NormalizedLayout {
   const obj = (raw ?? {}) as Record<string, unknown>;
   const num = (key: string): number | undefined => (typeof obj[key] === "number" ? (obj[key] as number) : undefined);
+  const legacyX = num("padding_x"); // pre-T/R/B/L sections only — see SectionLayout.padding_x
   return {
     padding_top: num("padding_top") ?? defaults.paddingY,
     padding_bottom: num("padding_bottom") ?? defaults.paddingY,
-    padding_x: num("padding_x") ?? defaults.paddingX,
+    padding_left: num("padding_left") ?? legacyX ?? defaults.paddingX,
+    padding_right: num("padding_right") ?? legacyX ?? defaults.paddingX,
     margin_top: num("margin_top") ?? 0,
+    margin_right: num("margin_right") ?? 0,
     margin_bottom: num("margin_bottom") ?? 0,
+    margin_left: num("margin_left") ?? 0,
     max_width: num("max_width") ?? defaults.maxWidth ?? 0,
     min_height: num("min_height") ?? defaults.minHeight,
     max_height: num("max_height"),
@@ -138,8 +162,14 @@ export function normalizeLayout(raw: unknown, defaults: { paddingY: number; padd
 export interface ImageBox {
   padding_top?: number; padding_right?: number; padding_bottom?: number; padding_left?: number;
   margin_top?: number; margin_right?: number; margin_bottom?: number; margin_left?: number;
-  width?: number; max_width?: number;
-  height?: number; max_height?: number;
+  width?: number; min_width?: number;
+  height?: number; min_height?: number;
+  // max_width/max_height: no longer exposed as their own builder controls
+  // (the single-row Width/Min-width/Height/Min-height below replaced
+  // them) but still read and applied here so a section saved while they
+  // were a real control keeps rendering exactly as it did.
+  max_width?: number;
+  max_height?: number;
 }
 export type NormalizedImageBox = Required<ImageBox>;
 
@@ -158,8 +188,8 @@ export function normalizeImageBox(raw: unknown): NormalizedImageBox {
     padding_bottom: num("padding_bottom"), padding_left: num("padding_left"),
     margin_top: num("margin_top"), margin_right: num("margin_right"),
     margin_bottom: num("margin_bottom"), margin_left: num("margin_left"),
-    width: num("width"), max_width: num("max_width"),
-    height: num("height"), max_height: num("max_height"),
+    width: num("width"), min_width: num("min_width"), max_width: num("max_width"),
+    height: num("height"), min_height: num("min_height"), max_height: num("max_height"),
   };
 }
 
@@ -173,16 +203,17 @@ export function imageBoxStyle(box: NormalizedImageBox): CSSProperties {
     paddingBottom: box.padding_bottom || undefined, paddingLeft: box.padding_left || undefined,
     marginTop: box.margin_top || undefined, marginRight: box.margin_right || undefined,
     marginBottom: box.margin_bottom || undefined, marginLeft: box.margin_left || undefined,
-    width: box.width || undefined, maxWidth: box.max_width || undefined,
-    height: box.height || undefined, maxHeight: box.max_height || undefined,
+    width: box.width || undefined, minWidth: box.min_width || undefined, maxWidth: box.max_width || undefined,
+    height: box.height || undefined, minHeight: box.min_height || undefined, maxHeight: box.max_height || undefined,
   };
 }
 
 function outerLayoutStyle(layout: NormalizedLayout, backgroundColor?: string): CSSProperties {
   return {
-    paddingTop: layout.padding_top, paddingBottom: layout.padding_bottom,
-    paddingLeft: layout.padding_x, paddingRight: layout.padding_x,
-    marginTop: layout.margin_top || undefined, marginBottom: layout.margin_bottom || undefined,
+    paddingTop: layout.padding_top, paddingRight: layout.padding_right,
+    paddingBottom: layout.padding_bottom, paddingLeft: layout.padding_left,
+    marginTop: layout.margin_top || undefined, marginRight: layout.margin_right || undefined,
+    marginBottom: layout.margin_bottom || undefined, marginLeft: layout.margin_left || undefined,
     minHeight: layout.min_height || undefined, maxHeight: layout.max_height || undefined,
     overflow: layout.max_height ? "hidden" : undefined,
     backgroundColor,
@@ -285,6 +316,8 @@ export function normalizeButtonStyle(raw: unknown, pxDefault: number, colorDefau
     padding,
     offset_x: typeof obj.offset_x === "number" ? obj.offset_x : 0,
     offset_y: typeof obj.offset_y === "number" ? obj.offset_y : 0,
+    follow_text: obj.follow_text !== false,
+    position: normalizePosition(obj.position),
   };
 }
 
@@ -582,7 +615,10 @@ function HeroCarousel({ images, minHeight, imageBox, autoslide, slideSeconds }: 
     return () => clearInterval(id);
   }, [images.length, autoslide, slideSeconds]);
 
-  const hasCustomSize = !!(imageBox.width || imageBox.max_width || imageBox.height || imageBox.max_height);
+  const hasCustomSize = !!(
+    imageBox.width || imageBox.min_width || imageBox.max_width ||
+    imageBox.height || imageBox.min_height || imageBox.max_height
+  );
   const frameStyle: CSSProperties = {
     position: "absolute",
     top: imageBox.margin_top || 0, right: imageBox.margin_right || 0,
@@ -596,8 +632,8 @@ function HeroCarousel({ images, minHeight, imageBox, autoslide, slideSeconds }: 
   const boxStyle: CSSProperties = hasCustomSize
     ? {
         position: "relative", overflow: "hidden",
-        width: imageBox.width || "100%", maxWidth: imageBox.max_width || undefined,
-        height: imageBox.height || "100%", maxHeight: imageBox.max_height || undefined,
+        width: imageBox.width || "100%", minWidth: imageBox.min_width || undefined, maxWidth: imageBox.max_width || undefined,
+        height: imageBox.height || "100%", minHeight: imageBox.min_height || undefined, maxHeight: imageBox.max_height || undefined,
       }
     : { position: "absolute", inset: 0 };
 
@@ -693,13 +729,24 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
   const minHeight = box.min_height ?? 420;
   const imageBox = normalizeImageBox(data._image_layout);
 
+  const buttonVisible = button.enabled !== false && !!button.text;
+  // When off, the button leaves the heading/subheading's column entirely
+  // and gets its own independent anchor (button.position, same 9-grid +
+  // nudge shape as the text block's own `position`) — the only way to put
+  // it somewhere the text isn't (bottom-right while the heading sits
+  // top-left, say), since a small nudge relative to its in-flow spot
+  // right after the subheading can't reach that far.
+  const followText = button.follow_text !== false;
+
   const hasAnyText =
     (heading.enabled !== false && heading.text) ||
     (subheading.enabled !== false && subheading.text) ||
-    (button.enabled !== false && button.text);
+    (buttonVisible && followText);
 
   const preset = position.preset ?? "center-center";
   const hKey = preset.split("-")[1] ?? "center";
+
+  const btnPreset = button.position?.preset ?? "bottom-center";
 
   return (
     <section style={style}>
@@ -708,7 +755,7 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
       ) : (
         <div className="absolute inset-0 bg-line-soft" style={{ minHeight }} />
       )}
-      {hasAnyText && overlay > 0 && <div className="absolute inset-0 bg-black" style={{ opacity: overlay / 100 }} />}
+      {(hasAnyText || (buttonVisible && !followText)) && overlay > 0 && <div className="absolute inset-0 bg-black" style={{ opacity: overlay / 100 }} />}
       {hasAnyText && (
         <div className={`absolute inset-0 z-[1] flex flex-col gap-4 p-10 ${POSITION_CLASSES[preset] ?? POSITION_CLASSES["center-center"]}`}>
           <div
@@ -717,12 +764,39 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
           >
             <TextEl el={heading} as="h1" className="font-head" />
             <TextEl el={subheading} as="p" />
-            <ButtonEl btn={button} className="mt-1" />
+            {followText && <ButtonEl btn={button} className="mt-1" />}
+          </div>
+        </div>
+      )}
+      {buttonVisible && !followText && (
+        <div className={`absolute inset-0 z-[2] flex p-10 ${POSITION_CLASSES[btnPreset] ?? POSITION_CLASSES["bottom-center"]}`}>
+          <div style={{ transform: `translate(${button.position?.offset_x ?? 0}px, ${button.position?.offset_y ?? 0}px)` }}>
+            <ButtonEl btn={button} />
           </div>
         </div>
       )}
     </section>
   );
+}
+
+/** A stable, readable DOM id for one section in a page's list — its own
+ * type name, with a 1-based number suffix only when the page has more
+ * than one of that type ("hero", but "feature-1"/"feature-2" for a page
+ * with two Feature blocks). Lets the public page's own HTML be navigated
+ * to directly (an anchor link, in-page nav, anyone's own CSS/JS) without
+ * having to know each section's opaque database id. Computed from the
+ * section's position among same-type siblings in `sections`, not a value
+ * stored anywhere, so it's always in sync with whatever's actually on the
+ * page right now (reordering sections renumbers it automatically). */
+export function sectionDomId(sections: { id: string; type: string }[], target: { id: string; type: string }): string {
+  let count = 0;
+  for (const s of sections) {
+    if (s.type === target.type) {
+      count += 1;
+      if (s.id === target.id) break;
+    }
+  }
+  return count > 1 ? `${target.type}-${count}` : target.type;
 }
 
 export function SectionRenderer({ section }: { section: LandingPageSection }) {

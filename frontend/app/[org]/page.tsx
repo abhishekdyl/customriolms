@@ -25,7 +25,7 @@ import { useParams, useRouter } from "next/navigation";
 import { usePublicLandingPage } from "@/lib/hooks/use-landing-page";
 import { ApiError } from "@/lib/api-client";
 import { PageLoader } from "@/components/ui/loading";
-import { SectionRenderer } from "@/components/landing-page/section-renderer";
+import { SectionRenderer, sectionDomId } from "@/components/landing-page/section-renderer";
 
 export default function OrgLandingPage() {
   const params = useParams<{ org: string }>();
@@ -46,7 +46,9 @@ export default function OrgLandingPage() {
   return (
     <div className="min-h-screen bg-paper">
       {sections.map((section) => (
-        <SectionRenderer key={section.id} section={section} />
+        <div key={section.id} id={sectionDomId(sections, section)}>
+          <SectionRenderer section={section} />
+        </div>
       ))}
     </div>
   );

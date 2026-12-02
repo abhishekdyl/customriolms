@@ -34,7 +34,7 @@ import type { LandingPageSection, LandingPageSectionType } from "@/lib/types";
 import { ApiError } from "@/lib/api-client";
 import {
   SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeLayout, LAYOUT_DEFAULTS,
-  normalizeImageBox, IMAGE_SECTION_TYPES,
+  normalizeImageBox, IMAGE_SECTION_TYPES, sectionDomId,
 } from "@/components/landing-page/section-renderer";
 import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout, ImageBox } from "@/components/landing-page/section-renderer";
 import { RichTextField } from "@/components/landing-page/rich-text-field";
@@ -141,8 +141,15 @@ function TextField({ label, value, onChange, placeholder, multiline }: {
  * else an upload button. Stores only the permanent key in `data` — the
  * `_url` fields come back from the API on every read (see this file's
  * header comment), so there's nothing durable to keep here but the key. */
+/** `onChange` gets both the new key AND the upload response's own fresh
+ * presigned url (or undefined/"" on Remove) — not just the key — so the
+ * thumbnail here can show the just-uploaded image immediately, before
+ * Save/refetch. Every call site must set both its own `_key` and `_url`
+ * fields from these two values (not just `_key`); leaving the old `_url`
+ * in place would make a stale image stick around in the live preview
+ * until the next full refetch. */
 function ImageField({ label, imageKey, imageUrl, onChange }: {
-  label: string; imageKey: string; imageUrl?: string; onChange: (key: string) => void;
+  label: string; imageKey: string; imageUrl?: string; onChange: (key: string, url?: string) => void;
 }) {
   const upload = useUploadLandingPageImage();
   const [error, setError] = useState<string | null>(null);
@@ -172,7 +179,7 @@ function ImageField({ label, imageKey, imageUrl, onChange }: {
                 if (!file) return;
                 setError(null);
                 upload.mutate(file, {
-                  onSuccess: (res) => onChange(res.key),
+                  onSuccess: (res) => onChange(res.key, res.url),
                   onError: (err) => setError(err instanceof ApiError ? err.message : "Upload failed."),
                 });
                 e.target.value = "";
@@ -180,7 +187,7 @@ function ImageField({ label, imageKey, imageUrl, onChange }: {
             />
           </label>
           {imageKey && (
-            <button type="button" onClick={() => onChange("")} className="text-left text-xs text-ink-faint">
+            <button type="button" onClick={() => onChange("", "")} className="text-left text-xs text-ink-faint">
               Remove
             </button>
           )}
@@ -392,8 +399,8 @@ function TextStyleFields({ label, value, onChange }: {
  * corner radius (0 = square corners, a large number = a pill). Drop
  * this into any section that needs an optional CTA — that's the whole
  * mechanism for "add a button here", no new per-section system needed. */
-function ButtonStyleFields({ label = "Button", value, onChange }: {
-  label?: string; value: ButtonStyle; onChange: (patch: Partial<ButtonStyle>) => void;
+function ButtonStyleFields({ label = "Button", value, onChange, allowIndependentPosition }: {
+  label?: string; value: ButtonStyle; onChange: (patch: Partial<ButtonStyle>) => void; allowIndependentPosition?: boolean;
 }) {
   return (
     <div className="rounded-md border border-line-soft p-3">
@@ -427,17 +434,44 @@ function ButtonStyleFields({ label = "Button", value, onChange }: {
               </div>
             </div>
           </div>
-          {/* Independent of wherever the heading/subheading ended up — the
-           * button's own fine position, same nudge control the whole text
-           * block gets (PositionField, above), so it's not stuck exactly
-           * where it falls in the text flow. */}
-          <div className="rounded-md border border-line-soft p-3">
-            <Label className="mb-1 block text-[11.5px] text-ink-soft">Button position (independent of the text)</Label>
-            <NudgeSliders
-              offsetX={value.offset_x ?? 0} offsetY={value.offset_y ?? 0}
-              onChange={(patch) => onChange(patch)}
-            />
-          </div>
+          {allowIndependentPosition ? (
+            <div className="rounded-md border border-line-soft p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <Label className="text-[11.5px] text-ink-soft">Follow heading/subheading position</Label>
+                <Switch checked={value.follow_text !== false} onCheckedChange={(v) => onChange({ follow_text: v })} />
+              </div>
+              {value.follow_text !== false ? (
+                <NudgeSliders
+                  offsetX={value.offset_x ?? 0} offsetY={value.offset_y ?? 0}
+                  onChange={(patch) => onChange(patch)}
+                />
+              ) : (
+                // Off: the button leaves the text block entirely and gets
+                // its own anchor on the banner — the only way to put it
+                // somewhere the text isn't (e.g. bottom-right while the
+                // heading sits top-left), which a small nudge relative to
+                // its spot right after the subheading can't reach.
+                <div className="flex flex-wrap items-start gap-4">
+                  <PositionGrid
+                    value={value.position?.preset ?? "bottom-center"}
+                    onChange={(preset) => onChange({ position: { ...value.position, preset } })}
+                  />
+                  <NudgeSliders
+                    offsetX={value.position?.offset_x ?? 0} offsetY={value.position?.offset_y ?? 0}
+                    onChange={(patch) => onChange({ position: { ...value.position, ...patch } })}
+                  />
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-md border border-line-soft p-3">
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">Button position (relative to the text)</Label>
+              <NudgeSliders
+                offsetX={value.offset_x ?? 0} offsetY={value.offset_y ?? 0}
+                onChange={(patch) => onChange(patch)}
+              />
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -502,15 +536,18 @@ function SpacingSizeFields({ type, data, onChange }: {
           label="Padding" min={0} max={300}
           fields={[
             { side: "T", value: box.padding_top, onChange: (v) => setBox({ padding_top: v }) },
+            { side: "R", value: box.padding_right, onChange: (v) => setBox({ padding_right: v }) },
             { side: "B", value: box.padding_bottom, onChange: (v) => setBox({ padding_bottom: v }) },
-            { side: "Sides", value: box.padding_x, onChange: (v) => setBox({ padding_x: v }) },
+            { side: "L", value: box.padding_left, onChange: (v) => setBox({ padding_left: v }) },
           ]}
         />
         <BoxField
           label="Margin" min={-200} max={300}
           fields={[
             { side: "T", value: box.margin_top, onChange: (v) => setBox({ margin_top: v }) },
+            { side: "R", value: box.margin_right, onChange: (v) => setBox({ margin_right: v }) },
             { side: "B", value: box.margin_bottom, onChange: (v) => setBox({ margin_bottom: v }) },
+            { side: "L", value: box.margin_left, onChange: (v) => setBox({ margin_left: v }) },
           ]}
         />
         <div className="flex flex-wrap gap-3 pt-1">
@@ -541,11 +578,11 @@ function SpacingSizeFields({ type, data, onChange }: {
               { side: "L", value: imgBox.margin_left, onChange: (v) => setImg({ margin_left: v }) },
             ]}
           />
-          <div className="flex flex-wrap gap-3 pt-1">
+          <div className="flex flex-nowrap items-end gap-2 overflow-x-auto pt-1">
             <NumberField label="Width" compact value={imgBox.width} onChange={(v) => setImg({ width: v })} min={0} max={2000} suffix="px" title="0 = fit content" />
-            <NumberField label="Max-width" compact value={imgBox.max_width} onChange={(v) => setImg({ max_width: v })} min={0} max={2000} suffix="px" title="0 = none" />
+            <NumberField label="Min-width" compact value={imgBox.min_width} onChange={(v) => setImg({ min_width: v })} min={0} max={2000} suffix="px" title="0 = none" />
             <NumberField label="Height" compact value={imgBox.height} onChange={(v) => setImg({ height: v })} min={0} max={2000} suffix="px" title="0 = fit content" />
-            <NumberField label="Max-height" compact value={imgBox.max_height} onChange={(v) => setImg({ max_height: v })} min={0} max={2000} suffix="px" title="0 = none" />
+            <NumberField label="Min-height" compact value={imgBox.min_height} onChange={(v) => setImg({ min_height: v })} min={0} max={2000} suffix="px" title="0 = none" />
           </div>
         </div>
       )}
@@ -568,7 +605,7 @@ function SectionFields({ type, data, onChange }: {
       const nav = normalizeNavbarData(data);
       return (
         <div className="flex flex-col gap-3">
-          <ImageField label="Logo" imageKey={nav.logo_image_key ?? ""} imageUrl={nav.logo_image_url} onChange={(k) => onChange({ logo_image_key: k })} />
+          <ImageField label="Logo" imageKey={nav.logo_image_key ?? ""} imageUrl={nav.logo_image_url} onChange={(k, url) => onChange({ logo_image_key: k, logo_image_url: url })} />
 
           <SelectField
             label="Layout" value={nav.layout} onChange={(v) => onChange({ layout: v })}
@@ -633,7 +670,7 @@ function SectionFields({ type, data, onChange }: {
               onChange={(imgs) => onChange({ images: imgs })}
               renderRow={(item, setItem) => (
                 <div className="flex flex-col gap-2">
-                  <ImageField label="Image" imageKey={item.image_key ?? ""} imageUrl={item.image_url} onChange={(k) => setItem({ image_key: k })} />
+                  <ImageField label="Image" imageKey={item.image_key ?? ""} imageUrl={item.image_url} onChange={(k, url) => setItem({ image_key: k, image_url: url })} />
                   <Input
                     value={item.link_url ?? ""} onChange={(e) => setItem({ link_url: e.target.value })}
                     placeholder="Link when this image is clicked (optional) — e.g. /login"
@@ -671,7 +708,7 @@ function SectionFields({ type, data, onChange }: {
 
           <TextStyleFields label="Heading" value={heading} onChange={(patch) => onChange({ heading: { ...heading, ...patch } })} />
           <TextStyleFields label="Subheading" value={subheading} onChange={(patch) => onChange({ subheading: { ...subheading, ...patch } })} />
-          <ButtonStyleFields value={button} onChange={(patch) => onChange({ button: { ...button, ...patch } })} />
+          <ButtonStyleFields value={button} onChange={(patch) => onChange({ button: { ...button, ...patch } })} allowIndependentPosition />
         </div>
       );
     }
@@ -683,7 +720,7 @@ function SectionFields({ type, data, onChange }: {
       const feat = normalizeFeatureData(data);
       return (
         <div className="flex flex-col gap-4">
-          <ImageField label="Image" imageKey={feat.image_key ?? ""} imageUrl={feat.image_url} onChange={(k) => onChange({ image_key: k })} />
+          <ImageField label="Image" imageKey={feat.image_key ?? ""} imageUrl={feat.image_url} onChange={(k, url) => onChange({ image_key: k, image_url: url })} />
 
           <SelectField
             label="Layout" value={feat.layout} onChange={(v) => onChange({ layout: v })}
@@ -785,7 +822,7 @@ function SectionFields({ type, data, onChange }: {
           onChange={(items) => onChange({ items })}
           renderRow={(item, setItem) => (
             <div className="flex flex-col gap-2">
-              <ImageField label="Photo" imageKey={item.avatar_key ?? ""} imageUrl={item.avatar_url} onChange={(k) => setItem({ avatar_key: k })} />
+              <ImageField label="Photo" imageKey={item.avatar_key ?? ""} imageUrl={item.avatar_url} onChange={(k, url) => setItem({ avatar_key: k, avatar_url: url })} />
               <Input value={item.quote} onChange={(e) => setItem({ quote: e.target.value })} placeholder="Quote" />
               <div className="grid grid-cols-2 gap-2">
                 <Input value={item.name} onChange={(e) => setItem({ name: e.target.value })} placeholder="Name" />
@@ -807,7 +844,7 @@ function SectionFields({ type, data, onChange }: {
             onChange={(logos) => onChange({ logos })}
             renderRow={(item, setItem) => (
               <div className="flex flex-col gap-2">
-                <ImageField label="Logo" imageKey={item.image_key ?? ""} imageUrl={item.image_url} onChange={(k) => setItem({ image_key: k })} />
+                <ImageField label="Logo" imageKey={item.image_key ?? ""} imageUrl={item.image_url} onChange={(k, url) => setItem({ image_key: k, image_url: url })} />
                 <Input value={item.alt} onChange={(e) => setItem({ alt: e.target.value })} placeholder="Company name" />
               </div>
             )}
@@ -846,7 +883,7 @@ function SectionFields({ type, data, onChange }: {
           onChange={(images) => onChange({ images })}
           renderRow={(item, setItem) => (
             <div className="flex flex-col gap-2">
-              <ImageField label="Image" imageKey={item.image_key ?? ""} imageUrl={item.image_url} onChange={(k) => setItem({ image_key: k })} />
+              <ImageField label="Image" imageKey={item.image_key ?? ""} imageUrl={item.image_url} onChange={(k, url) => setItem({ image_key: k, image_url: url })} />
               <Input value={item.caption ?? ""} onChange={(e) => setItem({ caption: e.target.value })} placeholder="Caption (optional)" />
             </div>
           )}
@@ -872,7 +909,7 @@ function SectionFields({ type, data, onChange }: {
             onChange={(members) => onChange({ members })}
             renderRow={(item, setItem) => (
               <div className="flex flex-col gap-2">
-                <ImageField label="Photo" imageKey={item.photo_key ?? ""} imageUrl={item.photo_url} onChange={(k) => setItem({ photo_key: k })} />
+                <ImageField label="Photo" imageKey={item.photo_key ?? ""} imageUrl={item.photo_url} onChange={(k, url) => setItem({ photo_key: k, photo_url: url })} />
                 <div className="grid grid-cols-2 gap-2">
                   <Input value={item.name} onChange={(e) => setItem({ name: e.target.value })} placeholder="Name" />
                   <Input value={item.role} onChange={(e) => setItem({ role: e.target.value })} placeholder="Role" />
@@ -888,8 +925,8 @@ function SectionFields({ type, data, onChange }: {
 
 // ---------------------------------------------------------------- section card
 
-function SectionCard({ section, isFirst, isLast, onMove }: {
-  section: LandingPageSection; isFirst: boolean; isLast: boolean; onMove: (dir: -1 | 1) => void;
+function SectionCard({ section, domId, isFirst, isLast, onMove }: {
+  section: LandingPageSection; domId: string; isFirst: boolean; isLast: boolean; onMove: (dir: -1 | 1) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(section.data);
@@ -909,7 +946,12 @@ function SectionCard({ section, isFirst, isLast, onMove }: {
               <ChevronDown className="h-3.5 w-3.5" />
             </button>
           </div>
-          <span className="font-head text-[13.5px] text-ink">{SECTION_LABELS[section.type]}</span>
+          <div className="flex flex-col">
+            <span className="font-head text-[13.5px] text-ink">{SECTION_LABELS[section.type]}</span>
+            <span className="text-[10.5px] text-ink-faint" title="This section's id on the public page — e.g. a navbar link to #this-id jumps straight to it">
+              #{domId}
+            </span>
+          </div>
         </div>
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="sm" onClick={() => { setDraft(section.data); setEditing((v) => !v); }}>
@@ -1018,7 +1060,8 @@ export default function LandingPageBuilderPage() {
       <div className="flex flex-col gap-3">
         {sections.map((section, i) => (
           <SectionCard
-            key={section.id} section={section} isFirst={i === 0} isLast={i === sections.length - 1}
+            key={section.id} section={section} domId={sectionDomId(sections, section)}
+            isFirst={i === 0} isLast={i === sections.length - 1}
             onMove={(dir) => move(i, dir)}
           />
         ))}
