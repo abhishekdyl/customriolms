@@ -32,8 +32,8 @@ import {
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import type { LandingPageSection, LandingPageSectionType } from "@/lib/types";
 import { ApiError } from "@/lib/api-client";
-import { SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData } from "@/components/landing-page/section-renderer";
-import type { HeroImage, TextStyle, ButtonStyle, BlockPosition } from "@/components/landing-page/section-renderer";
+import { SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeLayout, LAYOUT_DEFAULTS } from "@/components/landing-page/section-renderer";
+import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout } from "@/components/landing-page/section-renderer";
 
 const SECTION_LABELS: Record<LandingPageSectionType, string> = {
   navbar: "Navbar / Header",
@@ -410,6 +410,37 @@ function ButtonStyleFields({ label = "Button", value, onChange }: {
   );
 }
 
+/** Every section's own box — padding, margin, content width, and (mostly
+ * for Hero) min/max height — same controls regardless of section type,
+ * since the shapes (NormalizedLayout/LAYOUT_DEFAULTS) are shared with
+ * the renderer. Shown once per section, not duplicated per type. */
+function LayoutFields({ type, data, onChange }: {
+  type: LandingPageSectionType; data: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void;
+}) {
+  const defaults = type === "feature"
+    ? { ...LAYOUT_DEFAULTS.feature, maxWidth: (data.layout === "image-left" || data.layout === "image-right") ? 1024 : 896 }
+    : LAYOUT_DEFAULTS[type];
+  const box = normalizeLayout(data._layout, defaults);
+  const set = (patch: Partial<SectionLayout>) =>
+    onChange({ _layout: { ...((data._layout as Record<string, unknown>) ?? {}), ...patch } });
+
+  return (
+    <div className="rounded-md border border-line-soft p-3">
+      <div className="mb-2 text-[12.5px] font-medium text-ink">Section spacing &amp; size</div>
+      <div className="flex flex-wrap gap-3">
+        <NumberField label="Padding top" value={box.padding_top} onChange={(v) => set({ padding_top: v })} min={0} max={300} suffix="px" />
+        <NumberField label="Padding bottom" value={box.padding_bottom} onChange={(v) => set({ padding_bottom: v })} min={0} max={300} suffix="px" />
+        <NumberField label="Padding sides" value={box.padding_x} onChange={(v) => set({ padding_x: v })} min={0} max={200} suffix="px" />
+        <NumberField label="Margin top" value={box.margin_top} onChange={(v) => set({ margin_top: v })} min={-200} max={300} suffix="px" />
+        <NumberField label="Margin bottom" value={box.margin_bottom} onChange={(v) => set({ margin_bottom: v })} min={-200} max={300} suffix="px" />
+        <NumberField label="Content width" value={box.max_width} onChange={(v) => set({ max_width: v })} min={0} max={1600} suffix="px (0 = full width)" />
+        <NumberField label="Min height" value={box.min_height ?? 0} onChange={(v) => set({ min_height: v })} min={0} max={1200} suffix="px (0 = default)" />
+        <NumberField label="Max height" value={box.max_height ?? 0} onChange={(v) => set({ max_height: v })} min={0} max={1200} suffix="px (0 = none, crops content)" />
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- per-type editors
 
 function SectionFields({ type, data, onChange }: {
@@ -777,7 +808,10 @@ function SectionCard({ section, isFirst, isLast, onMove }: {
              * visitors will see, updated as each field changes. */}
             <SectionRenderer section={{ ...section, data: draft }} />
           </div>
-          <SectionFields type={section.type} data={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />
+          <div className="flex flex-col gap-4">
+            <SectionFields type={section.type} data={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />
+            <LayoutFields type={section.type} data={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />
+          </div>
           <div className="mt-4 flex items-center gap-3">
             <Button
               size="sm"

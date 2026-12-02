@@ -53,6 +53,96 @@ export interface BlockPosition {
   offset_y?: number;
 }
 
+/** Every section type's own box — how much air it has around it and how
+ * big it's allowed to get. Stored per-section under `data._layout`, read
+ * the same way regardless of section type, so these controls (and the
+ * builder's matching LayoutFields panel) work identically everywhere
+ * instead of being a hero-only or feature-only thing. All values are px;
+ * omitted ones fall back to that section's own sensible default (same
+ * look as before anything is touched). */
+export interface SectionLayout {
+  padding_top?: number;
+  padding_bottom?: number;
+  padding_x?: number;
+  margin_top?: number;
+  margin_bottom?: number;
+  max_width?: number; // caps the section's centered content column; 0/unset = that type's default
+  min_height?: number;
+  max_height?: number; // content is clipped if it doesn't fit — mainly useful for hero's banner
+}
+export type NormalizedLayout = Required<Pick<SectionLayout, "padding_top" | "padding_bottom" | "padding_x" | "margin_top" | "margin_bottom" | "max_width">> &
+  Pick<SectionLayout, "min_height" | "max_height">;
+
+/** Each section type's own sensible defaults — what it looks like before
+ * anyone touches its layout controls. Shared with the builder's generic
+ * layout panel so the numbers shown there (and the ones actually
+ * rendered here) are always the same ones. Feature's max-width further
+ * depends on whether it's side-by-side or stacked; both places compute
+ * that the same way rather than hardcoding one value here. */
+export const LAYOUT_DEFAULTS: Record<string, { paddingY: number; paddingX: number; maxWidth?: number; minHeight?: number }> = {
+  navbar: { paddingY: 16, paddingX: 24 },
+  hero: { paddingY: 0, paddingX: 0, minHeight: 420 },
+  feature: { paddingY: 64, paddingX: 24, maxWidth: 896 },
+  cta: { paddingY: 64, paddingX: 24 },
+  stats: { paddingY: 64, paddingX: 24, maxWidth: 896 },
+  testimonials: { paddingY: 64, paddingX: 24, maxWidth: 1024 },
+  logo_cloud: { paddingY: 56, paddingX: 24, maxWidth: 896 },
+  faq: { paddingY: 64, paddingX: 24, maxWidth: 672 },
+  gallery: { paddingY: 64, paddingX: 24, maxWidth: 1024 },
+  video: { paddingY: 64, paddingX: 24, maxWidth: 768 },
+  team: { paddingY: 64, paddingX: 24, maxWidth: 896 },
+  footer: { paddingY: 40, paddingX: 24 },
+};
+
+export function normalizeLayout(raw: unknown, defaults: { paddingY: number; paddingX: number; maxWidth?: number; minHeight?: number }): NormalizedLayout {
+  const obj = (raw ?? {}) as Record<string, unknown>;
+  const num = (key: string): number | undefined => (typeof obj[key] === "number" ? (obj[key] as number) : undefined);
+  return {
+    padding_top: num("padding_top") ?? defaults.paddingY,
+    padding_bottom: num("padding_bottom") ?? defaults.paddingY,
+    padding_x: num("padding_x") ?? defaults.paddingX,
+    margin_top: num("margin_top") ?? 0,
+    margin_bottom: num("margin_bottom") ?? 0,
+    max_width: num("max_width") ?? defaults.maxWidth ?? 0,
+    min_height: num("min_height") ?? defaults.minHeight,
+    max_height: num("max_height"),
+  };
+}
+
+function outerLayoutStyle(layout: NormalizedLayout, backgroundColor?: string): CSSProperties {
+  return {
+    paddingTop: layout.padding_top, paddingBottom: layout.padding_bottom,
+    paddingLeft: layout.padding_x, paddingRight: layout.padding_x,
+    marginTop: layout.margin_top || undefined, marginBottom: layout.margin_bottom || undefined,
+    minHeight: layout.min_height || undefined, maxHeight: layout.max_height || undefined,
+    overflow: layout.max_height ? "hidden" : undefined,
+    backgroundColor,
+  };
+}
+
+/** Wraps a section's content in its outer box (padding/margin/height,
+ * from `layout`) and, when it has a max-width, a centered inner column —
+ * the shape nearly every simple section (stats, FAQ, gallery, footer…)
+ * already had hand-written with Tailwind utility classes; this is that
+ * same shape made adjustable. Hero and Feature have their own bespoke
+ * multi-column layouts and apply `layout` themselves instead of using
+ * this. */
+function Shell({ as, layout, backgroundColor, outerClassName, innerClassName, children }: {
+  as: "section" | "nav" | "footer"; layout: NormalizedLayout; backgroundColor?: string;
+  outerClassName?: string; innerClassName?: string; children: React.ReactNode;
+}) {
+  const Tag = as;
+  const style = outerLayoutStyle(layout, backgroundColor);
+  if (!layout.max_width) {
+    return <Tag className={outerClassName} style={style}>{children}</Tag>;
+  }
+  return (
+    <Tag className={outerClassName} style={style}>
+      <div className={`mx-auto ${innerClassName ?? ""}`} style={{ maxWidth: layout.max_width }}>{children}</div>
+    </Tag>
+  );
+}
+
 const PADDING: Record<string, string> = {
   sm: "px-4 py-2", md: "px-5 py-2.5", lg: "px-7 py-3.5", xl: "px-9 py-4",
 };
@@ -148,15 +238,25 @@ export function TextEl({ el, as, className }: { el: TextStyle; as: "h1" | "h2" |
   return <p className={className} style={style}>{el.text}</p>;
 }
 
+const JUSTIFY: Record<string, string> = { left: "justify-start", center: "justify-center", right: "justify-end" };
+
 /** Shared renderer for an optional CTA button — reuse this (plus
  * ButtonStyleFields in the builder) to add a button to any section;
- * that's the whole mechanism, no per-section button system needed. */
+ * that's the whole mechanism, no per-section button system needed.
+ *
+ * When the button has no align of its own, it's rendered as a plain
+ * inline-block and just follows whatever alignment the surrounding text
+ * block already has (an inline-block's own text-align doesn't move
+ * itself — only an ancestor's does). Setting an align explicitly wraps
+ * it in a flex row with that justify-content, which does move it
+ * independently of the heading/subheading — e.g. a left-aligned heading
+ * with a centered button. */
 export function ButtonEl({ btn, className }: { btn: ButtonStyle; className?: string }) {
   if (btn.enabled === false || !btn.text) return null;
-  return (
+  const anchor = (
     <a
       href={btn.url || "/login"}
-      className={`inline-block font-medium ${PADDING[btn.padding ?? "md"]} ${className ?? ""}`}
+      className={`inline-block font-medium ${PADDING[btn.padding ?? "md"]}`}
       style={{
         backgroundColor: btn.bg_color || "#3D5AFE",
         color: btn.color || "#FFFFFF",
@@ -169,6 +269,8 @@ export function ButtonEl({ btn, className }: { btn: ButtonStyle; className?: str
       {btn.text}
     </a>
   );
+  if (!btn.align) return <div className={className}>{anchor}</div>;
+  return <div className={`flex ${JUSTIFY[btn.align]} ${className ?? ""}`}>{anchor}</div>;
 }
 
 export interface HeroImage {
@@ -257,6 +359,8 @@ export function normalizeFeatureData(data: Record<string, unknown>): Required<Pi
 function FeatureSection({ data }: { data: Record<string, unknown> }) {
   const { heading, description, button, image_url, layout, image_size, background_color, items } = normalizeFeatureData(data);
   const sideBySide = layout === "image-left" || layout === "image-right";
+  const box = normalizeLayout(data._layout, { ...LAYOUT_DEFAULTS.feature, maxWidth: sideBySide ? 1024 : 896 });
+  const style = outerLayoutStyle(box, background_color);
 
   const image = image_url ? (
     sideBySide ? (
@@ -288,8 +392,8 @@ function FeatureSection({ data }: { data: Record<string, unknown> }) {
 
   if (sideBySide) {
     return (
-      <section className="px-6 py-16" style={{ backgroundColor: background_color }}>
-        <div className={`mx-auto grid max-w-5xl grid-cols-1 items-center gap-10 sm:grid-cols-2 ${layout === "image-right" ? "sm:[&>*:first-child]:order-2" : ""}`}>
+      <section style={style}>
+        <div className={`mx-auto grid grid-cols-1 items-center gap-10 sm:grid-cols-2 ${layout === "image-right" ? "sm:[&>*:first-child]:order-2" : ""}`} style={{ maxWidth: box.max_width || undefined }}>
           {image}
           {text}
         </div>
@@ -298,8 +402,8 @@ function FeatureSection({ data }: { data: Record<string, unknown> }) {
   }
 
   return (
-    <section className="px-6 py-16" style={{ backgroundColor: background_color }}>
-      <div className={`mx-auto flex max-w-4xl flex-col items-center gap-6 ${layout === "image-bottom" ? "flex-col-reverse" : ""}`}>
+    <section style={style}>
+      <div className={`mx-auto flex flex-col items-center gap-6 ${layout === "image-bottom" ? "flex-col-reverse" : ""}`} style={{ maxWidth: box.max_width || undefined }}>
         {image}
         {text}
       </div>
@@ -309,6 +413,12 @@ function FeatureSection({ data }: { data: Record<string, unknown> }) {
 
 function NavbarSection({ data }: { data: Record<string, unknown> }) {
   const { logo_image_url, links, layout, logo_size, link_size, background_color, text_color } = normalizeNavbarData(data);
+  const box = normalizeLayout(data._layout, LAYOUT_DEFAULTS.navbar);
+  const style = {
+    ...outerLayoutStyle(box, background_color),
+    maxWidth: box.max_width || undefined,
+    marginLeft: box.max_width ? "auto" : undefined, marginRight: box.max_width ? "auto" : undefined,
+  };
 
   const logo = logo_image_url ? (
     // eslint-disable-next-line @next/next/no-img-element
@@ -327,7 +437,7 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
 
   if (layout === "logo-center") {
     return (
-      <nav className="flex flex-col items-center gap-3 border-b border-line-soft px-6 py-4" style={{ backgroundColor: background_color }}>
+      <nav className="flex flex-col items-center gap-3 border-b border-line-soft" style={style}>
         {logo}
         {linkRow}
       </nav>
@@ -336,8 +446,8 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
 
   return (
     <nav
-      className={`flex items-center justify-between border-b border-line-soft px-6 py-4 ${layout === "logo-right" ? "flex-row-reverse" : ""}`}
-      style={{ backgroundColor: background_color }}
+      className={`flex items-center justify-between border-b border-line-soft ${layout === "logo-right" ? "flex-row-reverse" : ""}`}
+      style={style}
     >
       {logo}
       {linkRow}
@@ -430,7 +540,17 @@ export function normalizeHeroData(data: Record<string, unknown>): {
 
 function HeroSection({ data }: { data: Record<string, unknown> }) {
   const { images, heading, subheading, button, position, overlay } = normalizeHeroData(data);
-  const minHeight = 420;
+  // Hero's own box: min/max height controls the banner's size directly
+  // (max_height crops it — a carousel's images already cover-fill, so
+  // cropping just shows less of each); padding/margin add space around
+  // the whole banner, outside the image.
+  const box = normalizeLayout(data._layout, LAYOUT_DEFAULTS.hero);
+  const style = {
+    ...outerLayoutStyle(box), position: "relative" as const, overflow: "hidden" as const,
+    maxWidth: box.max_width || undefined,
+    marginLeft: box.max_width ? "auto" : undefined, marginRight: box.max_width ? "auto" : undefined,
+  };
+  const minHeight = box.min_height ?? 420;
 
   const hasAnyText =
     (heading.enabled !== false && heading.text) ||
@@ -441,7 +561,7 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
   const hKey = preset.split("-")[1] ?? "center";
 
   return (
-    <section className="relative overflow-hidden" style={{ minHeight }}>
+    <section style={style}>
       {images.length > 0 ? (
         <HeroCarousel images={images} minHeight={minHeight} />
       ) : (
@@ -477,9 +597,10 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
     case "feature":
       return <FeatureSection data={d} />;
 
-    case "cta":
+    case "cta": {
+      const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.cta);
       return (
-        <section className="flex flex-col items-center gap-4 bg-primary/5 px-6 py-16 text-center">
+        <Shell as="section" layout={box} outerClassName="flex flex-col items-center gap-4 bg-primary/5 text-center">
           <h2 className="font-head text-2xl text-ink">{str(d, "heading")}</h2>
           {str(d, "subheading") && <p className="text-ink-soft">{str(d, "subheading")}</p>}
           {str(d, "button_text") && (
@@ -487,27 +608,30 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
               {str(d, "button_text")}
             </a>
           )}
-        </section>
+        </Shell>
       );
+    }
 
     case "stats": {
       const items = (d.items as { label: string; value: string }[]) ?? [];
+      const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.stats);
       return (
-        <section className="mx-auto grid max-w-4xl grid-cols-2 gap-8 px-6 py-16 text-center sm:grid-cols-4">
+        <Shell as="section" layout={box} outerClassName="text-center" innerClassName="grid grid-cols-2 gap-8 sm:grid-cols-4">
           {items.map((it, i) => (
             <div key={i}>
               <div className="font-head text-2xl text-ink">{it.value}</div>
               <div className="text-[12.5px] text-ink-faint">{it.label}</div>
             </div>
           ))}
-        </section>
+        </Shell>
       );
     }
 
     case "testimonials": {
       const items = (d.items as { quote: string; name: string; role: string; avatar_url?: string }[]) ?? [];
+      const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.testimonials);
       return (
-        <section className="mx-auto grid max-w-5xl grid-cols-1 gap-6 px-6 py-16 sm:grid-cols-3">
+        <Shell as="section" layout={box} innerClassName="grid grid-cols-1 gap-6 sm:grid-cols-3">
           {items.map((it, i) => (
             <div key={i} className="rounded-xl border border-line-soft p-5">
               <p className="mb-3 text-[13.5px] text-ink-soft">"{it.quote}"</p>
@@ -521,29 +645,29 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
               </div>
             </div>
           ))}
-        </section>
+        </Shell>
       );
     }
 
     case "logo_cloud": {
       const logos = (d.logos as { image_url?: string; alt: string }[]) ?? [];
+      const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.logo_cloud);
       return (
-        <section className="px-6 py-14 text-center">
-          {str(d, "heading") && <p className="mb-6 text-[12.5px] uppercase tracking-wide text-ink-faint">{str(d, "heading")}</p>}
-          <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-center gap-10">
-            {logos.map((l, i) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              l.image_url ? <img key={i} src={l.image_url} alt={l.alt} className="h-8 opacity-70" /> : null
-            ))}
-          </div>
-        </section>
+        <Shell as="section" layout={box} outerClassName="text-center" innerClassName="flex flex-wrap items-center justify-center gap-10">
+          {str(d, "heading") && <p className="mb-6 w-full text-[12.5px] uppercase tracking-wide text-ink-faint">{str(d, "heading")}</p>}
+          {logos.map((l, i) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            l.image_url ? <img key={i} src={l.image_url} alt={l.alt} className="h-8 opacity-70" /> : null
+          ))}
+        </Shell>
       );
     }
 
     case "faq": {
       const items = (d.items as { question: string; answer: string }[]) ?? [];
+      const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.faq);
       return (
-        <section className="mx-auto max-w-2xl px-6 py-16">
+        <Shell as="section" layout={box}>
           <h2 className="mb-6 text-center font-head text-2xl text-ink">Frequently asked questions</h2>
           <div className="flex flex-col divide-y divide-line-soft">
             {items.map((it, i) => (
@@ -553,14 +677,15 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
               </details>
             ))}
           </div>
-        </section>
+        </Shell>
       );
     }
 
     case "gallery": {
       const images = (d.images as { image_url?: string; caption?: string }[]) ?? [];
+      const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.gallery);
       return (
-        <section className="mx-auto grid max-w-5xl grid-cols-2 gap-3 px-6 py-16 sm:grid-cols-3">
+        <Shell as="section" layout={box} innerClassName="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {images.map((im, i) =>
             im.image_url ? (
               <figure key={i}>
@@ -570,26 +695,29 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
               </figure>
             ) : null
           )}
-        </section>
+        </Shell>
       );
     }
 
-    case "video":
+    case "video": {
+      const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.video);
       return (
-        <section className="mx-auto max-w-3xl px-6 py-16 text-center">
+        <Shell as="section" layout={box} outerClassName="text-center">
           {str(d, "heading") && <h2 className="mb-5 font-head text-2xl text-ink">{str(d, "heading")}</h2>}
           {str(d, "video_url") && (
             <div className="aspect-video overflow-hidden rounded-xl border border-line-soft">
               <iframe src={str(d, "video_url")} className="h-full w-full" allowFullScreen />
             </div>
           )}
-        </section>
+        </Shell>
       );
+    }
 
     case "team": {
       const members = (d.members as { name: string; role: string; bio?: string; photo_url?: string }[]) ?? [];
+      const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.team);
       return (
-        <section className="mx-auto max-w-4xl px-6 py-16 text-center">
+        <Shell as="section" layout={box} outerClassName="text-center">
           {str(d, "heading") && <h2 className="mb-8 font-head text-2xl text-ink">{str(d, "heading")}</h2>}
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
             {members.map((m, i) => (
@@ -601,21 +729,22 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
               </div>
             ))}
           </div>
-        </section>
+        </Shell>
       );
     }
 
     case "footer": {
       const links = (d.links as { label: string; url: string }[]) ?? [];
+      const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.footer);
       return (
-        <footer className="flex flex-col items-center gap-3 border-t border-line-soft px-6 py-10 text-center">
+        <Shell as="footer" layout={box} outerClassName="flex flex-col items-center gap-3 border-t border-line-soft text-center">
           <div className="flex gap-5">
             {links.map((l, i) => (
               <a key={i} href={l.url} className="text-[12.5px] text-ink-soft hover:text-ink">{l.label}</a>
             ))}
           </div>
           {str(d, "text") && <p className="text-[11.5px] text-ink-faint">{str(d, "text")}</p>}
-        </footer>
+        </Shell>
       );
     }
   }
