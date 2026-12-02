@@ -19,7 +19,7 @@ from app.schemas.landing_page import (
     PublicLandingPageOut,
 )
 from app.services import storage_service
-from app.services.landing_page_service import MAX_SECTIONS_PER_ORG, resolve_image_urls
+from app.services.landing_page_service import MAX_SECTIONS_PER_ORG, resolve_image_urls, sanitize_html_fields
 
 router = APIRouter(prefix="/api/v1", tags=["landing-page"])
 
@@ -75,7 +75,9 @@ async def add_landing_page_section(
         raise HTTPException(status_code=409, detail=f"A landing page can have at most {MAX_SECTIONS_PER_ORG} sections")
 
     next_position = (max((s.position for s in count), default=-1)) + 1
-    section = LandingPageSection(org_id=current_user.org_id, type=body.type, position=next_position, data=body.data)
+    section = LandingPageSection(
+        org_id=current_user.org_id, type=body.type, position=next_position, data=sanitize_html_fields(body.data),
+    )
     db.add(section)
     await db.commit()
     await db.refresh(section)
@@ -92,7 +94,7 @@ async def update_landing_page_section(
     )).scalar_one_or_none()
     if section is None:
         raise HTTPException(status_code=404, detail="Section not found")
-    section.data = body.data
+    section.data = sanitize_html_fields(body.data)
     await db.commit()
     await db.refresh(section)
     return _section_out(section)

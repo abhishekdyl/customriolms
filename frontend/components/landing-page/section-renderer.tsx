@@ -25,7 +25,6 @@
  */
 import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
-import DOMPurify from "isomorphic-dompurify";
 import type { LandingPageSection } from "@/lib/types";
 
 function str(data: Record<string, unknown>, key: string): string {
@@ -321,11 +320,17 @@ export function TextEl({ el, as, className }: { el: TextStyle; as: "h1" | "h2" |
     // block-level markup (paragraphs, lists) that isn't valid inside an
     // h1 (heading content only allows phrasing content), which would
     // otherwise make the browser silently re-parent it and break
-    // hydration. Sanitized again here (not just trusting whatever the
-    // builder's own TinyMCE produced) since this is also what the public,
-    // unauthenticated page renders — any `data` written directly through
-    // the API, bypassing the editor, goes through the same filter.
-    return <div className={className} style={style} dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(el.html) }} />;
+    // hydration. Not re-sanitized here — the backend strips anything
+    // outside its tag/attribute allowlist (bleach, in
+    // landing_page_service.sanitize_html_fields) on every write, which is
+    // the only point that actually needs to be trusted: a section's data
+    // can be PATCHed directly through the API, bypassing both this
+    // component and the builder's own TinyMCE, so sanitizing again only
+    // here (client-side, at render) wouldn't close that gap anyway. Trying
+    // to ALSO sanitize here with DOMPurify previously broke Next.js's
+    // server render entirely (its Node/jsdom path doesn't bundle under
+    // webpack) for no real security benefit over the backend's own pass.
+    return <div className={className} style={style} dangerouslySetInnerHTML={{ __html: el.html }} />;
   }
   if (!el.text) return null;
   if (as === "h1") return <h1 className={className} style={style}>{el.text}</h1>;
