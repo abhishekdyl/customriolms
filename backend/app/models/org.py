@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import ARRAY, DateTime, Enum, Integer, String
+from sqlalchemy import ARRAY, Boolean, DateTime, Enum, Integer, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -110,6 +110,12 @@ class Org(Base):
     deletion_request_note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     deletion_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deletion_eligible_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Org Admin's public marketing page builder (see app/models/landing_page.py).
+    # False by default — an org with no landing page configured yet, or one
+    # that's deliberately turned it off, falls straight through to /login at
+    # its bare /{org_slug} URL (see the public landing-page route).
+    landing_page_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     # Org profile — edited by the org's own Org Admin on the Org Settings
     # page, distinct from plan/status/user_limit above which only the

@@ -54,7 +54,7 @@ from app.models import (  # noqa: F401
     audit_log, course_due_override, course_group, custom_role, org_payment,
     point_rule, point_level, course_enrolment_payment, course_announcement,
     support_ticket, org_request_stat, app_activity_day, file, live_class,
-    course_rating,
+    course_rating, landing_page,
 )
 
 

@@ -734,6 +734,53 @@ export interface Org {
   deletion_request_note: string | null;
   deletion_approved_at: string | null;
   deletion_eligible_at: string | null;
+  // Org Admin's public marketing page builder — see use-landing-page.ts.
+  // False until the Org Admin explicitly turns it on; a bare /{slug} URL
+  // falls back to /login whenever this is false (or the org isn't found).
+  landing_page_enabled: boolean;
+}
+
+// --- Organization landing page builder (Org Admin: Settings > Landing page) ---
+
+export type LandingPageSectionType =
+  | "navbar"
+  | "hero"
+  | "feature"
+  | "cta"
+  | "footer"
+  | "stats"
+  | "testimonials"
+  | "logo_cloud"
+  | "faq"
+  | "gallery"
+  | "video"
+  | "team";
+
+// `data`'s shape is deliberately untyped here — each of the 12 section
+// types has its own fields (and some, like gallery/testimonials/team,
+// hold a list of sub-items each with their own image), and the builder
+// form + public renderer for a given type are the only two places that
+// need to agree on its shape. The one convention the backend enforces:
+// any image lives under a "..._key" field (however deeply nested), and
+// the API adds a matching "..._url" alongside it on every read — see
+// LandingPageSection components for the per-type field lists actually
+// used.
+export interface LandingPageSection {
+  id: string;
+  type: LandingPageSectionType;
+  position: number;
+  data: Record<string, unknown>;
+}
+
+export interface LandingPageBuilderData {
+  enabled: boolean;
+  sections: LandingPageSection[];
+}
+
+export interface PublicLandingPage {
+  org_name: string;
+  org_logo_url: string | null;
+  sections: LandingPageSection[];
 }
 
 export interface PlatformSettings {
