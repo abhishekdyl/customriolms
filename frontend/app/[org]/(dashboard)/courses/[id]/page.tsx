@@ -598,8 +598,8 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
               </select>
             </div>
             <p className="mt-3 text-[11px] text-ink-faint">
-              This course's Teacher(s) are set from the Participants tab, not here — see the Teacher/Learner toggle
-              next to each person's name.
+              This course's Instructor(s) are set from the Participants tab, not here — see the Instructor/Learner
+              toggle next to each person's name.
             </p>
           </div>
 
@@ -739,7 +739,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                                   }`}
                                 >
                                   <option value="learner">Learner</option>
-                                  <option value="teacher">Teacher</option>
+                                  <option value="teacher">Instructor</option>
                                 </select>
                                 <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-2.5 w-2.5 -translate-y-1/2 opacity-60" />
                               </div>
@@ -767,7 +767,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                             e.as_role === "teacher" ? "bg-primary-soft text-primary" : "bg-line-soft text-ink-faint"
                           }`}
                         >
-                          {e.as_role === "teacher" ? "Teacher" : "Learner"}
+                          {e.as_role === "teacher" ? "Instructor" : "Learner"}
                         </span>
                       )}
                     </div>
@@ -778,7 +778,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                         : e.via === "admin"
                           ? "Org Admin"
                           : e.via === "teacher"
-                            ? "Course Teacher"
+                            ? "Course Instructor"
                             : "assigned directly"}
                     </p>
                     {e.group_names.length > 0 && (

@@ -33,7 +33,7 @@ export function CourseAnnouncementsAdminPanel({ courseId, canManage }: { courseI
   return (
     <div className="flex flex-col gap-3">
       {!canManage && (
-        <p className="text-[11.5px] text-ink-faint">Only an Org Admin or this course's own Teacher can post, edit, hide, or delete announcements.</p>
+        <p className="text-[11.5px] text-ink-faint">Only an Org Admin or this course's own Instructor can post, edit, hide, or delete announcements.</p>
       )}
       {canManage && !adding ? (
         <button

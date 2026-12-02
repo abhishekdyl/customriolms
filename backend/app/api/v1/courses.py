@@ -769,7 +769,7 @@ async def update_participant_role(
     as course_rating_service.can_moderate."""
     course = await get_course_or_404(db, course_id, current_user.org_id)
     if not can_manage_participant_roles(course, current_user):
-        raise HTTPException(status_code=403, detail="Only an Org Admin or this course's own Teacher can change participant roles")
+        raise HTTPException(status_code=403, detail="Only an Org Admin or this course's own Instructor can change participant roles")
     await _validate_ids_belong_to_org(db, User, [user_id], current_user.org_id, "user")
     await set_participant_role(db, course, user_id, body.as_role)
 
@@ -1294,7 +1294,7 @@ async def create_course_announcement(
 ):
     course = await get_course_or_404(db, course_id, current_user.org_id)
     if not announce_svc.can_manage(course, current_user):
-        raise HTTPException(status_code=403, detail="Only an Org Admin or this course's own Teacher can post an announcement")
+        raise HTTPException(status_code=403, detail="Only an Org Admin or this course's own Instructor can post an announcement")
     row = CourseAnnouncement(
         org_id=current_user.org_id, course_id=course_id, author_user_id=current_user.id,
         title=body.title.strip(), body=body.body.strip(),
@@ -1312,7 +1312,7 @@ async def update_course_announcement(
 ):
     course = await get_course_or_404(db, course_id, current_user.org_id)
     if not announce_svc.can_manage(course, current_user):
-        raise HTTPException(status_code=403, detail="Only an Org Admin or this course's own Teacher can edit this")
+        raise HTTPException(status_code=403, detail="Only an Org Admin or this course's own Instructor can edit this")
     row = await _get_announcement_or_404(db, course_id, announcement_id)
     data = body.model_dump(exclude_unset=True)
     if "title" in data:
@@ -1335,7 +1335,7 @@ async def delete_course_announcement(
 ):
     course = await get_course_or_404(db, course_id, current_user.org_id)
     if not announce_svc.can_manage(course, current_user):
-        raise HTTPException(status_code=403, detail="Only an Org Admin or this course's own Teacher can delete this")
+        raise HTTPException(status_code=403, detail="Only an Org Admin or this course's own Instructor can delete this")
     row = await _get_announcement_or_404(db, course_id, announcement_id)
     await db.delete(row)
     await db.commit()
@@ -1391,7 +1391,7 @@ async def delete_announcement_comment(
 ):
     course = await get_course_or_404(db, course_id, current_user.org_id)
     if not announce_svc.can_manage(course, current_user):
-        raise HTTPException(status_code=403, detail="Only an Org Admin or this course's own Teacher can delete a comment")
+        raise HTTPException(status_code=403, detail="Only an Org Admin or this course's own Instructor can delete a comment")
     row = (await db.execute(
         select(CourseAnnouncementComment).where(CourseAnnouncementComment.id == comment_id, CourseAnnouncementComment.announcement_id == announcement_id)
     )).scalar_one_or_none()
