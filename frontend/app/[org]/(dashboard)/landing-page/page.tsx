@@ -31,6 +31,8 @@ import {
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import type { LandingPageSection, LandingPageSectionType } from "@/lib/types";
 import { ApiError } from "@/lib/api-client";
+import { SectionRenderer, normalizeHeroData } from "@/components/landing-page/section-renderer";
+import type { HeroImage, HeroTextElement } from "@/components/landing-page/section-renderer";
 
 const SECTION_LABELS: Record<LandingPageSectionType, string> = {
   navbar: "Navbar / Header",
@@ -51,7 +53,20 @@ const SECTION_LABELS: Record<LandingPageSectionType, string> = {
 // that the editor below has something to render immediately.
 const DEFAULT_DATA: Record<LandingPageSectionType, Record<string, unknown>> = {
   navbar: { links: [] },
-  hero: { heading: "", subheading: "", button_text: "", button_url: "" },
+  // One image behaves as a static banner; two or more auto-rotate as a
+  // carousel (see HeroCarousel in section-renderer.tsx) — there's no
+  // separate "mode" to pick, it just follows from how many are uploaded.
+  // Heading/subheading/button are each independently optional (an Org
+  // Admin who only wants an image with a click-through link can disable
+  // all three and set a link on the image itself instead).
+  hero: {
+    images: [],
+    heading: { enabled: true, text: "", size: "lg", color: "#14142B" },
+    subheading: { enabled: true, text: "", size: "md", color: "#4E4B66" },
+    button: { enabled: true, text: "", url: "", size: "md", bg_color: "#3D5AFE", text_color: "#FFFFFF" },
+    position: "center-center",
+    overlay: 30,
+  },
   feature: { heading: "", description: "", items: [] },
   cta: { heading: "", subheading: "", button_text: "", button_url: "" },
   footer: { text: "", links: [] },
@@ -148,7 +163,7 @@ function ImageField({ label, imageKey, imageUrl, onChange }: {
 
 /** A repeating list of small objects (links, FAQ entries, testimonials…).
  * `renderRow` gets one item + a setter that patches just that item. */
-function RepeatingList<T extends Record<string, unknown>>({
+function RepeatingList<T extends object>({
   items, empty, addLabel, onChange, renderRow,
 }: {
   items: T[]; empty: T; addLabel: string; onChange: (items: T[]) => void;
@@ -171,6 +186,93 @@ function RepeatingList<T extends Record<string, unknown>>({
       >
         <Plus className="h-3.5 w-3.5" /> {addLabel}
       </button>
+    </div>
+  );
+}
+
+function SelectField({ label, value, onChange, options }: {
+  label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[];
+}) {
+  return (
+    <div>
+      <Label className="mb-1 block text-[11.5px] text-ink-soft">{label}</Label>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-9 w-full rounded-md border border-line bg-surface px-2 text-[13px] outline-none focus-visible:border-primary"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>{o.label}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div>
+      <Label className="mb-1 block text-[11.5px] text-ink-soft">{label}</Label>
+      <div className="flex items-center gap-2">
+        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-9 cursor-pointer rounded-md border border-line bg-surface p-0.5" />
+        <Input value={value} onChange={(e) => onChange(e.target.value)} className="h-9" />
+      </div>
+    </div>
+  );
+}
+
+const POSITION_OPTIONS = [
+  "top-left", "top-center", "top-right",
+  "center-left", "center-center", "center-right",
+  "bottom-left", "bottom-center", "bottom-right",
+];
+
+function PositionGrid({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div>
+      <Label className="mb-1 block text-[11.5px] text-ink-soft">Text position on the banner</Label>
+      <div className="grid w-24 grid-cols-3 gap-1 rounded-md border border-line bg-paper p-1.5">
+        {POSITION_OPTIONS.map((pos) => (
+          <button
+            key={pos}
+            type="button"
+            onClick={() => onChange(pos)}
+            className={`h-6 w-6 rounded ${pos === value ? "bg-primary" : "bg-line hover:bg-line-soft"}`}
+            aria-label={pos}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** One optional text/button element (heading, subheading, or the CTA
+ * button) — an enable switch plus size/color, so the Org Admin can drop
+ * any of the three entirely and just rely on the image (and its own
+ * link) instead. */
+function TextElementFields({ label, value, onChange, extra, showColor = true }: {
+  label: string; value: HeroTextElement; onChange: (patch: Partial<HeroTextElement>) => void;
+  extra?: React.ReactNode; showColor?: boolean;
+}) {
+  return (
+    <div className="rounded-md border border-line-soft p-3">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-[12.5px] font-medium text-ink">{label}</span>
+        <Switch checked={value.enabled !== false} onCheckedChange={(v) => onChange({ enabled: v })} />
+      </div>
+      {value.enabled !== false && (
+        <div className="flex flex-col gap-2">
+          <Input value={value.text ?? ""} onChange={(e) => onChange({ text: e.target.value })} placeholder={label} />
+          <div className="grid grid-cols-2 gap-2">
+            <SelectField
+              label="Size" value={value.size ?? "md"} onChange={(v) => onChange({ size: v as HeroTextElement["size"] })}
+              options={[{ value: "sm", label: "Small" }, { value: "md", label: "Medium" }, { value: "lg", label: "Large" }, { value: "xl", label: "Extra large" }]}
+            />
+            {showColor && <ColorField label="Color" value={value.color ?? "#14142B"} onChange={(v) => onChange({ color: v })} />}
+          </div>
+          {extra}
+        </div>
+      )}
     </div>
   );
 }
@@ -205,18 +307,63 @@ function SectionFields({ type, data, onChange }: {
         </div>
       );
 
-    case "hero":
+    case "hero": {
+      // Normalized so a section saved before this editor existed (plain
+      // heading/subheading/button_text strings, a single
+      // background_image_key) still shows its real current content here
+      // instead of a blank form — see normalizeHeroData's own comment.
+      const { images, heading, subheading, button, position, overlay } = normalizeHeroData(data);
       return (
-        <div className="flex flex-col gap-3">
-          <ImageField label="Background image" imageKey={field(data, "background_image_key")} imageUrl={url("background_image")} onChange={(k) => onChange({ background_image_key: k })} />
-          <TextField label="Heading" value={field(data, "heading")} onChange={(v) => onChange({ heading: v })} placeholder="Welcome to Acme Academy" />
-          <TextField label="Subheading" value={field(data, "subheading")} onChange={(v) => onChange({ subheading: v })} multiline />
-          <div className="grid grid-cols-2 gap-3">
-            <TextField label="Button text" value={field(data, "button_text")} onChange={(v) => onChange({ button_text: v })} placeholder="Get started" />
-            <TextField label="Button link" value={field(data, "button_url")} onChange={(v) => onChange({ button_url: v })} placeholder="/login" />
+        <div className="flex flex-col gap-4">
+          <div>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">
+              Banner image{images.length > 1 ? "s (rotates as a carousel)" : ""}
+            </Label>
+            <RepeatingList
+              items={images}
+              empty={{}}
+              addLabel={images.length === 0 ? "Add image" : "Add another slide"}
+              onChange={(imgs) => onChange({ images: imgs })}
+              renderRow={(item, setItem) => (
+                <div className="flex flex-col gap-2">
+                  <ImageField label="Image" imageKey={item.image_key ?? ""} imageUrl={item.image_url} onChange={(k) => setItem({ image_key: k })} />
+                  <Input
+                    value={item.link_url ?? ""} onChange={(e) => setItem({ link_url: e.target.value })}
+                    placeholder="Link when this image is clicked (optional) — e.g. /login"
+                  />
+                </div>
+              )}
+            />
           </div>
+
+          <PositionGrid value={position} onChange={(v) => onChange({ position: v })} />
+
+          <div>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">Darken image (for text readability)</Label>
+            <input
+              type="range" min={0} max={80} value={overlay}
+              onChange={(e) => onChange({ overlay: Number(e.target.value) })}
+              className="w-full"
+            />
+          </div>
+
+          <TextElementFields label="Heading" value={heading} onChange={(patch) => onChange({ heading: { ...heading, ...patch } })} />
+          <TextElementFields label="Subheading" value={subheading} onChange={(patch) => onChange({ subheading: { ...subheading, ...patch } })} />
+          <TextElementFields
+            label="Button" value={button} onChange={(patch) => onChange({ button: { ...button, ...patch } })}
+            showColor={false}
+            extra={(
+              <div className="grid grid-cols-2 gap-2">
+                <Input value={button.url ?? ""} onChange={(e) => onChange({ button: { ...button, url: e.target.value } })} placeholder="Link — e.g. /login" />
+                <div />
+                <ColorField label="Button color" value={button.bg_color ?? "#3D5AFE"} onChange={(v) => onChange({ button: { ...button, bg_color: v } })} />
+                <ColorField label="Button text color" value={button.text_color ?? "#FFFFFF"} onChange={(v) => onChange({ button: { ...button, text_color: v } })} />
+              </div>
+            )}
+          />
         </div>
       );
+    }
 
     case "feature":
       return (
@@ -442,6 +589,15 @@ function SectionCard({ section, isFirst, isLast, onMove }: {
 
       {editing && (
         <div className="border-t border-line-soft p-4">
+          <div className="mb-4 overflow-hidden rounded-md border border-line-soft">
+            <div className="border-b border-line-soft bg-paper px-3 py-1.5 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">
+              Live preview
+            </div>
+            {/* Live, not a mockup — this renders with the exact same component the
+             * public page uses (SectionRenderer), so what's edited below is what
+             * visitors will see, updated as each field changes. */}
+            <SectionRenderer section={{ ...section, data: draft }} />
+          </div>
           <SectionFields type={section.type} data={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />
           <div className="mt-4 flex items-center gap-3">
             <Button
