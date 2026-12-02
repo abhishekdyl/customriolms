@@ -94,6 +94,103 @@ export function normalizeNavbarData(data: Record<string, unknown>): Required<Pic
   };
 }
 
+export interface FeatureItem {
+  title: string;
+  description: string;
+}
+export interface FeatureData {
+  heading: HeroTextElement;
+  description: HeroTextElement;
+  image_key?: string;
+  image_url?: string;
+  // "image-left"/"image-right" put the image and the text side by side;
+  // "image-top"/"image-bottom" stack them, image above or below the text.
+  layout?: "image-left" | "image-right" | "image-top" | "image-bottom";
+  image_size?: "sm" | "md" | "lg";
+  background_color?: string;
+  items: FeatureItem[];
+}
+
+const FEATURE_IMAGE_HEIGHT: Record<string, string> = { sm: "240px", md: "320px", lg: "420px" };
+
+/** Same on-the-fly migration as normalizeHeroData/normalizeNavbarData —
+ * an older feature section (plain heading/description strings, a single
+ * image, no layout choice) gets this editor's defaults rather than a
+ * backfill. */
+export function normalizeFeatureData(data: Record<string, unknown>): Required<Pick<FeatureData, "layout" | "image_size" | "background_color" | "items">> & FeatureData {
+  const heading: HeroTextElement = typeof data.heading === "string"
+    ? { enabled: true, text: data.heading, size: "lg", color: "#14142B" }
+    : ((data.heading as HeroTextElement) ?? { enabled: true, size: "lg", color: "#14142B" });
+  const description: HeroTextElement = typeof data.description === "string"
+    ? { enabled: true, text: data.description, size: "md", color: "#4E4B66" }
+    : ((data.description as HeroTextElement) ?? { enabled: true, size: "md", color: "#4E4B66" });
+  return {
+    heading, description,
+    image_key: typeof data.image_key === "string" ? data.image_key : undefined,
+    image_url: typeof data.image_url === "string" ? data.image_url : undefined,
+    layout: (data.layout as FeatureData["layout"]) ?? "image-top",
+    image_size: (data.image_size as FeatureData["image_size"]) ?? "md",
+    background_color: typeof data.background_color === "string" ? data.background_color : "#FFFFFF",
+    items: Array.isArray(data.items) ? (data.items as FeatureItem[]) : [],
+  };
+}
+
+function FeatureSection({ data }: { data: Record<string, unknown> }) {
+  const { heading, description, image_url, layout, image_size, background_color, items } = normalizeFeatureData(data);
+  const sideBySide = layout === "image-left" || layout === "image-right";
+
+  const image = image_url ? (
+    sideBySide ? (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={image_url} alt="" className="h-full w-full rounded-xl object-cover" style={{ minHeight: FEATURE_IMAGE_HEIGHT[image_size] }} />
+    ) : (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={image_url} alt="" className="mx-auto rounded-xl object-cover" style={{ maxHeight: FEATURE_IMAGE_HEIGHT[image_size] }} />
+    )
+  ) : null;
+
+  const text = (
+    <div className={`flex flex-col gap-4 ${sideBySide ? "" : "items-center text-center"}`}>
+      {heading.enabled !== false && heading.text && (
+        <h2 className={`font-head ${HEADING_SIZE[heading.size ?? "lg"]}`} style={{ color: heading.color || "#14142B" }}>{heading.text}</h2>
+      )}
+      {description.enabled !== false && description.text && (
+        <p className={SUBHEADING_SIZE[description.size ?? "md"]} style={{ color: description.color || "#4E4B66" }}>{description.text}</p>
+      )}
+      {items.length > 0 && (
+        <div className={`grid grid-cols-1 gap-6 ${sideBySide ? "" : "sm:grid-cols-3"}`}>
+          {items.map((it, i) => (
+            <div key={i}>
+              <div className="font-head text-[15px] text-ink">{it.title}</div>
+              <div className="text-[13px] text-ink-faint">{it.description}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  if (sideBySide) {
+    return (
+      <section className="px-6 py-16" style={{ backgroundColor: background_color }}>
+        <div className={`mx-auto grid max-w-5xl grid-cols-1 items-center gap-10 sm:grid-cols-2 ${layout === "image-right" ? "sm:[&>*:first-child]:order-2" : ""}`}>
+          {image}
+          {text}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="px-6 py-16" style={{ backgroundColor: background_color }}>
+      <div className={`mx-auto flex max-w-4xl flex-col items-center gap-6 ${layout === "image-bottom" ? "flex-col-reverse" : ""}`}>
+        {image}
+        {text}
+      </div>
+    </section>
+  );
+}
+
 function NavbarSection({ data }: { data: Record<string, unknown> }) {
   const { logo_image_url, links, layout, logo_size, link_size, background_color, text_color } = normalizeNavbarData(data);
 
@@ -266,7 +363,6 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
 
 export function SectionRenderer({ section }: { section: LandingPageSection }) {
   const d = section.data;
-  const url = (key: string) => (typeof d[`${key}_url`] === "string" ? (d[`${key}_url`] as string) : undefined);
 
   switch (section.type) {
     case "navbar":
@@ -275,28 +371,8 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
     case "hero":
       return <HeroSection data={d} />;
 
-    case "feature": {
-      const items = (d.items as { title: string; description: string }[]) ?? [];
-      const img = url("image");
-      return (
-        <section className="mx-auto flex max-w-4xl flex-col items-center gap-6 px-6 py-16 text-center">
-          <h2 className="font-head text-2xl text-ink">{str(d, "heading")}</h2>
-          {str(d, "description") && <p className="max-w-xl text-ink-soft">{str(d, "description")}</p>}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {img && <img src={img} alt="" className="max-h-72 rounded-xl" />}
-          {items.length > 0 && (
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-              {items.map((it, i) => (
-                <div key={i}>
-                  <div className="font-head text-[15px] text-ink">{it.title}</div>
-                  <div className="text-[13px] text-ink-faint">{it.description}</div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      );
-    }
+    case "feature":
+      return <FeatureSection data={d} />;
 
     case "cta":
       return (

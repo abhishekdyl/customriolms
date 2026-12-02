@@ -31,7 +31,7 @@ import {
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import type { LandingPageSection, LandingPageSectionType } from "@/lib/types";
 import { ApiError } from "@/lib/api-client";
-import { SectionRenderer, normalizeHeroData, normalizeNavbarData } from "@/components/landing-page/section-renderer";
+import { SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData } from "@/components/landing-page/section-renderer";
 import type { HeroImage, HeroTextElement } from "@/components/landing-page/section-renderer";
 
 const SECTION_LABELS: Record<LandingPageSectionType, string> = {
@@ -67,7 +67,11 @@ const DEFAULT_DATA: Record<LandingPageSectionType, Record<string, unknown>> = {
     position: "center-center",
     overlay: 30,
   },
-  feature: { heading: "", description: "", items: [] },
+  feature: {
+    heading: { enabled: true, text: "", size: "lg", color: "#14142B" },
+    description: { enabled: true, text: "", size: "md", color: "#4E4B66" },
+    layout: "image-top", image_size: "md", background_color: "#FFFFFF", items: [],
+  },
   cta: { heading: "", subheading: "", button_text: "", button_url: "" },
   footer: { text: "", links: [] },
   stats: { items: [] },
@@ -396,16 +400,40 @@ function SectionFields({ type, data, onChange }: {
       );
     }
 
-    case "feature":
+    case "feature": {
+      // Normalized so a feature section saved before layout/size/color
+      // controls existed still shows its real current content here —
+      // see normalizeFeatureData's own comment.
+      const feat = normalizeFeatureData(data);
       return (
-        <div className="flex flex-col gap-3">
-          <TextField label="Heading" value={field(data, "heading")} onChange={(v) => onChange({ heading: v })} />
-          <TextField label="Description" value={field(data, "description")} onChange={(v) => onChange({ description: v })} multiline />
-          <ImageField label="Image" imageKey={field(data, "image_key")} imageUrl={url("image")} onChange={(k) => onChange({ image_key: k })} />
+        <div className="flex flex-col gap-4">
+          <ImageField label="Image" imageKey={feat.image_key ?? ""} imageUrl={feat.image_url} onChange={(k) => onChange({ image_key: k })} />
+
+          <SelectField
+            label="Layout" value={feat.layout} onChange={(v) => onChange({ layout: v })}
+            options={[
+              { value: "image-top", label: "Image on top, text below" },
+              { value: "image-bottom", label: "Text on top, image below" },
+              { value: "image-left", label: "Image left, text right" },
+              { value: "image-right", label: "Text left, image right" },
+            ]}
+          />
+
+          <div className="grid grid-cols-2 gap-3">
+            <SelectField
+              label="Image size" value={feat.image_size} onChange={(v) => onChange({ image_size: v })}
+              options={[{ value: "sm", label: "Small" }, { value: "md", label: "Medium" }, { value: "lg", label: "Large" }]}
+            />
+            <ColorField label="Background color" value={feat.background_color} onChange={(v) => onChange({ background_color: v })} />
+          </div>
+
+          <TextElementFields label="Heading" value={feat.heading} onChange={(patch) => onChange({ heading: { ...feat.heading, ...patch } })} />
+          <TextElementFields label="Description" value={feat.description} onChange={(patch) => onChange({ description: { ...feat.description, ...patch } })} />
+
           <div>
             <Label className="mb-1 block text-[11.5px] text-ink-soft">Feature items (optional)</Label>
             <RepeatingList
-              items={(data.items as { title: string; description: string }[]) ?? []}
+              items={feat.items}
               empty={{ title: "", description: "" }}
               addLabel="Add item"
               onChange={(items) => onChange({ items })}
@@ -419,6 +447,7 @@ function SectionFields({ type, data, onChange }: {
           </div>
         </div>
       );
+    }
 
     case "cta":
       return (
