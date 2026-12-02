@@ -25,6 +25,7 @@
  */
 import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
+import DOMPurify from "isomorphic-dompurify";
 import type { LandingPageSection } from "@/lib/types";
 
 function str(data: Record<string, unknown>, key: string): string {
@@ -40,6 +41,15 @@ export interface TextStyle {
   align?: "left" | "center" | "right";
   bold?: boolean;
   italic?: boolean;
+  // Heading/subheading can instead be edited as rich text (TinyMCE — see
+  // components/landing-page/rich-text-field.tsx) and stored as HTML,
+  // inline styles included, rather than the plain `text` + separate
+  // font_size/color/align/bold/italic above. When use_html is on, `html`
+  // is what actually renders (see TextEl) and the plain-style fields are
+  // just whatever this element last had before switching to rich text —
+  // kept, not cleared, so flipping use_html back off doesn't lose them.
+  use_html?: boolean;
+  html?: string;
 }
 export interface ButtonStyle extends TextStyle {
   url?: string;
@@ -255,6 +265,8 @@ export function normalizeTextStyle(raw: unknown, pxDefault: number, colorDefault
     align,
     bold: obj.bold === true,
     italic: obj.italic === true,
+    use_html: obj.use_html === true,
+    html: typeof obj.html === "string" ? obj.html : "",
   };
 }
 
@@ -301,8 +313,21 @@ function textElStyle(el: TextStyle): CSSProperties {
  * Hero and Feature today; reuse this for a new section's own text
  * instead of hand-rolling font-size/color/align/bold/italic again. */
 export function TextEl({ el, as, className }: { el: TextStyle; as: "h1" | "h2" | "p"; className?: string }) {
-  if (el.enabled === false || !el.text) return null;
+  if (el.enabled === false) return null;
   const style = textElStyle(el);
+  if (el.use_html) {
+    if (!el.html) return null;
+    // A generic div regardless of `as`: TinyMCE's output can include
+    // block-level markup (paragraphs, lists) that isn't valid inside an
+    // h1 (heading content only allows phrasing content), which would
+    // otherwise make the browser silently re-parent it and break
+    // hydration. Sanitized again here (not just trusting whatever the
+    // builder's own TinyMCE produced) since this is also what the public,
+    // unauthenticated page renders — any `data` written directly through
+    // the API, bypassing the editor, goes through the same filter.
+    return <div className={className} style={style} dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(el.html) }} />;
+  }
+  if (!el.text) return null;
   if (as === "h1") return <h1 className={className} style={style}>{el.text}</h1>;
   if (as === "h2") return <h2 className={className} style={style}>{el.text}</h2>;
   return <p className={className} style={style}>{el.text}</p>;

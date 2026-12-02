@@ -18,7 +18,7 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   Globe, Plus, Trash2, ChevronUp, ChevronDown, Pencil, ImagePlus, X, ExternalLink,
-  AlignLeft, AlignCenter, AlignRight, Bold, Italic,
+  Bold, Italic,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +37,7 @@ import {
   normalizeImageBox, IMAGE_SECTION_TYPES,
 } from "@/components/landing-page/section-renderer";
 import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout, ImageBox } from "@/components/landing-page/section-renderer";
+import { RichTextField } from "@/components/landing-page/rich-text-field";
 
 const SECTION_LABELS: Record<LandingPageSectionType, string> = {
   navbar: "Navbar / Header",
@@ -318,24 +319,6 @@ function PositionField({ value, onChange }: { value: BlockPosition; onChange: (p
   );
 }
 
-function AlignButtons({ value, onChange }: { value?: "left" | "center" | "right"; onChange: (v: "left" | "center" | "right") => void }) {
-  const options: { v: "left" | "center" | "right"; Icon: typeof AlignLeft }[] = [
-    { v: "left", Icon: AlignLeft }, { v: "center", Icon: AlignCenter }, { v: "right", Icon: AlignRight },
-  ];
-  return (
-    <div className="flex gap-1">
-      {options.map(({ v, Icon }) => (
-        <button
-          key={v} type="button" onClick={() => onChange(v)}
-          className={`flex h-8 w-8 items-center justify-center rounded-md border ${(value ?? "center") === v ? "border-primary bg-primary/10 text-primary" : "border-line text-ink-faint hover:bg-line-soft"}`}
-        >
-          <Icon className="h-3.5 w-3.5" />
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function ToggleIconButton({ active, onClick, icon: Icon, label }: { active: boolean; onClick: () => void; icon: typeof Bold; label: string }) {
   return (
     <button
@@ -368,9 +351,30 @@ function NumberField({ label, value, onChange, min, max, suffix, title, compact 
  * enable switch, the text itself, a real pixel font size, color, its
  * own text alignment, and bold/italic. Reuse this for any new section's
  * text instead of a one-off field set. */
+/** Escapes the few characters that would otherwise be read as markup
+ * when dropping a plain string into an HTML attribute/text position —
+ * just enough for the one-time seed below, not a general sanitizer. */
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 function TextStyleFields({ label, value, onChange }: {
   label: string; value: TextStyle; onChange: (patch: Partial<TextStyle>) => void;
 }) {
+  // A section saved before this editor was TinyMCE (plain text + the old
+  // separate font-size/color/align/bold/italic fields) has no `html` yet
+  // — seed the editor with that old styling baked into one inline-styled
+  // <p>, so opening it for the first time shows exactly what's already
+  // rendering instead of a blank box. Nothing is written back (and the
+  // plain fields aren't touched) until the Org Admin actually edits here
+  // and it saves as `html`/`use_html` — same on-the-fly-migration pattern
+  // as every other normalize* in this builder.
+  const seedHtml =
+    value.html ||
+    (value.text
+      ? `<p style="font-size:${value.font_size ?? 16}px;color:${value.color ?? "#14142B"};text-align:${value.align ?? "left"};font-weight:${value.bold ? "bold" : "normal"};font-style:${value.italic ? "italic" : "normal"};">${escapeHtml(value.text)}</p>`
+      : "");
+
   return (
     <div className="rounded-md border border-line-soft p-3">
       <div className="mb-2 flex items-center justify-between">
@@ -378,24 +382,7 @@ function TextStyleFields({ label, value, onChange }: {
         <Switch checked={value.enabled !== false} onCheckedChange={(v) => onChange({ enabled: v })} />
       </div>
       {value.enabled !== false && (
-        <div className="flex flex-col gap-2">
-          <Input value={value.text ?? ""} onChange={(e) => onChange({ text: e.target.value })} placeholder={label} />
-          <div className="flex flex-wrap items-end gap-3">
-            <NumberField label="Font size" value={value.font_size ?? 16} onChange={(v) => onChange({ font_size: v })} min={8} max={120} suffix="px" />
-            <ColorField label="Color" value={value.color ?? "#14142B"} onChange={(v) => onChange({ color: v })} />
-            <div>
-              <Label className="mb-1 block text-[11.5px] text-ink-soft">Align</Label>
-              <AlignButtons value={value.align} onChange={(v) => onChange({ align: v })} />
-            </div>
-            <div>
-              <Label className="mb-1 block text-[11.5px] text-ink-soft">Style</Label>
-              <div className="flex gap-1">
-                <ToggleIconButton active={!!value.bold} onClick={() => onChange({ bold: !value.bold })} icon={Bold} label="Bold" />
-                <ToggleIconButton active={!!value.italic} onClick={() => onChange({ italic: !value.italic })} icon={Italic} label="Italic" />
-              </div>
-            </div>
-          </div>
-        </div>
+        <RichTextField value={seedHtml} onChange={(html) => onChange({ html, use_html: true })} />
       )}
     </div>
   );

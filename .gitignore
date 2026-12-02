@@ -9,6 +9,9 @@ venv/
 # frontend
 node_modules/
 .next/
+# Regenerated from node_modules/tinymce by frontend's postinstall script
+# (scripts/copy-tinymce.js) — self-hosted TinyMCE assets, never hand-edited.
+frontend/public/tinymce/
 out/
 *.tsbuildinfo
 
