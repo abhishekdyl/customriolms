@@ -18,6 +18,7 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   Globe, Plus, Trash2, ChevronUp, ChevronDown, Pencil, ImagePlus, X, ExternalLink,
+  AlignLeft, AlignCenter, AlignRight, Bold, Italic,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,7 +33,7 @@ import { useMyOrg } from "@/lib/hooks/use-orgs";
 import type { LandingPageSection, LandingPageSectionType } from "@/lib/types";
 import { ApiError } from "@/lib/api-client";
 import { SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData } from "@/components/landing-page/section-renderer";
-import type { HeroImage, HeroTextElement } from "@/components/landing-page/section-renderer";
+import type { HeroImage, TextStyle, ButtonStyle, BlockPosition } from "@/components/landing-page/section-renderer";
 
 const SECTION_LABELS: Record<LandingPageSectionType, string> = {
   navbar: "Navbar / Header",
@@ -61,15 +62,16 @@ const DEFAULT_DATA: Record<LandingPageSectionType, Record<string, unknown>> = {
   // all three and set a link on the image itself instead).
   hero: {
     images: [],
-    heading: { enabled: true, text: "", size: "lg", color: "#14142B" },
-    subheading: { enabled: true, text: "", size: "md", color: "#4E4B66" },
-    button: { enabled: true, text: "", url: "", size: "md", bg_color: "#3D5AFE", text_color: "#FFFFFF" },
-    position: "center-center",
+    heading: { enabled: true, text: "", font_size: 36, color: "#14142B" },
+    subheading: { enabled: true, text: "", font_size: 16, color: "#4E4B66" },
+    button: { enabled: true, text: "", url: "", font_size: 15, color: "#FFFFFF", bg_color: "#3D5AFE", radius: 10, padding: "md" },
+    position: { preset: "center-center", offset_x: 0, offset_y: 0 },
     overlay: 30,
   },
   feature: {
-    heading: { enabled: true, text: "", size: "lg", color: "#14142B" },
-    description: { enabled: true, text: "", size: "md", color: "#4E4B66" },
+    heading: { enabled: true, text: "", font_size: 36, color: "#14142B" },
+    description: { enabled: true, text: "", font_size: 16, color: "#4E4B66" },
+    button: { enabled: false, text: "", url: "", font_size: 15, color: "#FFFFFF", bg_color: "#3D5AFE", radius: 10, padding: "md" },
     layout: "image-top", image_size: "md", background_color: "#FFFFFF", items: [],
   },
   cta: { heading: "", subheading: "", button_text: "", button_url: "" },
@@ -234,7 +236,7 @@ const POSITION_OPTIONS = [
 function PositionGrid({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <div>
-      <Label className="mb-1 block text-[11.5px] text-ink-soft">Text position on the banner</Label>
+      <Label className="mb-1 block text-[11.5px] text-ink-soft">Anchor</Label>
       <div className="grid w-24 grid-cols-3 gap-1 rounded-md border border-line bg-paper p-1.5">
         {POSITION_OPTIONS.map((pos) => (
           <button
@@ -250,13 +252,88 @@ function PositionGrid({ value, onChange }: { value: string; onChange: (v: string
   );
 }
 
-/** One optional text/button element (heading, subheading, or the CTA
- * button) — an enable switch plus size/color, so the Org Admin can drop
- * any of the three entirely and just rely on the image (and its own
- * link) instead. */
-function TextElementFields({ label, value, onChange, extra, showColor = true }: {
-  label: string; value: HeroTextElement; onChange: (patch: Partial<HeroTextElement>) => void;
-  extra?: React.ReactNode; showColor?: boolean;
+/** A 9-way preset anchor plus a small pixel nudge in either direction —
+ * "mostly bottom-left, but a bit further right" instead of being stuck
+ * exactly on one of the 9 points. */
+function PositionField({ value, onChange }: { value: BlockPosition; onChange: (patch: Partial<BlockPosition>) => void }) {
+  return (
+    <div>
+      <Label className="mb-1 block text-[11.5px] text-ink-soft">Text position on the banner</Label>
+      <div className="flex flex-wrap items-start gap-4 rounded-md border border-line-soft p-3">
+        <PositionGrid value={value.preset ?? "center-center"} onChange={(preset) => onChange({ preset })} />
+        <div className="flex flex-1 flex-col gap-2">
+          <div>
+            <Label className="mb-1 block text-[11px] text-ink-faint">Nudge left / right ({value.offset_x ?? 0}px)</Label>
+            <input
+              type="range" min={-150} max={150} value={value.offset_x ?? 0}
+              onChange={(e) => onChange({ offset_x: Number(e.target.value) })} className="w-full"
+            />
+          </div>
+          <div>
+            <Label className="mb-1 block text-[11px] text-ink-faint">Nudge up / down ({value.offset_y ?? 0}px)</Label>
+            <input
+              type="range" min={-150} max={150} value={value.offset_y ?? 0}
+              onChange={(e) => onChange({ offset_y: Number(e.target.value) })} className="w-full"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AlignButtons({ value, onChange }: { value?: "left" | "center" | "right"; onChange: (v: "left" | "center" | "right") => void }) {
+  const options: { v: "left" | "center" | "right"; Icon: typeof AlignLeft }[] = [
+    { v: "left", Icon: AlignLeft }, { v: "center", Icon: AlignCenter }, { v: "right", Icon: AlignRight },
+  ];
+  return (
+    <div className="flex gap-1">
+      {options.map(({ v, Icon }) => (
+        <button
+          key={v} type="button" onClick={() => onChange(v)}
+          className={`flex h-8 w-8 items-center justify-center rounded-md border ${(value ?? "center") === v ? "border-primary bg-primary/10 text-primary" : "border-line text-ink-faint hover:bg-line-soft"}`}
+        >
+          <Icon className="h-3.5 w-3.5" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ToggleIconButton({ active, onClick, icon: Icon, label }: { active: boolean; onClick: () => void; icon: typeof Bold; label: string }) {
+  return (
+    <button
+      type="button" onClick={onClick} aria-label={label}
+      className={`flex h-8 w-8 items-center justify-center rounded-md border ${active ? "border-primary bg-primary/10 text-primary" : "border-line text-ink-faint hover:bg-line-soft"}`}
+    >
+      <Icon className="h-3.5 w-3.5" />
+    </button>
+  );
+}
+
+function NumberField({ label, value, onChange, min, max, suffix }: {
+  label: string; value: number; onChange: (v: number) => void; min?: number; max?: number; suffix?: string;
+}) {
+  return (
+    <div>
+      <Label className="mb-1 block text-[11.5px] text-ink-soft">{label}</Label>
+      <div className="flex items-center gap-1">
+        <Input
+          type="number" value={value} min={min} max={max} className="h-9 w-20"
+          onChange={(e) => onChange(e.target.value === "" ? 0 : Number(e.target.value))}
+        />
+        {suffix && <span className="text-[11.5px] text-ink-faint">{suffix}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** One optional text element (heading, subheading, a label…) — an
+ * enable switch, the text itself, a real pixel font size, color, its
+ * own text alignment, and bold/italic. Reuse this for any new section's
+ * text instead of a one-off field set. */
+function TextStyleFields({ label, value, onChange }: {
+  label: string; value: TextStyle; onChange: (patch: Partial<TextStyle>) => void;
 }) {
   return (
     <div className="rounded-md border border-line-soft p-3">
@@ -267,14 +344,66 @@ function TextElementFields({ label, value, onChange, extra, showColor = true }: 
       {value.enabled !== false && (
         <div className="flex flex-col gap-2">
           <Input value={value.text ?? ""} onChange={(e) => onChange({ text: e.target.value })} placeholder={label} />
+          <div className="flex flex-wrap items-end gap-3">
+            <NumberField label="Font size" value={value.font_size ?? 16} onChange={(v) => onChange({ font_size: v })} min={8} max={120} suffix="px" />
+            <ColorField label="Color" value={value.color ?? "#14142B"} onChange={(v) => onChange({ color: v })} />
+            <div>
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">Align</Label>
+              <AlignButtons value={value.align} onChange={(v) => onChange({ align: v })} />
+            </div>
+            <div>
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">Style</Label>
+              <div className="flex gap-1">
+                <ToggleIconButton active={!!value.bold} onClick={() => onChange({ bold: !value.bold })} icon={Bold} label="Bold" />
+                <ToggleIconButton active={!!value.italic} onClick={() => onChange({ italic: !value.italic })} icon={Italic} label="Italic" />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A button is a TextStyle plus a link, its own background color, and a
+ * corner radius (0 = square corners, a large number = a pill). Drop
+ * this into any section that needs an optional CTA — that's the whole
+ * mechanism for "add a button here", no new per-section system needed. */
+function ButtonStyleFields({ label = "Button", value, onChange }: {
+  label?: string; value: ButtonStyle; onChange: (patch: Partial<ButtonStyle>) => void;
+}) {
+  return (
+    <div className="rounded-md border border-line-soft p-3">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-[12.5px] font-medium text-ink">{label}</span>
+        <Switch checked={value.enabled !== false} onCheckedChange={(v) => onChange({ enabled: v })} />
+      </div>
+      {value.enabled !== false && (
+        <div className="flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-2">
+            <Input value={value.text ?? ""} onChange={(e) => onChange({ text: e.target.value })} placeholder="Button text" />
+            <Input value={value.url ?? ""} onChange={(e) => onChange({ url: e.target.value })} placeholder="Link — e.g. /login" />
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <NumberField label="Font size" value={value.font_size ?? 15} onChange={(v) => onChange({ font_size: v })} min={8} max={60} suffix="px" />
+            <ColorField label="Text color" value={value.color ?? "#FFFFFF"} onChange={(v) => onChange({ color: v })} />
+            <ColorField label="Background" value={value.bg_color ?? "#3D5AFE"} onChange={(v) => onChange({ bg_color: v })} />
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
             <SelectField
-              label="Size" value={value.size ?? "md"} onChange={(v) => onChange({ size: v as HeroTextElement["size"] })}
+              label="Padding" value={value.padding ?? "md"} onChange={(v) => onChange({ padding: v as ButtonStyle["padding"] })}
               options={[{ value: "sm", label: "Small" }, { value: "md", label: "Medium" }, { value: "lg", label: "Large" }, { value: "xl", label: "Extra large" }]}
             />
-            {showColor && <ColorField label="Color" value={value.color ?? "#14142B"} onChange={(v) => onChange({ color: v })} />}
+            <NumberField label="Corner radius" value={value.radius ?? 10} onChange={(v) => onChange({ radius: v })} min={0} max={999} suffix="px" />
+            <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ radius: 999 })}>Make pill</Button>
+            <div>
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">Style</Label>
+              <div className="flex gap-1">
+                <ToggleIconButton active={!!value.bold} onClick={() => onChange({ bold: !value.bold })} icon={Bold} label="Bold" />
+                <ToggleIconButton active={!!value.italic} onClick={() => onChange({ italic: !value.italic })} icon={Italic} label="Italic" />
+              </div>
+            </div>
           </div>
-          {extra}
         </div>
       )}
     </div>
@@ -371,7 +500,7 @@ function SectionFields({ type, data, onChange }: {
             />
           </div>
 
-          <PositionGrid value={position} onChange={(v) => onChange({ position: v })} />
+          <PositionField value={position} onChange={(patch) => onChange({ position: { ...position, ...patch } })} />
 
           <div>
             <Label className="mb-1 block text-[11.5px] text-ink-soft">Darken image (for text readability)</Label>
@@ -382,20 +511,9 @@ function SectionFields({ type, data, onChange }: {
             />
           </div>
 
-          <TextElementFields label="Heading" value={heading} onChange={(patch) => onChange({ heading: { ...heading, ...patch } })} />
-          <TextElementFields label="Subheading" value={subheading} onChange={(patch) => onChange({ subheading: { ...subheading, ...patch } })} />
-          <TextElementFields
-            label="Button" value={button} onChange={(patch) => onChange({ button: { ...button, ...patch } })}
-            showColor={false}
-            extra={(
-              <div className="grid grid-cols-2 gap-2">
-                <Input value={button.url ?? ""} onChange={(e) => onChange({ button: { ...button, url: e.target.value } })} placeholder="Link — e.g. /login" />
-                <div />
-                <ColorField label="Button color" value={button.bg_color ?? "#3D5AFE"} onChange={(v) => onChange({ button: { ...button, bg_color: v } })} />
-                <ColorField label="Button text color" value={button.text_color ?? "#FFFFFF"} onChange={(v) => onChange({ button: { ...button, text_color: v } })} />
-              </div>
-            )}
-          />
+          <TextStyleFields label="Heading" value={heading} onChange={(patch) => onChange({ heading: { ...heading, ...patch } })} />
+          <TextStyleFields label="Subheading" value={subheading} onChange={(patch) => onChange({ subheading: { ...subheading, ...patch } })} />
+          <ButtonStyleFields value={button} onChange={(patch) => onChange({ button: { ...button, ...patch } })} />
         </div>
       );
     }
@@ -427,8 +545,9 @@ function SectionFields({ type, data, onChange }: {
             <ColorField label="Background color" value={feat.background_color} onChange={(v) => onChange({ background_color: v })} />
           </div>
 
-          <TextElementFields label="Heading" value={feat.heading} onChange={(patch) => onChange({ heading: { ...feat.heading, ...patch } })} />
-          <TextElementFields label="Description" value={feat.description} onChange={(patch) => onChange({ description: { ...feat.description, ...patch } })} />
+          <TextStyleFields label="Heading" value={feat.heading} onChange={(patch) => onChange({ heading: { ...feat.heading, ...patch } })} />
+          <TextStyleFields label="Description" value={feat.description} onChange={(patch) => onChange({ description: { ...feat.description, ...patch } })} />
+          <ButtonStyleFields label="Button (optional)" value={feat.button} onChange={(patch) => onChange({ button: { ...feat.button, ...patch } })} />
 
           <div>
             <Label className="mb-1 block text-[11.5px] text-ink-soft">Feature items (optional)</Label>

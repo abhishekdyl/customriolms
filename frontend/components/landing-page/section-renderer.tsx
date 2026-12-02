@@ -4,16 +4,27 @@
  * public /{org_slug} page (app/[org]/page.tsx) and the Org Admin builder's
  * live preview (app/[org]/(dashboard)/landing-page/page.tsx) — same
  * component, so what the Org Admin sees while editing is pixel-for-pixel
- * what visitors see, not a separate "preview approximation" that can
- * drift from the real render.
+ * what visitors see.
  *
- * Each case reads its own slice of `data`; see this file's per-type
- * shapes below (hero is the fullest example — position/size/color
- * controls, a carousel, and per-element enable toggles — the other 11
- * are still the simpler, fixed-layout version and are the next ones in
- * line for the same treatment).
+ * TextStyle / ButtonStyle / BlockPosition (below) are the shared style
+ * primitives: any text element (heading, subheading, a label) is a
+ * TextStyle — enable toggle, free text, a real px font size (not a fixed
+ * preset), its own color, its own text alignment, bold, italic. A button
+ * is a TextStyle plus a link, background color, and a corner radius (0 =
+ * square, a large number = pill). A positioned block (currently just
+ * hero's text-over-image overlay) is a 9-way preset anchor plus a small
+ * pixel nudge in either direction, for "mostly centered but a bit left"
+ * kinds of placement.
+ *
+ * Hero and Feature use all three now; any other section that later needs
+ * its own heading or an optional CTA button should reuse the same
+ * TextEl/ButtonEl renderers here and the matching TextStyleFields/
+ * ButtonStyleFields editors in the builder page, rather than growing a
+ * new one-off shape — that's what makes "add a button to this section"
+ * a small change instead of a new system each time.
  */
 import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import type { LandingPageSection } from "@/lib/types";
 
 function str(data: Record<string, unknown>, key: string): string {
@@ -21,35 +32,145 @@ function str(data: Record<string, unknown>, key: string): string {
   return typeof v === "string" ? v : "";
 }
 
-const HEADING_SIZE: Record<string, string> = { sm: "text-xl", md: "text-3xl", lg: "text-4xl", xl: "text-5xl" };
-const SUBHEADING_SIZE: Record<string, string> = { sm: "text-sm", md: "text-base", lg: "text-lg", xl: "text-xl" };
-const BUTTON_SIZE: Record<string, string> = {
-  sm: "px-4 py-2 text-xs", md: "px-5 py-2.5 text-sm", lg: "px-7 py-3.5 text-base", xl: "px-9 py-4 text-lg",
-};
-// 9-way block position, e.g. "top-left" / "center-center" / "bottom-right".
-const POSITION_CLASSES: Record<string, string> = {
-  "top-left": "items-start justify-start text-left",
-  "top-center": "items-start justify-center text-center",
-  "top-right": "items-start justify-end text-right",
-  "center-left": "items-center justify-start text-left",
-  "center-center": "items-center justify-center text-center",
-  "center-right": "items-center justify-end text-right",
-  "bottom-left": "items-end justify-start text-left",
-  "bottom-center": "items-end justify-center text-center",
-  "bottom-right": "items-end justify-end text-right",
-};
-
-export interface HeroTextElement {
+export interface TextStyle {
   enabled?: boolean;
   text?: string;
-  size?: "sm" | "md" | "lg" | "xl";
+  font_size?: number; // px
   color?: string;
+  align?: "left" | "center" | "right";
+  bold?: boolean;
+  italic?: boolean;
 }
-export interface HeroButton extends HeroTextElement {
+export interface ButtonStyle extends TextStyle {
   url?: string;
   bg_color?: string;
-  text_color?: string;
+  radius?: number; // px; 999+ reads as a pill
+  padding?: "sm" | "md" | "lg" | "xl";
 }
+export interface BlockPosition {
+  preset?: string; // 9-way grid, e.g. "top-left" / "center-center" / "bottom-right"
+  offset_x?: number; // px fine nudge from the preset anchor
+  offset_y?: number;
+}
+
+const PADDING: Record<string, string> = {
+  sm: "px-4 py-2", md: "px-5 py-2.5", lg: "px-7 py-3.5", xl: "px-9 py-4",
+};
+// 9-way block position -> flex alignment + default text-align for its contents.
+const POSITION_CLASSES: Record<string, string> = {
+  "top-left": "items-start justify-start",
+  "top-center": "items-start justify-center",
+  "top-right": "items-start justify-end",
+  "center-left": "items-center justify-start",
+  "center-center": "items-center justify-center",
+  "center-right": "items-center justify-end",
+  "bottom-left": "items-end justify-start",
+  "bottom-center": "items-end justify-center",
+  "bottom-right": "items-end justify-end",
+};
+const H_ALIGN: Record<string, string> = {
+  left: "items-start text-left", center: "items-center text-center", right: "items-end text-right",
+};
+
+function legacyPresetPx(preset: unknown, pxDefault: number): number | undefined {
+  if (typeof preset !== "string") return undefined;
+  const scale: Record<string, number> = { sm: 0.72, md: 1, lg: 1.2, xl: 1.5 };
+  return Math.round(pxDefault * (scale[preset] ?? 1));
+}
+
+/** Reads a TextStyle from whichever shape it's actually stored in: a
+ * plain string (oldest), an object with a size PRESET (previous editor),
+ * or the current shape with a numeric font_size/align/bold/italic — so
+ * older sections keep rendering and editing with their real content
+ * instead of needing a backfill. */
+export function normalizeTextStyle(raw: unknown, pxDefault: number, colorDefault: string): TextStyle {
+  if (typeof raw === "string") {
+    return { enabled: true, text: raw, font_size: pxDefault, color: colorDefault };
+  }
+  const obj = (raw ?? {}) as Record<string, unknown>;
+  const align = obj.align === "left" || obj.align === "center" || obj.align === "right" ? obj.align : undefined;
+  return {
+    enabled: obj.enabled !== false,
+    text: typeof obj.text === "string" ? obj.text : "",
+    font_size: typeof obj.font_size === "number" ? obj.font_size : (legacyPresetPx(obj.size, pxDefault) ?? pxDefault),
+    color: typeof obj.color === "string" ? obj.color : colorDefault,
+    align,
+    bold: obj.bold === true,
+    italic: obj.italic === true,
+  };
+}
+
+export function normalizeButtonStyle(raw: unknown, pxDefault: number, colorDefault: string): ButtonStyle {
+  const base = normalizeTextStyle(raw, pxDefault, colorDefault);
+  const obj = (raw ?? {}) as Record<string, unknown>;
+  // The previous editor called the button's own text color "text_color";
+  // it's "color" here, same as heading/subheading.
+  const color = typeof obj.color === "string" ? obj.color : (typeof obj.text_color === "string" ? obj.text_color : colorDefault);
+  const padding = obj.padding === "sm" || obj.padding === "lg" || obj.padding === "xl" ? obj.padding : "md";
+  return {
+    ...base,
+    color,
+    url: typeof obj.url === "string" ? obj.url : undefined,
+    bg_color: typeof obj.bg_color === "string" ? obj.bg_color : "#3D5AFE",
+    radius: typeof obj.radius === "number" ? obj.radius : 10,
+    padding,
+  };
+}
+
+export function normalizePosition(raw: unknown): BlockPosition {
+  if (typeof raw === "string") return { preset: raw, offset_x: 0, offset_y: 0 };
+  const obj = (raw ?? {}) as Record<string, unknown>;
+  return {
+    preset: typeof obj.preset === "string" ? obj.preset : "center-center",
+    offset_x: typeof obj.offset_x === "number" ? obj.offset_x : 0,
+    offset_y: typeof obj.offset_y === "number" ? obj.offset_y : 0,
+  };
+}
+
+function textElStyle(el: TextStyle): CSSProperties {
+  return {
+    fontSize: el.font_size ? `${el.font_size}px` : undefined,
+    color: el.color || undefined,
+    textAlign: el.align,
+    fontWeight: el.bold ? 700 : undefined,
+    fontStyle: el.italic ? "italic" : undefined,
+  };
+}
+
+/** Shared renderer for any heading/subheading-like element — used by
+ * Hero and Feature today; reuse this for a new section's own text
+ * instead of hand-rolling font-size/color/align/bold/italic again. */
+export function TextEl({ el, as, className }: { el: TextStyle; as: "h1" | "h2" | "p"; className?: string }) {
+  if (el.enabled === false || !el.text) return null;
+  const style = textElStyle(el);
+  if (as === "h1") return <h1 className={className} style={style}>{el.text}</h1>;
+  if (as === "h2") return <h2 className={className} style={style}>{el.text}</h2>;
+  return <p className={className} style={style}>{el.text}</p>;
+}
+
+/** Shared renderer for an optional CTA button — reuse this (plus
+ * ButtonStyleFields in the builder) to add a button to any section;
+ * that's the whole mechanism, no per-section button system needed. */
+export function ButtonEl({ btn, className }: { btn: ButtonStyle; className?: string }) {
+  if (btn.enabled === false || !btn.text) return null;
+  return (
+    <a
+      href={btn.url || "/login"}
+      className={`inline-block font-medium ${PADDING[btn.padding ?? "md"]} ${className ?? ""}`}
+      style={{
+        backgroundColor: btn.bg_color || "#3D5AFE",
+        color: btn.color || "#FFFFFF",
+        borderRadius: `${btn.radius ?? 10}px`,
+        fontSize: btn.font_size ? `${btn.font_size}px` : undefined,
+        fontWeight: btn.bold ? 700 : 500,
+        fontStyle: btn.italic ? "italic" : undefined,
+      }}
+    >
+      {btn.text}
+    </a>
+  );
+}
+
 export interface HeroImage {
   image_key?: string;
   image_url?: string;
@@ -77,10 +198,10 @@ export interface NavbarData {
 const LOGO_HEIGHT: Record<string, string> = { sm: "h-6", md: "h-8", lg: "h-11" };
 const LINK_TEXT_SIZE: Record<string, string> = { sm: "text-xs", md: "text-[13.5px]", lg: "text-base" };
 
-/** Same on-the-fly-migration idea as normalizeHeroData — a navbar saved
- * before layout/color/size controls existed just gets this editor's
- * defaults (logo left, links right, app's own ink/paper colors) rather
- * than needing a backfill. */
+/** Same on-the-fly-migration idea as the other normalizers — a navbar
+ * saved before layout/color/size controls existed just gets this
+ * editor's defaults (logo left, links right, app's own ink/paper
+ * colors) rather than needing a backfill. */
 export function normalizeNavbarData(data: Record<string, unknown>): Required<Pick<NavbarData, "links" | "layout" | "logo_size" | "link_size" | "background_color" | "text_color">> & NavbarData {
   return {
     logo_image_key: typeof data.logo_image_key === "string" ? data.logo_image_key : undefined,
@@ -99,8 +220,9 @@ export interface FeatureItem {
   description: string;
 }
 export interface FeatureData {
-  heading: HeroTextElement;
-  description: HeroTextElement;
+  heading: TextStyle;
+  description: TextStyle;
+  button: ButtonStyle;
   image_key?: string;
   image_url?: string;
   // "image-left"/"image-right" put the image and the text side by side;
@@ -113,19 +235,16 @@ export interface FeatureData {
 
 const FEATURE_IMAGE_HEIGHT: Record<string, string> = { sm: "240px", md: "320px", lg: "420px" };
 
-/** Same on-the-fly migration as normalizeHeroData/normalizeNavbarData —
- * an older feature section (plain heading/description strings, a single
- * image, no layout choice) gets this editor's defaults rather than a
- * backfill. */
+/** Same on-the-fly migration as the other normalizers — an older
+ * feature section (plain heading/description strings, a single image,
+ * no layout choice, no button) gets this editor's defaults rather than
+ * a backfill. */
 export function normalizeFeatureData(data: Record<string, unknown>): Required<Pick<FeatureData, "layout" | "image_size" | "background_color" | "items">> & FeatureData {
-  const heading: HeroTextElement = typeof data.heading === "string"
-    ? { enabled: true, text: data.heading, size: "lg", color: "#14142B" }
-    : ((data.heading as HeroTextElement) ?? { enabled: true, size: "lg", color: "#14142B" });
-  const description: HeroTextElement = typeof data.description === "string"
-    ? { enabled: true, text: data.description, size: "md", color: "#4E4B66" }
-    : ((data.description as HeroTextElement) ?? { enabled: true, size: "md", color: "#4E4B66" });
+  const heading = normalizeTextStyle(data.heading, 36, "#14142B");
+  const description = normalizeTextStyle(data.description, 16, "#4E4B66");
+  const button = normalizeButtonStyle(data.button, 15, "#FFFFFF");
   return {
-    heading, description,
+    heading, description, button,
     image_key: typeof data.image_key === "string" ? data.image_key : undefined,
     image_url: typeof data.image_url === "string" ? data.image_url : undefined,
     layout: (data.layout as FeatureData["layout"]) ?? "image-top",
@@ -136,7 +255,7 @@ export function normalizeFeatureData(data: Record<string, unknown>): Required<Pi
 }
 
 function FeatureSection({ data }: { data: Record<string, unknown> }) {
-  const { heading, description, image_url, layout, image_size, background_color, items } = normalizeFeatureData(data);
+  const { heading, description, button, image_url, layout, image_size, background_color, items } = normalizeFeatureData(data);
   const sideBySide = layout === "image-left" || layout === "image-right";
 
   const image = image_url ? (
@@ -151,12 +270,9 @@ function FeatureSection({ data }: { data: Record<string, unknown> }) {
 
   const text = (
     <div className={`flex flex-col gap-4 ${sideBySide ? "" : "items-center text-center"}`}>
-      {heading.enabled !== false && heading.text && (
-        <h2 className={`font-head ${HEADING_SIZE[heading.size ?? "lg"]}`} style={{ color: heading.color || "#14142B" }}>{heading.text}</h2>
-      )}
-      {description.enabled !== false && description.text && (
-        <p className={SUBHEADING_SIZE[description.size ?? "md"]} style={{ color: description.color || "#4E4B66" }}>{description.text}</p>
-      )}
+      <TextEl el={heading} as="h2" className="font-head" />
+      <TextEl el={description} as="p" />
+      <ButtonEl btn={button} className="mt-1" />
       {items.length > 0 && (
         <div className={`grid grid-cols-1 gap-6 ${sideBySide ? "" : "sm:grid-cols-3"}`}>
           {items.map((it, i) => (
@@ -283,15 +399,16 @@ function HeroCarousel({ images, minHeight }: { images: HeroImage[]; minHeight: n
 
 /** Reads a hero section's `data` in whichever shape it's actually stored
  * in and returns the current (images/heading/subheading/button/
- * position/overlay) shape — so a section saved before this richer editor
- * existed (just `heading`/`subheading`/`button_text`/`button_url`/
- * `background_image_key` strings) still renders and edits correctly,
- * with no one-time migration step needed. Used by both the public
- * render and the builder's form/live-preview, so they never disagree
- * about what an old section currently looks like. */
+ * position/overlay) shape — so a section saved under any earlier editor
+ * (plain heading/subheading/button_text/button_url/background_image_key
+ * strings, or the size-preset object shape that came right before this
+ * one) still renders and edits correctly, with no migration step
+ * needed. Used by both the public render and the builder's form/live
+ * preview, so they never disagree about what an old section currently
+ * looks like. */
 export function normalizeHeroData(data: Record<string, unknown>): {
-  images: HeroImage[]; heading: HeroTextElement; subheading: HeroTextElement; button: HeroButton;
-  position: string; overlay: number;
+  images: HeroImage[]; heading: TextStyle; subheading: TextStyle; button: ButtonStyle;
+  position: BlockPosition; overlay: number;
 } {
   let images = Array.isArray(data.images) ? (data.images as HeroImage[]) : [];
   if (images.length === 0 && (data.background_image_key || data.background_image_url)) {
@@ -300,19 +417,13 @@ export function normalizeHeroData(data: Record<string, unknown>): {
       image_url: typeof data.background_image_url === "string" ? data.background_image_url : undefined,
     }];
   }
-  const heading: HeroTextElement = typeof data.heading === "string"
-    ? { enabled: true, text: data.heading, size: "lg", color: "#14142B" }
-    : ((data.heading as HeroTextElement) ?? {});
-  const subheading: HeroTextElement = typeof data.subheading === "string"
-    ? { enabled: true, text: data.subheading, size: "md", color: "#4E4B66" }
-    : ((data.subheading as HeroTextElement) ?? {});
-  const button: HeroButton = typeof data.button_text === "string"
-    ? {
-        enabled: true, text: data.button_text, url: typeof data.button_url === "string" ? data.button_url : undefined,
-        size: "md", bg_color: "#3D5AFE", text_color: "#FFFFFF",
-      }
-    : ((data.button as HeroButton) ?? {});
-  const position = typeof data.position === "string" ? data.position : "center-center";
+  const heading = normalizeTextStyle(data.heading, 36, "#14142B");
+  const subheading = normalizeTextStyle(data.subheading, 16, "#4E4B66");
+  // The oldest shape stored the button as flat button_text/button_url
+  // strings on the section itself rather than a `button` object.
+  const rawButton = data.button ?? (typeof data.button_text === "string" ? { text: data.button_text, url: data.button_url } : undefined);
+  const button = normalizeButtonStyle(rawButton, 15, "#FFFFFF");
+  const position = normalizePosition(data.position);
   const overlay = typeof data.overlay === "number" ? data.overlay : 30;
   return { images, heading, subheading, button, position, overlay };
 }
@@ -326,6 +437,9 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
     (subheading.enabled !== false && subheading.text) ||
     (button.enabled !== false && button.text);
 
+  const preset = position.preset ?? "center-center";
+  const hKey = preset.split("-")[1] ?? "center";
+
   return (
     <section className="relative overflow-hidden" style={{ minHeight }}>
       {images.length > 0 ? (
@@ -335,26 +449,15 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
       )}
       {hasAnyText && overlay > 0 && <div className="absolute inset-0 bg-black" style={{ opacity: overlay / 100 }} />}
       {hasAnyText && (
-        <div className={`absolute inset-0 z-[1] flex flex-col gap-4 p-10 ${POSITION_CLASSES[position] ?? POSITION_CLASSES["center-center"]}`}>
-          {heading.enabled !== false && heading.text && (
-            <h1 className={`font-head ${HEADING_SIZE[heading.size ?? "lg"]}`} style={{ color: heading.color || "#14142B" }}>
-              {heading.text}
-            </h1>
-          )}
-          {subheading.enabled !== false && subheading.text && (
-            <p className={`max-w-xl ${SUBHEADING_SIZE[subheading.size ?? "md"]}`} style={{ color: subheading.color || "#4E4B66" }}>
-              {subheading.text}
-            </p>
-          )}
-          {button.enabled !== false && button.text && (
-            <a
-              href={button.url || "/login"}
-              className={`mt-1 rounded-lg font-medium ${BUTTON_SIZE[button.size ?? "md"]}`}
-              style={{ backgroundColor: button.bg_color || "#3D5AFE", color: button.text_color || "#FFFFFF" }}
-            >
-              {button.text}
-            </a>
-          )}
+        <div className={`absolute inset-0 z-[1] flex flex-col gap-4 p-10 ${POSITION_CLASSES[preset] ?? POSITION_CLASSES["center-center"]}`}>
+          <div
+            className={`flex max-w-xl flex-col gap-4 ${H_ALIGN[hKey] ?? H_ALIGN.center}`}
+            style={{ transform: `translate(${position.offset_x ?? 0}px, ${position.offset_y ?? 0}px)` }}
+          >
+            <TextEl el={heading} as="h1" className="font-head" />
+            <TextEl el={subheading} as="p" />
+            <ButtonEl btn={button} className="mt-1" />
+          </div>
         </div>
       )}
     </section>
