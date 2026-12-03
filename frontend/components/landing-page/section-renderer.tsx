@@ -234,7 +234,14 @@ function Shell({ as, layout, backgroundColor, outerClassName, innerClassName, ch
   const Tag = as;
   const style = outerLayoutStyle(layout, backgroundColor);
   if (!layout.max_width) {
-    return <Tag className={outerClassName} style={style}>{children}</Tag>;
+    // No centered inner column, so there's only one element to put
+    // classes on — outerClassName and innerClassName both land here.
+    // (Below, with a max-width, they're deliberately split: outerClassName
+    // stays on the full-bleed outer element for things like a background
+    // tint or border, innerClassName goes on the centered column for the
+    // actual content arrangement — flex/grid/gap/text-align — so setting
+    // a Content width doesn't silently drop that arrangement.)
+    return <Tag className={[outerClassName, innerClassName].filter(Boolean).join(" ")} style={style}>{children}</Tag>;
   }
   return (
     <Tag className={outerClassName} style={style}>
@@ -513,6 +520,30 @@ export function normalizeFeatureData(data: Record<string, unknown>): Required<Pi
     items: Array.isArray(data.items) ? (data.items as FeatureItem[]) : [],
     item_title_style: normalizeMiniTextStyle(data.item_title_style, 15, "#14142B"),
     item_description_style: normalizeMiniTextStyle(data.item_description_style, 13, "#A0A3BD"),
+  };
+}
+
+/** A CTA banner's heading/subheading/button were, until now, plain
+ * strings and two flat button_text/button_url fields — no rich text, no
+ * font size/color, no independent button styling, unlike every other
+ * section's text. Same normalize-on-read migration as the rest: an old
+ * section's plain strings (and legacy button_text/button_url) still read
+ * back fine, now as real TextStyle/ButtonStyle data. */
+export interface CtaData {
+  heading: TextStyle;
+  subheading: TextStyle;
+  button: ButtonStyle;
+}
+export function normalizeCtaData(data: Record<string, unknown>): CtaData {
+  const legacyButton = data.button ?? (
+    typeof data.button_text === "string" || typeof data.button_url === "string"
+      ? { text: data.button_text, url: data.button_url }
+      : undefined
+  );
+  return {
+    heading: normalizeTextStyle(data.heading, 28, "#14142B"),
+    subheading: normalizeTextStyle(data.subheading, 16, "#4E4B66"),
+    button: normalizeButtonStyle(legacyButton, 15, "#FFFFFF"),
   };
 }
 
@@ -835,15 +866,19 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
 
     case "cta": {
       const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.cta);
+      const { heading, subheading, button } = normalizeCtaData(d);
       return (
-        <Shell as="section" layout={box} outerClassName="flex flex-col items-center gap-4 bg-primary/5 text-center">
-          <h2 className="font-head text-2xl text-ink">{str(d, "heading")}</h2>
-          {str(d, "subheading") && <p className="text-ink-soft">{str(d, "subheading")}</p>}
-          {str(d, "button_text") && (
-            <a href={str(d, "button_url") || "/login"} className="rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-white">
-              {str(d, "button_text")}
-            </a>
-          )}
+        // outerClassName carries only the full-bleed tint; the actual
+        // flex/gap/text-center arrangement lives in innerClassName, so it
+        // still applies once a Content width wraps these in a centered
+        // column (see Shell's own comment — this used to all sit in
+        // outerClassName, which silently dropped the gap/centering the
+        // moment a Content width was set, making the heading/subheading/
+        // button crowd together).
+        <Shell as="section" layout={box} outerClassName="bg-primary/5" innerClassName="flex flex-col items-center gap-4 text-center">
+          <TextEl el={heading} as="h2" className="font-head" />
+          <TextEl el={subheading} as="p" />
+          <ButtonEl btn={button} />
         </Shell>
       );
     }
@@ -977,7 +1012,7 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
       const links = (d.links as { label: string; url: string }[]) ?? [];
       const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.footer);
       return (
-        <Shell as="footer" layout={box} outerClassName="flex flex-col items-center gap-3 border-t border-line-soft text-center">
+        <Shell as="footer" layout={box} outerClassName="border-t border-line-soft" innerClassName="flex flex-col items-center gap-3 text-center">
           <div className="flex gap-5">
             {links.map((l, i) => (
               <a key={i} href={l.url} className="text-[12.5px] text-ink-soft hover:text-ink">{l.label}</a>

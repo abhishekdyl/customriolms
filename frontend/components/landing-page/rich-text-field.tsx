@@ -39,6 +39,10 @@ export function RichTextField({ label, value, onChange, height = 220 }: {
           toolbar:
             "undo redo | bold italic underline | fontsize forecolor backcolor | " +
             "alignleft aligncenter alignright | bullist numlist | link | code",
+          // TinyMCE's own default list tops out at 36pt (fine for body
+          // copy, far too small for a hero/CTA heading) — extend it up to
+          // roughly 100pt so a banner heading can actually look like one.
+          fontsize_formats: "8pt 10pt 12pt 14pt 16pt 18pt 24pt 36pt 48pt 60pt 72pt 84pt 96pt 100pt",
           content_style: "body { font-family: inherit; font-size: 15px; color: #14142B; }",
           branding: false,
         }}

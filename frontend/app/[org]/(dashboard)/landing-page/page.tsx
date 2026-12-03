@@ -33,7 +33,7 @@ import { useMyOrg } from "@/lib/hooks/use-orgs";
 import type { LandingPageSection, LandingPageSectionType } from "@/lib/types";
 import { ApiError } from "@/lib/api-client";
 import {
-  SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeLayout, LAYOUT_DEFAULTS,
+  SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeCtaData, normalizeLayout, LAYOUT_DEFAULTS,
   normalizeImageBox, IMAGE_SECTION_TYPES, sectionDomId,
 } from "@/components/landing-page/section-renderer";
 import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout, ImageBox } from "@/components/landing-page/section-renderer";
@@ -788,17 +788,16 @@ function SectionFields({ type, data, onChange }: {
       );
     }
 
-    case "cta":
+    case "cta": {
+      const cta = normalizeCtaData(data);
       return (
-        <div className="flex flex-col gap-3">
-          <TextField label="Heading" value={field(data, "heading")} onChange={(v) => onChange({ heading: v })} placeholder="Ready to start learning?" />
-          <TextField label="Subheading" value={field(data, "subheading")} onChange={(v) => onChange({ subheading: v })} />
-          <div className="grid grid-cols-2 gap-3">
-            <TextField label="Button text" value={field(data, "button_text")} onChange={(v) => onChange({ button_text: v })} placeholder="Join now" />
-            <TextField label="Button link" value={field(data, "button_url")} onChange={(v) => onChange({ button_url: v })} placeholder="/login" />
-          </div>
+        <div className="flex flex-col gap-4">
+          <TextStyleFields label="Heading" value={cta.heading} onChange={(patch) => onChange({ heading: { ...cta.heading, ...patch } })} />
+          <TextStyleFields label="Subheading" value={cta.subheading} onChange={(patch) => onChange({ subheading: { ...cta.subheading, ...patch } })} />
+          <ButtonStyleFields value={cta.button} onChange={(patch) => onChange({ button: { ...cta.button, ...patch } })} />
         </div>
       );
+    }
 
     case "footer":
       return (
