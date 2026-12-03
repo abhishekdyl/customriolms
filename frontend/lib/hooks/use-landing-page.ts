@@ -91,6 +91,19 @@ export function useUploadLandingPageImage() {
   });
 }
 
+/** Same shape as useUploadLandingPageImage, for the Video section's own
+ * uploaded file (as opposed to a pasted YouTube/HLS/embed URL) — the
+ * builder drops the returned key into that section's `video_key` field. */
+export function useUploadLandingPageVideo() {
+  return useMutation({
+    mutationFn: (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return api.upload<{ key: string; url: string }>("/api/v1/orgs/me/landing-page/videos", form);
+    },
+  });
+}
+
 /** Public, unauthenticated — what the bare /{org_slug} route renders.
  * 404s (handled by the caller) whenever there's nothing to show:
  * unknown org, landing page disabled, or never configured.

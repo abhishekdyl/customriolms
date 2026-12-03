@@ -162,6 +162,30 @@ async def upload_landing_page_image(
     return {"key": key, "url": storage_service.presigned_get_url(key)}
 
 
+@router.post("/orgs/me/landing-page/videos", dependencies=org_admin_only)
+async def upload_landing_page_video(
+    file: UploadFile = File(...), db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user),
+):
+    """Same per-upload-fresh-key pattern as upload_landing_page_image
+    above, for the Video section's own uploaded file (as opposed to a
+    pasted YouTube/HLS/embed URL) — the builder drops the returned `key`
+    into the section's `video_key` field, which resolve_image_urls then
+    keeps resolved to a fresh `video_url` on every read, same as any
+    other "..._key" field. Same size/type rules as a course's "watch"
+    module video (validate_video_upload)."""
+    file.file.seek(0, 2)
+    size = file.file.tell()
+    file.file.seek(0)
+    storage_service.validate_video_upload(file, size)
+    record = await storage_service.store_file(
+        db, file, org_id=current_user.org_id, component="landing_page", filearea="video",
+        itemid=uuid.uuid4(), user=current_user,
+    )
+    await db.commit()
+    key = storage_service.file_key(record)
+    return {"key": key, "url": storage_service.presigned_get_url(key)}
+
+
 # --------------------------------------------------------------- public
 
 @router.get("/landing-pages/{org_slug}", response_model=PublicLandingPageOut)

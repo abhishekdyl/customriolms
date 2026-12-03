@@ -25,7 +25,22 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import dynamic from "next/dynamic";
 import type { LandingPageSection } from "@/lib/types";
+// Same video player the course module player uses (app/[org]/(learner)/
+// learn/courses/[id]/page.tsx) — one consistent playback experience/UI
+// everywhere in the app, not a second bespoke one just for this section.
+// Video plays an uploaded/direct file; HlsJsVideo and YouTubeVideo are
+// the same player's adapters for a live/recorded HLS stream and a plain
+// YouTube link respectively — same VideoPlayer/VideoSkin chrome around
+// whichever one is actually attached as the section's source. HlsJsVideo
+// (hls.js is a genuinely large library) and YouTubeVideo are loaded
+// lazily, client-side only, so every OTHER landing-page section (most
+// pages won't even have a Video section, let alone an HLS/YouTube one)
+// doesn't pay for either in its own first-load JS.
+import { Video, VideoPlayer as MediaPlayer, VideoSkin } from "@videojs/react/video";
+const HlsJsVideo = dynamic(() => import("@videojs/react/media/hlsjs-video").then((m) => m.HlsJsVideo), { ssr: false });
+const YouTubeVideo = dynamic(() => import("@videojs/react/media/youtube-video").then((m) => m.YouTubeVideo), { ssr: false });
 
 function str(data: Record<string, unknown>, key: string): string {
   const v = data[key];
@@ -1585,13 +1600,20 @@ function TestimonialsCarousel({ items, imgBox, cardBg, quoteStyle, nameStyle, ro
   );
 }
 
-export type VideoSourceType = "mp4" | "hls" | "embed";
-const VIDEO_SOURCE_TYPES = new Set<VideoSourceType>(["mp4", "hls", "embed"]);
+export type VideoSourceType = "mp4" | "hls" | "youtube" | "embed";
+const VIDEO_SOURCE_TYPES = new Set<VideoSourceType>(["mp4", "hls", "youtube", "embed"]);
+// "video-left"/"video-right" put the video and the text side by side,
+// same idea (and same look) as Feature's "image-left"/"image-right" —
+// "video-top" stacks the heading/subheading/button above the video.
+export type VideoLayout = "video-top" | "video-left" | "video-right";
 
 export interface VideoData {
   heading: TextStyle;
   subheading: TextStyle;
+  button: ButtonStyle;
+  layout: VideoLayout;
   source_type: VideoSourceType;
+  video_key?: string;
   video_url: string;
   poster_key?: string;
   poster_url?: string;
@@ -1604,14 +1626,15 @@ export interface VideoData {
 
 /** Guesses a source type from the URL itself, for data saved before
  * `source_type` existed (just a plain `video_url`, always rendered as an
- * iframe — fine for a YouTube/Vimeo embed link, but it silently broke
- * for a direct .mp4 file or a live ABR/HLS stream, which need an actual
- * <video> element instead of an iframe) and as a sane default while an
- * Org Admin is still typing a URL in and hasn't touched the Source type
- * field yet. An explicit `source_type` in the stored data always wins —
- * this guess is only ever a fallback. */
+ * iframe — fine for a YouTube embed link, but it silently broke for a
+ * direct .mp4 file, a live ABR/HLS stream, or a plain (non-/embed/)
+ * YouTube link, none of which play correctly inside a bare iframe) and
+ * as a sane default while an Org Admin is still typing a URL in and
+ * hasn't touched the Source type field yet. An explicit `source_type` in
+ * the stored data always wins — this guess is only ever a fallback. */
 function guessVideoSourceType(url: string): VideoSourceType {
   if (/\.m3u8(\?|#|$)/i.test(url)) return "hls";
+  if (/(^|\.)youtube\.com|youtu\.be/i.test(url)) return "youtube";
   if (/\.mp4(\?|#|$)/i.test(url)) return "mp4";
   return "embed";
 }
@@ -1621,7 +1644,10 @@ export function normalizeVideoData(data: Record<string, unknown>): VideoData {
   return {
     heading: normalizeTextStyle(data.heading, 28, "#14142B"),
     subheading: normalizeTextStyle(data.subheading, 15, "#6E7191"),
+    button: normalizeButtonStyle(data.button, 15, "#FFFFFF"),
+    layout: data.layout === "video-left" || data.layout === "video-right" ? data.layout : "video-top",
     source_type: VIDEO_SOURCE_TYPES.has(data.source_type as VideoSourceType) ? (data.source_type as VideoSourceType) : guessVideoSourceType(url),
+    video_key: typeof data.video_key === "string" ? data.video_key : undefined,
     video_url: url,
     poster_key: typeof data.poster_key === "string" ? data.poster_key : undefined,
     poster_url: typeof data.poster_url === "string" ? data.poster_url : undefined,
@@ -1633,89 +1659,84 @@ export function normalizeVideoData(data: Record<string, unknown>): VideoData {
   };
 }
 
-/** Plays whichever of the 3 source types the Org Admin picked:
- * - "embed" — an iframe, for a YouTube/Vimeo/etc. embed URL, same as
- *   before.
- * - "mp4" — a plain <video src>, for a recorded file served directly
- *   (an .mp4 on the org's own storage/CDN).
- * - "hls" — a live or recorded ABR/adaptive stream (an .m3u8 manifest —
- *   what a Wowza/wsc-style CDN path like
- *   ".../abr_live/ngrp:streamname_all/playlist.m3u8" serves). Safari and
- *   iOS play HLS natively via a plain <video src>, but no other browser
- *   does, so hls.js is loaded (dynamically — only when an HLS source is
- *   actually used, so no extra weight on pages without one) to feed the
- *   stream into the <video> element everywhere else. */
-function VideoPlayer({ data }: { data: VideoData }) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+/** Plays whichever of the 4 source types the Org Admin picked, inside
+ * the exact same VideoPlayer/VideoSkin chrome the course module player
+ * uses (app/[org]/(learner)/learn/courses/[id]/page.tsx) — so a visitor
+ * sees the same controls/skin here as a learner does inside a course:
+ * - "mp4" — Video (a plain <video>), for an uploaded or directly-linked
+ *   file.
+ * - "hls" — HlsJsVideo, for a live or recorded ABR/adaptive stream (an
+ *   .m3u8 manifest — what a Wowza/wsc-style CDN path like
+ *   ".../abr_live/ngrp:streamname_all/playlist.m3u8" serves). Picks
+ *   native HLS where the browser has it (Safari/iOS) and hls.js
+ *   everywhere else, same as the course player's own video handling.
+ * - "youtube" — YouTubeVideo, for a plain YouTube link (a normal
+ *   watch/share/shorts URL, not just an /embed/ one).
+ * - "embed" — a bare iframe (unchanged from before), for any other
+ *   embeddable player URL (Vimeo, etc.) that isn't one of the above. */
+function VideoMedia({ v }: { v: VideoData }) {
+  if (!v.video_url) return null;
+  const muted = v.autoplay || v.muted;
 
-  useEffect(() => {
-    if (data.source_type !== "hls") return;
-    const video = videoRef.current;
-    if (!video || !data.video_url) return;
-    // Safari/iOS play .m3u8 natively through the plain <video> element —
-    // no library needed, and hls.js explicitly recommends deferring to
-    // this rather than attaching MediaSource on top of it.
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = data.video_url;
-      return;
-    }
-    let hls: import("hls.js").default | null = null;
-    let cancelled = false;
-    import("hls.js").then(({ default: Hls }) => {
-      if (cancelled || !Hls.isSupported()) return;
-      hls = new Hls();
-      hls.loadSource(data.video_url);
-      hls.attachMedia(video);
-    });
-    return () => {
-      cancelled = true;
-      hls?.destroy();
-    };
-  }, [data.source_type, data.video_url]);
-
-  if (!data.video_url) return null;
-
-  if (data.source_type === "embed") {
-    return <iframe src={data.video_url} className="h-full w-full" allowFullScreen />;
+  if (v.source_type === "embed") {
+    return (
+      <div className="aspect-video w-full overflow-hidden rounded-xl border border-line-soft bg-black">
+        <iframe src={v.video_url} className="h-full w-full" allowFullScreen />
+      </div>
+    );
   }
 
   return (
-    <video
-      ref={videoRef}
-      // For "mp4" the URL is a normal playable src; for "hls" on Safari
-      // the effect above also sets .src directly (same attribute, so
-      // this is a harmless no-op double-set there), and on every other
-      // browser the effect attaches hls.js instead and this is left
-      // undefined so the element doesn't also try to play the raw
-      // manifest URL as if it were a plain file.
-      src={data.source_type === "mp4" ? data.video_url : undefined}
-      poster={data.poster_url || undefined}
-      autoPlay={data.autoplay}
-      muted={data.autoplay || data.muted}
-      loop={data.loop}
-      controls={data.controls}
-      playsInline
-      className="h-full w-full object-cover"
-    />
+    <MediaPlayer title={v.heading.text || "Video"}>
+      <VideoSkin className="w-full overflow-hidden rounded-xl bg-ink" style={{ aspectRatio: "16 / 9" }}>
+        {v.source_type === "youtube" && (
+          <YouTubeVideo src={v.video_url} autoPlay={v.autoplay} muted={muted} loop={v.loop} controls={v.controls} poster={v.poster_url} />
+        )}
+        {v.source_type === "hls" && (
+          <HlsJsVideo
+            src={v.video_url} autoPlay={v.autoplay} muted={muted} loop={v.loop} controls={v.controls}
+            poster={v.poster_url} playsInline className="h-full w-full object-cover"
+          />
+        )}
+        {v.source_type === "mp4" && (
+          // eslint-disable-next-line jsx-a11y/media-has-caption
+          <Video
+            src={v.video_url} autoPlay={v.autoplay} muted={muted} loop={v.loop} controls={v.controls}
+            poster={v.poster_url} playsInline className="h-full w-full object-cover"
+          />
+        )}
+      </VideoSkin>
+    </MediaPlayer>
   );
 }
 
 function VideoSection({ data }: { data: Record<string, unknown> }) {
   const v = normalizeVideoData(data);
-  const hasHeader = (v.heading.enabled !== false && (v.heading.text || v.heading.html)) || (v.subheading.enabled !== false && v.subheading.text);
+  const sideBySide = v.layout === "video-left" || v.layout === "video-right";
+  const hasHeader = (v.heading.enabled !== false && (v.heading.text || v.heading.html)) || (v.subheading.enabled !== false && v.subheading.text) || (v.button.enabled !== false && v.button.text);
+
+  const player = <VideoMedia v={v} />;
+  const text = hasHeader ? (
+    <div className={`flex flex-col gap-3 ${sideBySide ? "" : "items-center text-center"}`}>
+      <TextEl el={v.heading} as="h2" className="font-head" />
+      <TextEl el={v.subheading} as="p" />
+      <ButtonEl btn={v.button} className="mt-1" />
+    </div>
+  ) : null;
+
+  if (sideBySide) {
+    return (
+      <div className={`grid grid-cols-1 items-center gap-10 sm:grid-cols-2 ${v.layout === "video-right" ? "sm:[&>*:first-child]:order-2" : ""}`}>
+        {player}
+        {text}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col items-center gap-6">
-      {hasHeader && (
-        <div className="flex flex-col items-center gap-2 text-center">
-          <TextEl el={v.heading} as="h2" className="font-head" />
-          <TextEl el={v.subheading} as="p" />
-        </div>
-      )}
-      {v.video_url && (
-        <div className="aspect-video w-full overflow-hidden rounded-xl border border-line-soft bg-black">
-          <VideoPlayer data={v} />
-        </div>
-      )}
+      {text}
+      {player}
     </div>
   );
 }
@@ -1864,8 +1885,9 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
     }
 
     case "video": {
-      const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.video);
       const v = normalizeVideoData(d);
+      const sideBySide = v.layout === "video-left" || v.layout === "video-right";
+      const box = normalizeLayout(d._layout, { ...LAYOUT_DEFAULTS.video, maxWidth: sideBySide ? 1024 : LAYOUT_DEFAULTS.video.maxWidth });
       return (
         <Shell as="section" layout={box} backgroundColor={v.background_color}>
           <VideoSection data={d} />

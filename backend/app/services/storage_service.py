@@ -159,6 +159,20 @@ def validate_image_upload(file: UploadFile, size: int) -> None:
         raise HTTPException(status_code=400, detail=f"Image is too large — max {MAX_IMAGE_BYTES // (1024 * 1024)} MB")
 
 
+def validate_video_upload(file: UploadFile, size: int) -> None:
+    """A landing page Video section's own uploaded file (as opposed to a
+    pasted HLS/YouTube/embed URL) — reuses the exact same type/size rules
+    as a course's "watch" module video (see limits_for_module_type)
+    rather than duplicating that extension/MIME list here."""
+    limits = limits_for_module_type("watch")
+    ext = "." + file.filename.rsplit(".", 1)[-1].lower() if file.filename and "." in file.filename else ""
+    content_type = file.content_type or mimetypes.guess_type(file.filename or "")[0] or ""
+    if ext not in limits.allowed_exts and content_type not in limits.allowed_content_types:
+        raise HTTPException(status_code=400, detail=f"Unsupported video type ({ext or content_type or 'unknown'}) — use MP4, WEBM, MOV or MKV")
+    if size > limits.max_bytes:
+        raise HTTPException(status_code=400, detail=f"Video is too large — max {limits.max_bytes // (1024 * 1024)} MB")
+
+
 def validate_logo_upload(file: UploadFile, size: int) -> None:
     """An org's own logo (Org Settings) — PNG or SVG only, see
     _LOGO_TYPES/_LOGO_EXTS's docstring above."""

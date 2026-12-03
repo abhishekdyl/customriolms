@@ -18,7 +18,7 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   Globe, Plus, Trash2, ChevronUp, ChevronDown, Pencil, ImagePlus, X, ExternalLink,
-  Bold, Italic,
+  Bold, Italic, Video as VideoIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,7 +27,7 @@ import { Switch } from "@/components/ui/switch";
 import { PageLoader } from "@/components/ui/loading";
 import {
   useMyLandingPage, useSetLandingPageEnabled, useAddLandingPageSection, useUpdateLandingPageSection,
-  useDeleteLandingPageSection, useReorderLandingPageSections, useUploadLandingPageImage,
+  useDeleteLandingPageSection, useReorderLandingPageSections, useUploadLandingPageImage, useUploadLandingPageVideo,
 } from "@/lib/hooks/use-landing-page";
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import type { LandingPageSection, LandingPageSectionType } from "@/lib/types";
@@ -193,6 +193,62 @@ function ImageField({ label, imageKey, imageUrl, onChange }: {
             </button>
           )}
           {error && <span className="text-[11px] text-danger">{error}</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Same upload mechanics as ImageField above, for the Video section's
+ * own uploaded file — sets both `video_key` (what the backend resolves
+ * to a fresh `video_url` on every read, same "_key"/"_url" pattern as
+ * every image) and `source_type: "mp4"` (an upload is always a direct
+ * playable file, whatever the previous source type was). */
+function VideoField({ videoKey, videoUrl, onChange }: {
+  videoKey: string; videoUrl?: string; onChange: (key: string, url?: string) => void;
+}) {
+  const upload = useUploadLandingPageVideo();
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <div>
+      <Label className="mb-1 block text-[11.5px] text-ink-soft">Upload a video file</Label>
+      <div className="flex items-center gap-3">
+        {videoUrl ? (
+          // eslint-disable-next-line jsx-a11y/media-has-caption
+          <video src={videoUrl} className="h-14 w-20 rounded-md border border-line bg-ink object-cover" muted />
+        ) : (
+          <div className="flex h-14 w-20 items-center justify-center rounded-md border border-dashed border-line text-ink-faint">
+            <VideoIcon className="h-5 w-5" />
+          </div>
+        )}
+        <div className="flex flex-col gap-1">
+          <label className="cursor-pointer text-xs font-medium text-primary">
+            {upload.isPending ? "Uploading…" : videoKey ? "Replace" : "Upload video"}
+            <input
+              type="file"
+              accept="video/mp4,video/webm,video/quicktime,video/x-matroska"
+              className="hidden"
+              disabled={upload.isPending}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setError(null);
+                upload.mutate(file, {
+                  onSuccess: (res) => onChange(res.key, res.url),
+                  onError: (err) => setError(err instanceof ApiError ? err.message : "Upload failed."),
+                });
+                e.target.value = "";
+              }}
+            />
+          </label>
+          {videoKey && (
+            <button type="button" onClick={() => onChange("", "")} className="text-left text-xs text-ink-faint">
+              Remove
+            </button>
+          )}
+          {error && <span className="text-[11px] text-danger">{error}</span>}
+          <span className="text-[10.5px] text-ink-faint">MP4, WEBM, MOV or MKV — up to 500 MB.</span>
         </div>
       </div>
     </div>
@@ -1101,25 +1157,54 @@ function SectionFields({ type, data, onChange }: {
     case "video": {
       const vd = normalizeVideoData(data);
       const sourceHint =
-        vd.source_type === "mp4" ? "A direct .mp4 file URL (your own storage/CDN)." :
+        vd.source_type === "mp4" ? "Upload a file below, or paste a direct video file URL (your own storage/CDN)." :
         vd.source_type === "hls" ? "A live or recorded ABR/HLS stream's .m3u8 manifest URL (e.g. a Wowza-style .../abr_live/ngrp:streamname_all/playlist.m3u8 path)." :
-        "An embeddable player URL (YouTube/Vimeo \"embed\" link, not a regular watch page link).";
+        vd.source_type === "youtube" ? "A normal YouTube link — watch, youtu.be, or shorts all work, not just an /embed/ URL." :
+        "Any other embeddable player URL (Vimeo, etc. — must be its \"embed\" link, not a regular watch-page link).";
+      // An upload always wins over whatever's in video_url (see
+      // resolve_image_urls on the backend — "video_key" present means a
+      // fresh "video_url" overwrites it on every read), so typing a URL
+      // by hand only actually takes effect once any previous upload's
+      // key is cleared here too.
+      const setManualUrl = (url: string) => onChange({ video_url: url, video_key: "" });
       return (
         <div className="flex flex-col gap-3">
           <TextStyleFields label="Heading (optional)" value={vd.heading} onChange={(patch) => onChange({ heading: { ...vd.heading, ...patch } })} />
           <TextStyleFields label="Subheading (optional)" value={vd.subheading} onChange={(patch) => onChange({ subheading: { ...vd.subheading, ...patch } })} />
+          <ButtonStyleFields label="Button (optional)" value={vd.button} onChange={(patch) => onChange({ button: { ...vd.button, ...patch } })} />
+          <SelectField
+            label="Layout" value={vd.layout} onChange={(v) => onChange({ layout: v })}
+            options={[
+              { value: "video-top", label: "Text above video" },
+              { value: "video-left", label: "Video left, text right" },
+              { value: "video-right", label: "Video right, text left" },
+            ]}
+          />
           <SelectField
             label="Source type" value={vd.source_type} onChange={(v) => onChange({ source_type: v })}
             options={[
-              { value: "mp4", label: "Direct video file (.mp4)" },
+              { value: "mp4", label: "Uploaded / direct video file" },
               { value: "hls", label: "Live / recorded stream (HLS .m3u8)" },
-              { value: "embed", label: "Embed link (YouTube, Vimeo, etc.)" },
+              { value: "youtube", label: "YouTube link" },
+              { value: "embed", label: "Other embed link (Vimeo, etc.)" },
             ]}
           />
-          <div>
-            <TextField label="Video URL" value={vd.video_url} onChange={(v) => onChange({ video_url: v })} placeholder={vd.source_type === "embed" ? "https://www.youtube.com/embed/…" : "https://…"} />
-            <p className="mt-1 text-[11px] text-ink-faint">{sourceHint}</p>
-          </div>
+          {vd.source_type === "mp4" ? (
+            <div className="flex flex-col gap-2 rounded-md border border-line-soft p-3">
+              <VideoField videoKey={vd.video_key ?? ""} videoUrl={vd.video_url} onChange={(k, url) => onChange({ video_key: k, video_url: url, source_type: "mp4" })} />
+              <div className="flex items-center gap-2">
+                <div className="h-px flex-1 bg-line-soft" />
+                <span className="text-[10.5px] text-ink-faint">or</span>
+                <div className="h-px flex-1 bg-line-soft" />
+              </div>
+              <TextField label="Direct file URL" value={vd.video_key ? "" : vd.video_url} onChange={setManualUrl} placeholder="https://…/video.mp4" />
+            </div>
+          ) : (
+            <div>
+              <TextField label="Video URL" value={vd.video_url} onChange={(v) => onChange({ video_url: v })} placeholder={vd.source_type === "youtube" ? "https://www.youtube.com/watch?v=…" : "https://…"} />
+              <p className="mt-1 text-[11px] text-ink-faint">{sourceHint}</p>
+            </div>
+          )}
           {vd.source_type !== "embed" && (
             <>
               <ImageField label="Poster / thumbnail (optional)" imageKey={vd.poster_key ?? ""} imageUrl={vd.poster_url} onChange={(k, url) => onChange({ poster_key: k, poster_url: url })} />
