@@ -944,16 +944,42 @@ export interface LogoCloudLogo { image_key?: string; image_url?: string; alt: st
 // the continuous marquee instead.
 export const LOGO_CLOUD_CAROUSEL_THRESHOLD = 6;
 
+// A card's own fill (the mint/lavender/amber/pink boxes in the reference
+// layout) is per-card, not shared — each one is its own color, unlike the
+// text styles below which apply to every card the same way.
+export interface LogoCloudCard {
+  avatar_key?: string; avatar_url?: string;
+  name: string; role: string;
+  background_color?: string;
+}
+
 export interface LogoCloudData {
   heading: TextStyle;
   logos: LogoCloudLogo[];
   background_color?: string;
+  cards: LogoCloudCard[];
+  card_name_style?: MiniTextStyle;
+  card_role_style?: MiniTextStyle;
+  card_avatar_size?: number; // px — a card's avatar is always square/circular, so one size covers both dimensions
+  card_padding?: number; // px, uniform inner padding of each card box
+  card_min_width?: number; // px — keeps a card from getting squeezed too narrow when they wrap
 }
-export function normalizeLogoCloudData(data: Record<string, unknown>): { heading: TextStyle; logos: LogoCloudLogo[]; background_color: string } {
+export function normalizeLogoCloudData(data: Record<string, unknown>): {
+  heading: TextStyle; logos: LogoCloudLogo[]; background_color: string;
+  cards: LogoCloudCard[]; card_name_style: NormalizedMiniTextStyle; card_role_style: NormalizedMiniTextStyle;
+  card_avatar_size: number; card_padding: number; card_min_width: number;
+} {
+  const num = (key: string, fallback: number): number => (typeof data[key] === "number" ? (data[key] as number) : fallback);
   return {
     heading: normalizeTextStyle(data.heading, 20, "#14142B"),
     logos: Array.isArray(data.logos) ? (data.logos as LogoCloudLogo[]) : [],
     background_color: typeof data.background_color === "string" ? data.background_color : "transparent",
+    cards: Array.isArray(data.cards) ? (data.cards as LogoCloudCard[]) : [],
+    card_name_style: normalizeMiniTextStyle(data.card_name_style, 13, "#14142B"),
+    card_role_style: normalizeMiniTextStyle(data.card_role_style, 11.5, "#6E7191"),
+    card_avatar_size: num("card_avatar_size", 40),
+    card_padding: num("card_padding", 12),
+    card_min_width: num("card_min_width", 200),
   };
 }
 
@@ -1179,6 +1205,25 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
               {validLogos.map((l, i) => (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img key={i} src={l.image_url} alt={l.alt} className="h-8 opacity-70" style={imageBoxStyle(imgBox)} />
+              ))}
+            </div>
+          )}
+          {lc.cards.length > 0 && (
+            <div className="mt-8 flex flex-wrap justify-center gap-4">
+              {lc.cards.map((c, i) => (
+                <div
+                  key={i} className="flex items-center gap-3 rounded-xl text-left"
+                  style={{ backgroundColor: c.background_color || "#FFFFFF", padding: lc.card_padding, minWidth: lc.card_min_width }}
+                >
+                  {c.avatar_url && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={c.avatar_url} alt="" className="shrink-0 rounded-full object-cover" style={{ width: lc.card_avatar_size, height: lc.card_avatar_size }} />
+                  )}
+                  <div>
+                    <div className="font-medium" style={{ fontSize: lc.card_name_style.font_size, color: lc.card_name_style.color }}>{c.name}</div>
+                    <div style={{ fontSize: lc.card_role_style.font_size, color: lc.card_role_style.color }}>{c.role}</div>
+                  </div>
+                </div>
               ))}
             </div>
           )}

@@ -966,7 +966,43 @@ function SectionFields({ type, data, onChange }: {
             )}
           />
           <p className="text-[11px] text-ink-faint">{LOGO_CLOUD_CAROUSEL_THRESHOLD} or more logos automatically scroll as a smooth, continuous carousel (no dots) instead of a static row.</p>
-          <ColorField label="Background" value={lc.background_color} onChange={(v) => onChange({ background_color: v })} />
+          <ColorField label="Section background" value={lc.background_color} onChange={(v) => onChange({ background_color: v })} />
+
+          <div>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">People cards (optional, shown below the logos)</Label>
+            <RepeatingList
+              items={lc.cards}
+              empty={{ name: "", role: "", background_color: "#FFFFFF" }}
+              addLabel="Add card"
+              onChange={(cards) => onChange({ cards })}
+              renderRow={(card, setCard) => (
+                <div className="flex flex-col gap-2">
+                  <ImageField label="Photo" imageKey={card.avatar_key ?? ""} imageUrl={card.avatar_url} onChange={(k, url) => setCard({ avatar_key: k, avatar_url: url })} />
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input value={card.name} onChange={(e) => setCard({ name: e.target.value })} placeholder="Name" />
+                    <Input value={card.role} onChange={(e) => setCard({ role: e.target.value })} placeholder="Role, company" />
+                  </div>
+                  <ColorField label="Card fill" value={card.background_color ?? "#FFFFFF"} onChange={(v) => setCard({ background_color: v })} />
+                </div>
+              )}
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3 rounded-md border border-line-soft p-3">
+            <NumberField label="Avatar size" compact value={lc.card_avatar_size} onChange={(v) => onChange({ card_avatar_size: v })} min={16} max={160} suffix="px" />
+            <NumberField label="Card padding" compact value={lc.card_padding} onChange={(v) => onChange({ card_padding: v })} min={0} max={80} suffix="px" />
+            <NumberField label="Card min-width" compact value={lc.card_min_width} onChange={(v) => onChange({ card_min_width: v })} min={0} max={600} suffix="px" />
+
+            <div className="col-span-3 mt-1 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Name</div>
+            <NumberField label="Font size" compact value={lc.card_name_style.font_size} onChange={(v) => onChange({ card_name_style: { ...lc.card_name_style, font_size: v } })} min={8} max={72} suffix="px" />
+            <ColorField label="Color" value={lc.card_name_style.color} onChange={(v) => onChange({ card_name_style: { ...lc.card_name_style, color: v } })} />
+            <div />
+
+            <div className="col-span-3 mt-1 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Role</div>
+            <NumberField label="Font size" compact value={lc.card_role_style.font_size} onChange={(v) => onChange({ card_role_style: { ...lc.card_role_style, font_size: v } })} min={8} max={72} suffix="px" />
+            <ColorField label="Color" value={lc.card_role_style.color} onChange={(v) => onChange({ card_role_style: { ...lc.card_role_style, color: v } })} />
+            <div />
+          </div>
         </div>
       );
     }
