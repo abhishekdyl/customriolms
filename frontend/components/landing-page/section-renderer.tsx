@@ -1138,8 +1138,10 @@ export function normalizeGalleryData(data: Record<string, unknown>): GalleryData
 function useGallerySlide(count: number, autoslide: boolean, slideSeconds: number) {
   const [index, setIndex] = useState(0);
   const [dragX, setDragX] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
   const dragging = useRef(false);
   const startX = useRef(0);
+  const dragXRef = useRef(0);
 
   useEffect(() => {
     if (!autoslide || count <= 1) return;
@@ -1151,24 +1153,60 @@ function useGallerySlide(count: number, autoslide: boolean, slideSeconds: number
     if (autoslide || count <= 1) return;
     dragging.current = true;
     startX.current = e.clientX;
+    setIsDragging(true);
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
   };
   const onPointerMove = (e: ReactPointerEvent) => {
     if (!dragging.current) return;
-    setDragX(e.clientX - startX.current);
+    // 1:1 with the cursor while actually dragging — the transition each
+    // template applies is turned off for this (see isDragging), so there
+    // is nothing smoothing/delaying it into looking like a jump.
+    const x = e.clientX - startX.current;
+    dragXRef.current = x;
+    setDragX(x);
   };
   const endDrag = () => {
     if (!dragging.current) return;
     dragging.current = false;
+    setIsDragging(false);
+    const x = dragXRef.current;
     setIndex((i) => {
-      if (dragX > 60) return (i - 1 + count) % count;
-      if (dragX < -60) return (i + 1) % count;
+      if (x > 60) return (i - 1 + count) % count;
+      if (x < -60) return (i + 1) % count;
       return i;
     });
     setDragX(0);
+    dragXRef.current = 0;
   };
 
-  return { index, dragX, dragHandlers: { onPointerDown, onPointerMove, onPointerUp: endDrag, onPointerLeave: endDrag } };
+  // Clicking a slot (not the one currently centered) brings it to center
+  // by shifting the index by that slot's own offset `p`.
+  const selectOffset = (p: number) => setIndex((i) => (((i + p) % count) + count) % count);
+
+  return { index, setIndex, selectOffset, dragX, isDragging, dragHandlers: { onPointerDown, onPointerMove, onPointerUp: endDrag, onPointerLeave: endDrag } };
+}
+
+/** Measures an element's own rendered width (via ResizeObserver) so a
+ * template's card size/spacing can scale with however wide the section
+ * actually is, instead of fixed pixel values that look fine at one width
+ * and comically narrow or cramped at any other. Starts at a sane fallback
+ * so the very first paint (before the observer reports in) isn't
+ * degenerate. */
+function useContainerWidth(fallback: number) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(fallback);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width;
+      if (w) setWidth(w);
+    });
+    ro.observe(el);
+    setWidth(el.clientWidth || fallback);
+    return () => ro.disconnect();
+  }, [fallback]);
+  return [ref, width] as const;
 }
 
 function GalleryCaption({ im, className, style }: { im: GalleryImage; className?: string; style?: CSSProperties }) {
@@ -1186,19 +1224,37 @@ function GalleryCaption({ im, className, style }: { im: GalleryImage; className?
  * distance from center, and which photo sits in which slot cycles with
  * `index` — the slots themselves never move, only what's showing in them,
  * which reads as a slide. */
-function GalleryFanned({ images, index, dragX, dragHandlers }: { images: GalleryImage[]; index: number; dragX: number } & Pick<ReturnType<typeof useGallerySlide>, "dragHandlers">) {
-  const slots = [-2, -1, 0, 1, 2].filter((p) => images.length > Math.abs(p) || images.length > 2);
+// Always 5 slots (−2..2) regardless of template — card size and the gap
+// between slots both scale off the container's own measured width (see
+// useContainerWidth) instead of fixed px, so the spread fills however
+// wide the section actually is rather than sitting in a narrow column
+// with empty space on both sides.
+const GALLERY_SLOTS = [-2, -1, 0, 1, 2];
+
+function GalleryFanned({ images, index, dragX, isDragging, selectOffset, dragHandlers }: {
+  images: GalleryImage[]; index: number; dragX: number; isDragging: boolean; selectOffset: (p: number) => void;
+} & Pick<ReturnType<typeof useGallerySlide>, "dragHandlers">) {
+  const [ref, width] = useContainerWidth(960);
+  const cardWidth = Math.min(220, Math.max(120, width / 5.5));
+  const step = Math.min(180, Math.max(70, width / 7));
   return (
-    <div className="relative flex h-[280px] touch-pan-y items-center justify-center" {...dragHandlers} style={{ cursor: images.length > 1 ? "grab" : undefined }}>
-      {slots.map((p) => {
+    <div ref={ref} className="relative flex h-[300px] touch-pan-y items-center justify-center" {...dragHandlers} style={{ cursor: images.length > 1 ? "grab" : undefined }}>
+      {GALLERY_SLOTS.map((p) => {
         const im = images[(((index + p) % images.length) + images.length) % images.length];
         if (!im?.image_url) return null;
-        const x = p * 80 + dragX * 0.6;
+        const x = p * step + dragX;
         return (
           <div
             key={p}
-            className="absolute w-[150px] overflow-hidden rounded-xl bg-white shadow-xl transition-transform duration-300"
-            style={{ transform: `translateX(${x}px) rotate(${p * -7}deg) scale(${p === 0 ? 1 : 0.9 - Math.abs(p) * 0.03})`, zIndex: 10 - Math.abs(p) }}
+            onClick={() => p !== 0 && selectOffset(p)}
+            className="absolute overflow-hidden rounded-xl bg-white shadow-xl"
+            style={{
+              width: cardWidth,
+              transform: `translateX(${x}px) rotate(${p * -7}deg) scale(${p === 0 ? 1 : 0.9 - Math.abs(p) * 0.03})`,
+              zIndex: 10 - Math.abs(p),
+              transition: isDragging ? "none" : "transform 300ms ease",
+              cursor: p !== 0 ? "pointer" : images.length > 1 ? "grab" : undefined,
+            }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={im.image_url} alt={im.caption ?? ""} className="aspect-[3/4] w-full object-cover" draggable={false} />
@@ -1215,23 +1271,33 @@ function GalleryFanned({ images, index, dragX, dragHandlers }: { images: Gallery
 /** A 3D perspective coverflow: the active slot sits flat facing forward,
  * others rotate away in Y and push back in Z the further they are from
  * it — same slot/cycling trick as the fanned template above. */
-function GalleryArc({ images, index, dragX, dragHandlers }: { images: GalleryImage[]; index: number; dragX: number } & Pick<ReturnType<typeof useGallerySlide>, "dragHandlers">) {
-  const half = Math.min(3, Math.floor((images.length - 1) / 2)) || (images.length > 1 ? 1 : 0);
-  const slots = Array.from({ length: half * 2 + 1 }, (_, i) => i - half);
+function GalleryArc({ images, index, dragX, isDragging, selectOffset, dragHandlers }: {
+  images: GalleryImage[]; index: number; dragX: number; isDragging: boolean; selectOffset: (p: number) => void;
+} & Pick<ReturnType<typeof useGallerySlide>, "dragHandlers">) {
+  const [ref, width] = useContainerWidth(960);
+  const cardWidth = Math.min(240, Math.max(130, width / 5));
+  const step = Math.min(220, Math.max(90, width / 6));
   return (
     <div
-      className="relative flex h-[260px] touch-pan-y items-center justify-center"
+      ref={ref} className="relative flex h-[280px] touch-pan-y items-center justify-center"
       {...dragHandlers} style={{ perspective: "1200px", cursor: images.length > 1 ? "grab" : undefined }}
     >
-      {slots.map((p) => {
+      {GALLERY_SLOTS.map((p) => {
         const im = images[(((index + p) % images.length) + images.length) % images.length];
         if (!im?.image_url) return null;
-        const x = p * 110 + dragX * 0.6;
+        const x = p * step + dragX;
         return (
           <div
             key={p}
-            className="absolute w-[170px] overflow-hidden rounded-lg bg-white shadow-xl transition-transform duration-300"
-            style={{ transform: `translateX(${x}px) translateZ(${-Math.abs(p) * 60}px) rotateY(${p * -20}deg) scale(${1 - Math.abs(p) * 0.06})`, zIndex: 10 - Math.abs(p) }}
+            onClick={() => p !== 0 && selectOffset(p)}
+            className="absolute overflow-hidden rounded-lg bg-white shadow-xl"
+            style={{
+              width: cardWidth,
+              transform: `translateX(${x}px) translateZ(${-Math.abs(p) * 60}px) rotateY(${p * -20}deg) scale(${1 - Math.abs(p) * 0.06})`,
+              zIndex: 10 - Math.abs(p),
+              transition: isDragging ? "none" : "transform 300ms ease",
+              cursor: p !== 0 ? "pointer" : images.length > 1 ? "grab" : undefined,
+            }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={im.image_url} alt={im.caption ?? ""} className="aspect-[4/5] w-full object-cover" draggable={false} />
@@ -1242,28 +1308,37 @@ function GalleryArc({ images, index, dragX, dragHandlers }: { images: GalleryIma
   );
 }
 
-/** A loose collage with the heading/subheading/button sitting centered on
- * top of the photos, each one captioned and tilted at its own fixed
- * angle/offset — the slot/cycling trick again, just with irregular slot
- * positions instead of a tidy row or fan. */
-const SCATTERED_SLOTS = [
-  { x: -300, y: 30, rot: -6 }, { x: -150, y: -25, rot: 4 }, { x: 0, y: 55, rot: -3 },
-  { x: 150, y: -20, rot: 5 }, { x: 300, y: 25, rot: -4 },
-];
-function GalleryScattered({ images, index, dragX, dragHandlers, heading, subheading, button }: {
-  images: GalleryImage[]; index: number; dragX: number; heading: TextStyle; subheading: TextStyle; button: ButtonStyle;
+/** A loose collage, each photo tilted at its own fixed angle/offset — the
+ * slot/cycling trick again, just with irregular slot positions instead of
+ * a tidy row or fan. The heading/subheading/button sit above it like
+ * every other template (not layered on top of the photos — overlapping
+ * real text over 5 photos read as a jumble rather than the clean look the
+ * reference image implies, so GallerySection renders them as its usual
+ * header instead of this component owning them). */
+function GalleryScattered({ images, index, dragX, isDragging, selectOffset, dragHandlers }: {
+  images: GalleryImage[]; index: number; dragX: number; isDragging: boolean; selectOffset: (p: number) => void;
 } & Pick<ReturnType<typeof useGallerySlide>, "dragHandlers">) {
-  const slots = SCATTERED_SLOTS.slice(0, Math.min(SCATTERED_SLOTS.length, images.length || SCATTERED_SLOTS.length));
+  const [ref, width] = useContainerWidth(960);
+  const cardWidth = Math.min(220, Math.max(120, width / 5.5));
+  const step = Math.min(220, Math.max(90, width / 6));
+  const slots = GALLERY_SLOTS.map((p) => ({ p, x: p * step, y: Math.abs(p) % 2 === 0 ? 40 : -25, rot: p * -5 }));
   return (
-    <div className="relative mx-auto h-[340px] max-w-[760px] touch-pan-y" {...dragHandlers} style={{ cursor: images.length > 1 ? "grab" : undefined }}>
-      {slots.map((slot, i) => {
-        const im = images[(((index + i) % images.length) + images.length) % images.length];
+    <div ref={ref} className="relative flex h-[320px] touch-pan-y items-center justify-center" {...dragHandlers} style={{ cursor: images.length > 1 ? "grab" : undefined }}>
+      {slots.map(({ p, x, y, rot }) => {
+        const im = images[(((index + p) % images.length) + images.length) % images.length];
         if (!im?.image_url) return null;
         return (
           <div
-            key={i}
-            className="absolute left-1/2 top-1/2 w-[150px] overflow-hidden rounded-md bg-white shadow-lg transition-transform duration-300"
-            style={{ transform: `translate(${slot.x + dragX * 0.6}px, ${slot.y}px) translate(-50%, -50%) rotate(${slot.rot}deg)`, zIndex: 1 }}
+            key={p}
+            onClick={() => p !== 0 && selectOffset(p)}
+            className="absolute overflow-hidden rounded-md bg-white shadow-lg"
+            style={{
+              width: cardWidth,
+              transform: `translate(${x + dragX}px, ${y}px) rotate(${rot}deg)`,
+              zIndex: 10 - Math.abs(p),
+              transition: isDragging ? "none" : "transform 300ms ease",
+              cursor: p !== 0 ? "pointer" : images.length > 1 ? "grab" : undefined,
+            }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={im.image_url} alt={im.caption ?? ""} className="aspect-square w-full object-cover" draggable={false} />
@@ -1271,43 +1346,53 @@ function GalleryScattered({ images, index, dragX, dragHandlers, heading, subhead
           </div>
         );
       })}
-      <div className="absolute left-1/2 top-1/2 z-10 flex w-full max-w-sm -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 text-center">
-        <TextEl el={heading} as="h2" className="font-head" />
-        <TextEl el={subheading} as="p" />
-        <ButtonEl btn={button} />
-      </div>
     </div>
   );
 }
 
 /** A plain, literal sliding track — the most conventional "carousel" of
- * the four — 3 slides visible at a time (fewer on narrow screens, via the
- * same auto-fit sizing as other sections), shifted by exactly one slide
+ * the four — 5 slides visible at a time, shifted by exactly one slide
  * width per step instead of using the slot/cycling trick the other three
- * templates use. */
-function GallerySimple({ images, index, dragX, dragHandlers, imgBox }: {
-  images: GalleryImage[]; index: number; dragX: number; imgBox: NormalizedImageBox;
+ * templates use. Already sized as a % of the track's own width rather
+ * than fixed px, so it fills the section edge to edge on its own. */
+/** Same slot/cycling mechanics as Fanned/Arc/Scattered above — modulo
+ * indexing so dragging past the first or last photo keeps going (there is
+ * no "end" to hit, it's just the same photos coming back around) instead
+ * of stopping dead — just laid out as a tidy flat row with no rotation,
+ * which is this template's whole look. One buffer slot past what's
+ * visible on each side means a drag reveals the next photo sliding in
+ * smoothly before anything snaps, rather than an edge popping into view. */
+function GallerySimple({ images, index, dragX, isDragging, selectOffset, dragHandlers, imgBox }: {
+  images: GalleryImage[]; index: number; dragX: number; isDragging: boolean; selectOffset: (p: number) => void; imgBox: NormalizedImageBox;
 } & Pick<ReturnType<typeof useGallerySlide>, "dragHandlers">) {
-  const perView = 3;
-  const slideWidth = 100 / perView;
+  const [ref, width] = useContainerWidth(960);
+  const visible = Math.max(1, Math.min(5, images.length));
+  const gap = 16;
+  const cardWidth = width / visible - gap;
+  const step = cardWidth + gap;
+  const half = Math.floor(visible / 2);
+  const slots = Array.from({ length: visible + 2 }, (_, i) => i - half - 1);
   return (
-    <div className="touch-pan-y overflow-hidden" {...dragHandlers} style={{ cursor: images.length > perView ? "grab" : undefined }}>
-      <div
-        className="flex transition-transform duration-300"
-        style={{ transform: `translateX(calc(${-index * slideWidth}% + ${dragX}px))` }}
-      >
-        {images.map((im, i) => (
-          <div key={i} className="shrink-0 px-2" style={{ width: `${slideWidth}%` }}>
-            {im.image_url && (
-              <figure>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={im.image_url} alt={im.caption ?? ""} className="aspect-[4/3] w-full rounded-lg object-cover" style={imageBoxStyle(imgBox)} draggable={false} />
-                <GalleryCaption im={im} className="mt-1 text-[11.5px] text-ink-faint" />
-              </figure>
-            )}
+    <div ref={ref} className="relative h-[240px] touch-pan-y overflow-hidden" {...dragHandlers} style={{ cursor: images.length > 1 ? "grab" : undefined }}>
+      {slots.map((p) => {
+        const im = images[(((index + p) % images.length) + images.length) % images.length];
+        if (!im?.image_url) return null;
+        const x = width / 2 + p * step - cardWidth / 2 + dragX;
+        return (
+          <div
+            key={p}
+            onClick={() => p !== 0 && selectOffset(p)}
+            className="absolute top-0"
+            style={{ width: cardWidth, transform: `translateX(${x}px)`, transition: isDragging ? "none" : "transform 300ms ease", cursor: p !== 0 ? "pointer" : undefined }}
+          >
+            <figure>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={im.image_url} alt={im.caption ?? ""} className="aspect-[4/3] w-full rounded-lg object-cover" style={imageBoxStyle(imgBox)} draggable={false} />
+              <GalleryCaption im={im} className="mt-1 text-[11.5px] text-ink-faint" />
+            </figure>
           </div>
-        ))}
-      </div>
+        );
+      })}
     </div>
   );
 }
@@ -1315,18 +1400,16 @@ function GallerySimple({ images, index, dragX, dragHandlers, imgBox }: {
 function GallerySection({ data, imgBox }: { data: Record<string, unknown>; imgBox: NormalizedImageBox }) {
   const g = normalizeGalleryData(data);
   const validImages = g.images.filter((im): im is GalleryImage & { image_url: string } => !!im.image_url);
-  // Simple's track slides one slide width at a time, so its own index
-  // range is "how many scroll positions exist", not "how many images" —
-  // every other template just cycles through all of them per slot.
-  const slideCount = g.template === "simple" ? Math.max(1, validImages.length - 2) : validImages.length;
-  const { index, dragX, dragHandlers } = useGallerySlide(slideCount, g.autoslide, g.slide_seconds);
+  // All 4 templates now cycle through every image via modulo indexing
+  // (see the slot comments on each one), so there's no real "end" to
+  // reach in either direction — dragging or auto-sliding just keeps
+  // coming back around.
+  const { index, dragX, isDragging, selectOffset, dragHandlers } = useGallerySlide(validImages.length, g.autoslide, g.slide_seconds);
   const hasHeader = (g.heading.enabled !== false && (g.heading.text || g.heading.html)) || (g.subheading.enabled !== false && g.subheading.text) || (g.button.enabled !== false && g.button.text);
 
   if (!validImages.length) return null;
 
-  if (g.template === "scattered") {
-    return <GalleryScattered images={validImages} index={index} dragX={dragX} dragHandlers={dragHandlers} heading={g.heading} subheading={g.subheading} button={g.button} />;
-  }
+  const slideProps = { images: validImages, index, dragX, isDragging, selectOffset, dragHandlers };
 
   return (
     <div className="flex flex-col gap-10">
@@ -1337,9 +1420,10 @@ function GallerySection({ data, imgBox }: { data: Record<string, unknown>; imgBo
           <ButtonEl btn={g.button} />
         </div>
       )}
-      {g.template === "fanned" && <GalleryFanned images={validImages} index={index} dragX={dragX} dragHandlers={dragHandlers} />}
-      {g.template === "arc" && <GalleryArc images={validImages} index={index} dragX={dragX} dragHandlers={dragHandlers} />}
-      {g.template === "simple" && <GallerySimple images={validImages} index={index} dragX={dragX} dragHandlers={dragHandlers} imgBox={imgBox} />}
+      {g.template === "fanned" && <GalleryFanned {...slideProps} />}
+      {g.template === "arc" && <GalleryArc {...slideProps} />}
+      {g.template === "scattered" && <GalleryScattered {...slideProps} />}
+      {g.template === "simple" && <GallerySimple {...slideProps} imgBox={imgBox} />}
     </div>
   );
 }
