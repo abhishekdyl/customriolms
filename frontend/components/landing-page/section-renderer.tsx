@@ -170,6 +170,12 @@ export interface ImageBox {
   // were a real control keeps rendering exactly as it did.
   max_width?: number;
   max_height?: number;
+  // Corner radii, CSS border-radius order (top-left, top-right,
+  // bottom-right, bottom-left) — 0/unset on a corner leaves it exactly as
+  // that image already renders (its own rounded-full/rounded-xl/etc.
+  // Tailwind class, if any), same "don't touch" convention as every other
+  // field here.
+  radius_tl?: number; radius_tr?: number; radius_br?: number; radius_bl?: number;
 }
 export type NormalizedImageBox = Required<ImageBox>;
 
@@ -190,6 +196,8 @@ export function normalizeImageBox(raw: unknown): NormalizedImageBox {
     margin_bottom: num("margin_bottom"), margin_left: num("margin_left"),
     width: num("width"), min_width: num("min_width"), max_width: num("max_width"),
     height: num("height"), min_height: num("min_height"), max_height: num("max_height"),
+    radius_tl: num("radius_tl"), radius_tr: num("radius_tr"),
+    radius_br: num("radius_br"), radius_bl: num("radius_bl"),
   };
 }
 
@@ -205,6 +213,8 @@ export function imageBoxStyle(box: NormalizedImageBox): CSSProperties {
     marginBottom: box.margin_bottom || undefined, marginLeft: box.margin_left || undefined,
     width: box.width || undefined, minWidth: box.min_width || undefined, maxWidth: box.max_width || undefined,
     height: box.height || undefined, minHeight: box.min_height || undefined, maxHeight: box.max_height || undefined,
+    borderTopLeftRadius: box.radius_tl || undefined, borderTopRightRadius: box.radius_tr || undefined,
+    borderBottomRightRadius: box.radius_br || undefined, borderBottomLeftRadius: box.radius_bl || undefined,
   };
 }
 
@@ -681,13 +691,25 @@ function HeroCarousel({ images, minHeight, imageBox, autoslide, slideSeconds }: 
     justifyContent: hasCustomSize ? "center" : undefined,
     alignItems: hasCustomSize ? "center" : undefined,
   };
+  const radiusStyle: CSSProperties = {
+    borderTopLeftRadius: imageBox.radius_tl || undefined, borderTopRightRadius: imageBox.radius_tr || undefined,
+    borderBottomRightRadius: imageBox.radius_br || undefined, borderBottomLeftRadius: imageBox.radius_bl || undefined,
+  };
+  const hasRadius = Object.values(radiusStyle).some(Boolean);
   const boxStyle: CSSProperties = hasCustomSize
     ? {
         position: "relative", overflow: "hidden",
         width: imageBox.width || "100%", minWidth: imageBox.min_width || undefined, maxWidth: imageBox.max_width || undefined,
         height: imageBox.height || "100%", minHeight: imageBox.min_height || undefined, maxHeight: imageBox.max_height || undefined,
+        ...radiusStyle,
       }
-    : { position: "absolute", inset: 0 };
+    // A corner radius needs its own clipping box too (it rounds nothing
+    // if the background-image layer inside still covers the full area
+    // unclipped), so force the same relative+overflow:hidden frame as the
+    // custom-size case even when nothing else calls for it.
+    : hasRadius
+      ? { position: "relative", overflow: "hidden", width: "100%", height: "100%", ...radiusStyle }
+      : { position: "absolute", inset: 0 };
 
   return (
     <>

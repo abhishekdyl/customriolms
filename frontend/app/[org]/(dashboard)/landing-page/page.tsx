@@ -584,6 +584,15 @@ function SpacingSizeFields({ type, data, onChange }: {
             <NumberField label="Height" compact value={imgBox.height} onChange={(v) => setImg({ height: v })} min={0} max={2000} suffix="px" title="0 = fit content" />
             <NumberField label="Min-height" compact value={imgBox.min_height} onChange={(v) => setImg({ min_height: v })} min={0} max={2000} suffix="px" title="0 = none" />
           </div>
+          <BoxField
+            label="Border radius" min={0} max={300}
+            fields={[
+              { side: "TL", value: imgBox.radius_tl, onChange: (v) => setImg({ radius_tl: v }) },
+              { side: "TR", value: imgBox.radius_tr, onChange: (v) => setImg({ radius_tr: v }) },
+              { side: "BR", value: imgBox.radius_br, onChange: (v) => setImg({ radius_br: v }) },
+              { side: "BL", value: imgBox.radius_bl, onChange: (v) => setImg({ radius_bl: v }) },
+            ]}
+          />
         </div>
       )}
     </div>
