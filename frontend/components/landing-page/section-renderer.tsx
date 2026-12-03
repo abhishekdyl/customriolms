@@ -853,6 +853,114 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
   );
 }
 
+export interface TestimonialItem {
+  quote: string; name: string; role: string;
+  avatar_key?: string; avatar_url?: string;
+}
+
+export interface TestimonialsData {
+  items: TestimonialItem[];
+  quote_style?: MiniTextStyle;
+  name_style?: MiniTextStyle;
+  role_style?: MiniTextStyle;
+  card_background_color?: string;
+  // The section's own outer background — "carousel background" in the Org
+  // Admin's words, as distinct from each card's own background above it.
+  background_color?: string;
+  // "top": quote first, then avatar+name+role below it (today's only
+  // layout). "bottom": avatar+name+role first, quote below — for a more
+  // conventional "testimonial card" look.
+  quote_position?: "top" | "bottom";
+}
+
+export function normalizeTestimonialsData(data: Record<string, unknown>): Required<Omit<TestimonialsData, "quote_style" | "name_style" | "role_style">> &
+  { quote_style: NormalizedMiniTextStyle; name_style: NormalizedMiniTextStyle; role_style: NormalizedMiniTextStyle } {
+  return {
+    items: Array.isArray(data.items) ? (data.items as TestimonialItem[]) : [],
+    quote_style: normalizeMiniTextStyle(data.quote_style, 13.5, "#4E4B66"),
+    name_style: normalizeMiniTextStyle(data.name_style, 12.5, "#14142B"),
+    role_style: normalizeMiniTextStyle(data.role_style, 11, "#A0A3BD"),
+    card_background_color: typeof data.card_background_color === "string" ? data.card_background_color : "#FFFFFF",
+    background_color: typeof data.background_color === "string" ? data.background_color : "#FFFFFF",
+    quote_position: data.quote_position === "bottom" ? "bottom" : "top",
+  };
+}
+
+function TestimonialCard({ it, imgBox, cardBg, quoteStyle, nameStyle, roleStyle, quotePosition }: {
+  it: TestimonialItem; imgBox: NormalizedImageBox; cardBg: string;
+  quoteStyle: NormalizedMiniTextStyle; nameStyle: NormalizedMiniTextStyle; roleStyle: NormalizedMiniTextStyle;
+  quotePosition: "top" | "bottom";
+}) {
+  const quote = (
+    <p style={{ fontSize: quoteStyle.font_size, color: quoteStyle.color }} className={quotePosition === "top" ? "mb-3" : "mt-3"}>
+      &quot;{it.quote}&quot;
+    </p>
+  );
+  const person = (
+    <div className="flex items-center gap-2">
+      {it.avatar_url && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={it.avatar_url} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" style={imageBoxStyle(imgBox)} />
+      )}
+      <div>
+        <div style={{ fontSize: nameStyle.font_size, color: nameStyle.color }} className="font-medium">{it.name}</div>
+        <div style={{ fontSize: roleStyle.font_size, color: roleStyle.color }}>{it.role}</div>
+      </div>
+    </div>
+  );
+  return (
+    <div className="rounded-xl border border-line-soft p-5" style={{ backgroundColor: cardBg }}>
+      {quotePosition === "top" ? <>{quote}{person}</> : <>{person}{quote}</>}
+    </div>
+  );
+}
+
+/** Shown instead of the plain grid once there are more than 3
+ * testimonials, so the section doesn't just get taller and taller —
+ * browse 3 at a time instead. Dot navigation only (no arrow icons),
+ * same pattern as Hero's own image carousel above. */
+function TestimonialsCarousel({ items, imgBox, cardBg, quoteStyle, nameStyle, roleStyle, quotePosition }: {
+  items: TestimonialItem[]; imgBox: NormalizedImageBox; cardBg: string;
+  quoteStyle: NormalizedMiniTextStyle; nameStyle: NormalizedMiniTextStyle; roleStyle: NormalizedMiniTextStyle;
+  quotePosition: "top" | "bottom";
+}) {
+  const perPage = 3;
+  const pageCount = Math.max(1, Math.ceil(items.length / perPage));
+  const [page, setPage] = useState(0);
+  const safePage = Math.min(page, pageCount - 1);
+  const start = safePage * perPage;
+  const visible = items.slice(start, start + perPage);
+
+  return (
+    <div>
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+        {visible.map((it, i) => (
+          <TestimonialCard key={start + i} it={it} imgBox={imgBox} cardBg={cardBg} quoteStyle={quoteStyle} nameStyle={nameStyle} roleStyle={roleStyle} quotePosition={quotePosition} />
+        ))}
+      </div>
+      {pageCount > 1 && (
+        <div className="mt-6 flex items-center justify-center gap-4">
+          <button type="button" onClick={() => setPage((p) => (p - 1 + pageCount) % pageCount)} className="text-xl leading-none text-ink-faint hover:text-ink" aria-label="Previous testimonials">
+            ‹
+          </button>
+          <div className="flex gap-1.5">
+            {Array.from({ length: pageCount }).map((_, i) => (
+              <button
+                key={i} type="button" onClick={() => setPage(i)}
+                className={`h-1.5 w-1.5 rounded-full ${i === safePage ? "bg-primary" : "bg-line-soft"}`}
+                aria-label={`Testimonials page ${i + 1}`}
+              />
+            ))}
+          </div>
+          <button type="button" onClick={() => setPage((p) => (p + 1) % pageCount)} className="text-xl leading-none text-ink-faint hover:text-ink" aria-label="Next testimonials">
+            ›
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** A stable, readable DOM id for one section in a page's list — its own
  * type name, with a 1-based number suffix only when the page has more
  * than one of that type ("hero", but "feature-1"/"feature-2" for a page
@@ -921,24 +1029,19 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
     }
 
     case "testimonials": {
-      const items = (d.items as { quote: string; name: string; role: string; avatar_url?: string }[]) ?? [];
+      const td = normalizeTestimonialsData(d);
       const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.testimonials);
       const imgBox = normalizeImageBox(d._image_layout);
+      const cardProps = { imgBox, cardBg: td.card_background_color, quoteStyle: td.quote_style, nameStyle: td.name_style, roleStyle: td.role_style, quotePosition: td.quote_position };
       return (
-        <Shell as="section" layout={box} innerClassName="grid grid-cols-1 gap-6 sm:grid-cols-3">
-          {items.map((it, i) => (
-            <div key={i} className="rounded-xl border border-line-soft p-5">
-              <p className="mb-3 text-[13.5px] text-ink-soft">"{it.quote}"</p>
-              <div className="flex items-center gap-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {it.avatar_url && <img src={it.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" style={imageBoxStyle(imgBox)} />}
-                <div>
-                  <div className="text-[12.5px] font-medium text-ink">{it.name}</div>
-                  <div className="text-[11px] text-ink-faint">{it.role}</div>
-                </div>
-              </div>
+        <Shell as="section" layout={box} backgroundColor={td.background_color}>
+          {td.items.length > 3 ? (
+            <TestimonialsCarousel items={td.items} {...cardProps} />
+          ) : (
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+              {td.items.map((it, i) => <TestimonialCard key={i} it={it} {...cardProps} />)}
             </div>
-          ))}
+          )}
         </Shell>
       );
     }

@@ -33,7 +33,7 @@ import { useMyOrg } from "@/lib/hooks/use-orgs";
 import type { LandingPageSection, LandingPageSectionType } from "@/lib/types";
 import { ApiError } from "@/lib/api-client";
 import {
-  SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeCtaData, normalizeLayout, LAYOUT_DEFAULTS,
+  SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeCtaData, normalizeTestimonialsData, normalizeLayout, LAYOUT_DEFAULTS,
   normalizeImageBox, IMAGE_SECTION_TYPES, sectionDomId,
 } from "@/components/landing-page/section-renderer";
 import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout, ImageBox } from "@/components/landing-page/section-renderer";
@@ -846,25 +846,58 @@ function SectionFields({ type, data, onChange }: {
         />
       );
 
-    case "testimonials":
+    case "testimonials": {
+      const tst = normalizeTestimonialsData(data);
       return (
-        <RepeatingList
-          items={(data.items as { quote: string; name: string; role: string; avatar_key?: string; avatar_url?: string }[]) ?? []}
-          empty={{ quote: "", name: "", role: "" }}
-          addLabel="Add testimonial"
-          onChange={(items) => onChange({ items })}
-          renderRow={(item, setItem) => (
-            <div className="flex flex-col gap-2">
-              <ImageField label="Photo" imageKey={item.avatar_key ?? ""} imageUrl={item.avatar_url} onChange={(k, url) => setItem({ avatar_key: k, avatar_url: url })} />
-              <Input value={item.quote} onChange={(e) => setItem({ quote: e.target.value })} placeholder="Quote" />
-              <div className="grid grid-cols-2 gap-2">
-                <Input value={item.name} onChange={(e) => setItem({ name: e.target.value })} placeholder="Name" />
-                <Input value={item.role} onChange={(e) => setItem({ role: e.target.value })} placeholder="Role / company" />
+        <div className="flex flex-col gap-4">
+          <RepeatingList
+            items={tst.items}
+            empty={{ quote: "", name: "", role: "" }}
+            addLabel="Add testimonial"
+            onChange={(items) => onChange({ items })}
+            renderRow={(item, setItem) => (
+              <div className="flex flex-col gap-2">
+                <ImageField label="Photo" imageKey={item.avatar_key ?? ""} imageUrl={item.avatar_url} onChange={(k, url) => setItem({ avatar_key: k, avatar_url: url })} />
+                <Input value={item.quote} onChange={(e) => setItem({ quote: e.target.value })} placeholder="Quote" />
+                <div className="grid grid-cols-2 gap-2">
+                  <Input value={item.name} onChange={(e) => setItem({ name: e.target.value })} placeholder="Name" />
+                  <Input value={item.role} onChange={(e) => setItem({ role: e.target.value })} placeholder="Role / company" />
+                </div>
               </div>
-            </div>
-          )}
-        />
+            )}
+          />
+          <p className="text-[11px] text-ink-faint">More than 3 testimonials automatically show as a carousel instead of one long grid.</p>
+
+          <SelectField
+            label="Quote position" value={tst.quote_position}
+            onChange={(v) => onChange({ quote_position: v })}
+            options={[
+              { value: "top", label: "Quote on top, photo/name/role below" },
+              { value: "bottom", label: "Photo/name/role on top, quote below" },
+            ]}
+          />
+
+          <div className="grid grid-cols-2 gap-3">
+            <ColorField label="Card background" value={tst.card_background_color} onChange={(v) => onChange({ card_background_color: v })} />
+            <ColorField label="Carousel/section background" value={tst.background_color} onChange={(v) => onChange({ background_color: v })} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 rounded-md border border-line-soft p-3">
+            <div className="col-span-2 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Quote text</div>
+            <NumberField label="Font size" compact value={tst.quote_style.font_size} onChange={(v) => onChange({ quote_style: { ...tst.quote_style, font_size: v } })} min={8} max={72} suffix="px" />
+            <ColorField label="Color" value={tst.quote_style.color} onChange={(v) => onChange({ quote_style: { ...tst.quote_style, color: v } })} />
+
+            <div className="col-span-2 mt-1 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Name</div>
+            <NumberField label="Font size" compact value={tst.name_style.font_size} onChange={(v) => onChange({ name_style: { ...tst.name_style, font_size: v } })} min={8} max={72} suffix="px" />
+            <ColorField label="Color" value={tst.name_style.color} onChange={(v) => onChange({ name_style: { ...tst.name_style, color: v } })} />
+
+            <div className="col-span-2 mt-1 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Role / company</div>
+            <NumberField label="Font size" compact value={tst.role_style.font_size} onChange={(v) => onChange({ role_style: { ...tst.role_style, font_size: v } })} min={8} max={72} suffix="px" />
+            <ColorField label="Color" value={tst.role_style.color} onChange={(v) => onChange({ role_style: { ...tst.role_style, color: v } })} />
+          </div>
+        </div>
       );
+    }
 
     case "logo_cloud":
       return (
