@@ -35,7 +35,7 @@ import { ApiError } from "@/lib/api-client";
 import {
   SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeCtaData, normalizeTestimonialsData, normalizeStatsData, normalizeLayout, LAYOUT_DEFAULTS,
   normalizeImageBox, IMAGE_SECTION_TYPES, sectionDomId, normalizeButtonStyle, STATS_MAX_BUTTONS, STATS_MAX_ITEMS,
-  normalizeLogoCloudData, LOGO_CLOUD_CAROUSEL_THRESHOLD,
+  normalizeLogoCloudData, LOGO_CLOUD_CAROUSEL_THRESHOLD, normalizeFaqData,
 } from "@/components/landing-page/section-renderer";
 import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout, ImageBox } from "@/components/landing-page/section-renderer";
 import { RichTextField } from "@/components/landing-page/rich-text-field";
@@ -355,6 +355,31 @@ function NumberField({ label, value, onChange, min, max, suffix, title, compact 
         {suffix && <span className="text-[11.5px] text-ink-faint">{suffix}</span>}
       </div>
     </div>
+  );
+}
+
+/** A MiniTextStyle's three controls (font size, color, bold) as one row,
+ * under a labeled heading — the shared block used for every section's
+ * "style applies to every item the same way" text (Feature's item
+ * title/description, Stats' value/label/description, Testimonials'
+ * quote/name/role, Logo cloud's card name/role, FAQ's category/question/
+ * answer). Meant to sit inside a `grid grid-cols-2 gap-3` wrapper the
+ * caller already provides, same as before this was factored out. */
+function MiniStyleRow({ title, value, onChange }: {
+  title: string; value: { font_size: number; color: string; bold: boolean };
+  onChange: (patch: Partial<{ font_size: number; color: string; bold: boolean }>) => void;
+}) {
+  return (
+    <>
+      <div className="col-span-2 mt-1 flex items-center justify-between">
+        <span className="text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">{title}</span>
+        <label className="flex items-center gap-1.5 text-[11px] text-ink-soft">
+          Bold <Switch checked={value.bold} onCheckedChange={(v) => onChange({ bold: v })} />
+        </label>
+      </div>
+      <NumberField label="Font size" compact value={value.font_size} onChange={(v) => onChange({ font_size: v })} min={8} max={96} suffix="px" />
+      <ColorField label="Color" value={value.color} onChange={(v) => onChange({ color: v })} />
+    </>
   );
 }
 
@@ -775,26 +800,8 @@ function SectionFields({ type, data, onChange }: {
              * item, not one per item — same pattern as the section's own
              * shared Image box above. */}
             <div className="mt-2 grid grid-cols-2 gap-3 rounded-md border border-line-soft p-3">
-              <div className="col-span-2 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Item title</div>
-              <NumberField
-                label="Font size" compact value={feat.item_title_style.font_size}
-                onChange={(v) => onChange({ item_title_style: { ...feat.item_title_style, font_size: v } })}
-                min={8} max={72} suffix="px"
-              />
-              <ColorField
-                label="Color" value={feat.item_title_style.color}
-                onChange={(v) => onChange({ item_title_style: { ...feat.item_title_style, color: v } })}
-              />
-              <div className="col-span-2 mt-1 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Item description</div>
-              <NumberField
-                label="Font size" compact value={feat.item_description_style.font_size}
-                onChange={(v) => onChange({ item_description_style: { ...feat.item_description_style, font_size: v } })}
-                min={8} max={72} suffix="px"
-              />
-              <ColorField
-                label="Color" value={feat.item_description_style.color}
-                onChange={(v) => onChange({ item_description_style: { ...feat.item_description_style, color: v } })}
-              />
+              <MiniStyleRow title="Item title" value={feat.item_title_style} onChange={(patch) => onChange({ item_title_style: { ...feat.item_title_style, ...patch } })} />
+              <MiniStyleRow title="Item description" value={feat.item_description_style} onChange={(patch) => onChange({ item_description_style: { ...feat.item_description_style, ...patch } })} />
             </div>
           </div>
         </div>
@@ -879,17 +886,9 @@ function SectionFields({ type, data, onChange }: {
           </div>
 
           <div className="grid grid-cols-2 gap-3 rounded-md border border-line-soft p-3">
-            <div className="col-span-2 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Value</div>
-            <NumberField label="Font size" compact value={st.value_style.font_size} onChange={(v) => onChange({ value_style: { ...st.value_style, font_size: v } })} min={8} max={96} suffix="px" />
-            <ColorField label="Color" value={st.value_style.color} onChange={(v) => onChange({ value_style: { ...st.value_style, color: v } })} />
-
-            <div className="col-span-2 mt-1 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Label</div>
-            <NumberField label="Font size" compact value={st.label_style.font_size} onChange={(v) => onChange({ label_style: { ...st.label_style, font_size: v } })} min={8} max={72} suffix="px" />
-            <ColorField label="Color" value={st.label_style.color} onChange={(v) => onChange({ label_style: { ...st.label_style, color: v } })} />
-
-            <div className="col-span-2 mt-1 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Description</div>
-            <NumberField label="Font size" compact value={st.description_style.font_size} onChange={(v) => onChange({ description_style: { ...st.description_style, font_size: v } })} min={8} max={72} suffix="px" />
-            <ColorField label="Color" value={st.description_style.color} onChange={(v) => onChange({ description_style: { ...st.description_style, color: v } })} />
+            <MiniStyleRow title="Value" value={st.value_style} onChange={(patch) => onChange({ value_style: { ...st.value_style, ...patch } })} />
+            <MiniStyleRow title="Label" value={st.label_style} onChange={(patch) => onChange({ label_style: { ...st.label_style, ...patch } })} />
+            <MiniStyleRow title="Description" value={st.description_style} onChange={(patch) => onChange({ description_style: { ...st.description_style, ...patch } })} />
           </div>
         </div>
       );
@@ -932,17 +931,9 @@ function SectionFields({ type, data, onChange }: {
           </div>
 
           <div className="grid grid-cols-2 gap-3 rounded-md border border-line-soft p-3">
-            <div className="col-span-2 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Quote text</div>
-            <NumberField label="Font size" compact value={tst.quote_style.font_size} onChange={(v) => onChange({ quote_style: { ...tst.quote_style, font_size: v } })} min={8} max={72} suffix="px" />
-            <ColorField label="Color" value={tst.quote_style.color} onChange={(v) => onChange({ quote_style: { ...tst.quote_style, color: v } })} />
-
-            <div className="col-span-2 mt-1 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Name</div>
-            <NumberField label="Font size" compact value={tst.name_style.font_size} onChange={(v) => onChange({ name_style: { ...tst.name_style, font_size: v } })} min={8} max={72} suffix="px" />
-            <ColorField label="Color" value={tst.name_style.color} onChange={(v) => onChange({ name_style: { ...tst.name_style, color: v } })} />
-
-            <div className="col-span-2 mt-1 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Role / company</div>
-            <NumberField label="Font size" compact value={tst.role_style.font_size} onChange={(v) => onChange({ role_style: { ...tst.role_style, font_size: v } })} min={8} max={72} suffix="px" />
-            <ColorField label="Color" value={tst.role_style.color} onChange={(v) => onChange({ role_style: { ...tst.role_style, color: v } })} />
+            <MiniStyleRow title="Quote text" value={tst.quote_style} onChange={(patch) => onChange({ quote_style: { ...tst.quote_style, ...patch } })} />
+            <MiniStyleRow title="Name" value={tst.name_style} onChange={(patch) => onChange({ name_style: { ...tst.name_style, ...patch } })} />
+            <MiniStyleRow title="Role / company" value={tst.role_style} onChange={(patch) => onChange({ role_style: { ...tst.role_style, ...patch } })} />
           </div>
         </div>
       );
@@ -996,38 +987,68 @@ function SectionFields({ type, data, onChange }: {
             <div className="col-span-3 mt-1 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Name</div>
             <NumberField label="Font size" compact value={lc.card_name_style.font_size} onChange={(v) => onChange({ card_name_style: { ...lc.card_name_style, font_size: v } })} min={8} max={72} suffix="px" />
             <ColorField label="Color" value={lc.card_name_style.color} onChange={(v) => onChange({ card_name_style: { ...lc.card_name_style, color: v } })} />
-            <div />
+            <label className="flex items-center gap-1.5 self-end pb-2 text-[11px] text-ink-soft">
+              Bold <Switch checked={lc.card_name_style.bold} onCheckedChange={(v) => onChange({ card_name_style: { ...lc.card_name_style, bold: v } })} />
+            </label>
 
             <div className="col-span-3 mt-1 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Role</div>
             <NumberField label="Font size" compact value={lc.card_role_style.font_size} onChange={(v) => onChange({ card_role_style: { ...lc.card_role_style, font_size: v } })} min={8} max={72} suffix="px" />
             <ColorField label="Color" value={lc.card_role_style.color} onChange={(v) => onChange({ card_role_style: { ...lc.card_role_style, color: v } })} />
-            <div />
+            <label className="flex items-center gap-1.5 self-end pb-2 text-[11px] text-ink-soft">
+              Bold <Switch checked={lc.card_role_style.bold} onCheckedChange={(v) => onChange({ card_role_style: { ...lc.card_role_style, bold: v } })} />
+            </label>
           </div>
         </div>
       );
     }
 
-    case "faq":
+    case "faq": {
+      const fq = normalizeFaqData(data);
       return (
-        <RepeatingList
-          items={(data.items as { question: string; answer: string }[]) ?? []}
-          empty={{ question: "", answer: "" }}
-          addLabel="Add question"
-          onChange={(items) => onChange({ items })}
-          renderRow={(item, setItem) => (
-            <div className="flex flex-col gap-2">
-              <Input value={item.question} onChange={(e) => setItem({ question: e.target.value })} placeholder="Question" />
-              <textarea
-                value={item.answer}
-                onChange={(e) => setItem({ answer: e.target.value })}
-                placeholder="Answer"
-                rows={2}
-                className="w-full rounded-md border border-line bg-surface px-2.5 py-2 text-[13px] outline-none focus-visible:border-primary"
-              />
-            </div>
-          )}
-        />
+        <div className="flex flex-col gap-4">
+          <TextStyleFields label="Heading" value={fq.heading} onChange={(patch) => onChange({ heading: { ...fq.heading, ...patch } })} />
+
+          <div>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">Categories</Label>
+            <RepeatingList
+              items={fq.categories}
+              empty={{ title: "", questions: [] }}
+              addLabel="Add category"
+              onChange={(categories) => onChange({ categories })}
+              renderRow={(cat, setCat) => (
+                <div className="flex flex-col gap-2">
+                  <Input value={cat.title} onChange={(e) => setCat({ title: e.target.value })} placeholder="Category title (leave blank to hide the bar)" />
+                  <RepeatingList
+                    items={cat.questions}
+                    empty={{ question: "", answer: "" }}
+                    addLabel="Add question"
+                    onChange={(questions) => setCat({ questions })}
+                    renderRow={(q, setQ) => (
+                      <div className="flex flex-col gap-2">
+                        <Input value={q.question} onChange={(e) => setQ({ question: e.target.value })} placeholder="Question" />
+                        <textarea
+                          value={q.answer}
+                          onChange={(e) => setQ({ answer: e.target.value })}
+                          placeholder="Answer"
+                          rows={2}
+                          className="w-full rounded-md border border-line bg-surface px-2.5 py-2 text-[13px] outline-none focus-visible:border-primary"
+                        />
+                      </div>
+                    )}
+                  />
+                </div>
+              )}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 rounded-md border border-line-soft p-3">
+            <MiniStyleRow title="Category bar" value={fq.category_style} onChange={(patch) => onChange({ category_style: { ...fq.category_style, ...patch } })} />
+            <MiniStyleRow title="Question" value={fq.question_style} onChange={(patch) => onChange({ question_style: { ...fq.question_style, ...patch } })} />
+            <MiniStyleRow title="Answer" value={fq.answer_style} onChange={(patch) => onChange({ answer_style: { ...fq.answer_style, ...patch } })} />
+          </div>
+        </div>
       );
+    }
 
     case "gallery":
       return (

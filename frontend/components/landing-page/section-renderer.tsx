@@ -483,14 +483,22 @@ export interface FeatureItem {
  * every item's title (and, separately, every item's description) rather
  * than a style per item, matching how the section's own Image box above
  * is one shared box for every image in it. */
-export interface MiniTextStyle { font_size?: number; color?: string; }
+export interface MiniTextStyle { font_size?: number; color?: string; bold?: boolean; }
 export type NormalizedMiniTextStyle = Required<MiniTextStyle>;
-export function normalizeMiniTextStyle(raw: unknown, defaultSize: number, defaultColor: string): NormalizedMiniTextStyle {
+export function normalizeMiniTextStyle(raw: unknown, defaultSize: number, defaultColor: string, defaultBold = false): NormalizedMiniTextStyle {
   const obj = (raw ?? {}) as Record<string, unknown>;
   return {
     font_size: typeof obj.font_size === "number" ? obj.font_size : defaultSize,
     color: typeof obj.color === "string" ? obj.color : defaultColor,
+    bold: typeof obj.bold === "boolean" ? obj.bold : defaultBold,
   };
+}
+/** The inline style object every MiniTextStyle render site uses — kept in
+ * one place so font_size/color/bold are never applied inconsistently
+ * (fontWeight left undefined rather than "normal" when not bold, so it
+ * doesn't fight a className that already sets a weight, e.g. font-medium). */
+export function miniTextStyleCss(s: NormalizedMiniTextStyle): CSSProperties {
+  return { fontSize: s.font_size, color: s.color, fontWeight: s.bold ? 700 : undefined };
 }
 
 export interface FeatureData {
@@ -583,8 +591,8 @@ function FeatureSection({ data }: { data: Record<string, unknown> }) {
         <div className={`grid grid-cols-1 gap-6 ${sideBySide ? "" : "sm:grid-cols-3"}`}>
           {items.map((it, i) => (
             <div key={i}>
-              <div className="font-head" style={{ fontSize: item_title_style.font_size, color: item_title_style.color }}>{it.title}</div>
-              <div style={{ fontSize: item_description_style.font_size, color: item_description_style.color }}>{it.description}</div>
+              <div className="font-head" style={miniTextStyleCss(item_title_style)}>{it.title}</div>
+              <div style={miniTextStyleCss(item_description_style)}>{it.description}</div>
             </div>
           ))}
         </div>
@@ -925,10 +933,10 @@ function StatsSection({ data }: { data: Record<string, unknown> }) {
         <div className="grid gap-x-8 gap-y-8" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))" }}>
           {st.items.map((it, i) => (
             <div key={i}>
-              <div className="font-head" style={{ fontSize: st.value_style.font_size, color: st.value_style.color }}>{it.value}</div>
-              <div className="mt-2 font-medium" style={{ fontSize: st.label_style.font_size, color: st.label_style.color }}>{it.label}</div>
+              <div className="font-head" style={miniTextStyleCss(st.value_style)}>{it.value}</div>
+              <div className="mt-2 font-medium" style={miniTextStyleCss(st.label_style)}>{it.label}</div>
               {it.description && (
-                <div className="mt-1" style={{ fontSize: st.description_style.font_size, color: st.description_style.color }}>{it.description}</div>
+                <div className="mt-1" style={miniTextStyleCss(st.description_style)}>{it.description}</div>
               )}
             </div>
           ))}
@@ -1008,6 +1016,80 @@ function LogoCloudMarquee({ logos, imgBox }: { logos: LogoCloudLogo[]; imgBox: N
   );
 }
 
+export interface FaqQuestion { question: string; answer: string; }
+/** A category is its own collapsible bar (a bold uppercase label with a
+ * +/− indicator); opening it reveals every question in it at once, each
+ * with its answer right below — not a further nested accordion per
+ * question, matching the reference layout exactly. */
+export interface FaqCategory { title: string; questions: FaqQuestion[]; }
+
+export interface FaqData {
+  heading: TextStyle;
+  categories: FaqCategory[];
+  category_style?: MiniTextStyle;
+  question_style?: MiniTextStyle;
+  answer_style?: MiniTextStyle;
+}
+export function normalizeFaqData(data: Record<string, unknown>): {
+  heading: TextStyle; categories: FaqCategory[];
+  category_style: NormalizedMiniTextStyle; question_style: NormalizedMiniTextStyle; answer_style: NormalizedMiniTextStyle;
+} {
+  // An old FAQ section had a flat `items: {question, answer}[]` with no
+  // categories at all — migrated into a single untitled category so its
+  // questions still show up exactly as before, just inside the new
+  // category shell (which renders with no visible bar when its title is
+  // empty and it's the only category — see FaqSection).
+  const legacyItems = Array.isArray(data.items) ? (data.items as FaqQuestion[]) : null;
+  const categories = Array.isArray(data.categories)
+    ? (data.categories as FaqCategory[])
+    : legacyItems
+      ? [{ title: "", questions: legacyItems }]
+      : [];
+  return {
+    heading: normalizeTextStyle(data.heading, 28, "#14142B"),
+    categories,
+    category_style: normalizeMiniTextStyle(data.category_style, 13, "#14142B", true),
+    question_style: normalizeMiniTextStyle(data.question_style, 13.5, "#14142B", true),
+    answer_style: normalizeMiniTextStyle(data.answer_style, 13, "#4E4B66"),
+  };
+}
+
+/** One category's own open/closed state — independent per category, and
+ * more than one can be open at once (the reference image shows exactly
+ * one open, but nothing forces that). Starts open only for the first
+ * category, closed for the rest, so there's always something to see on
+ * first load without every answer piling up at once. */
+function FaqCategoryBlock({ cat, isFirst, questionStyle, answerStyle, categoryStyle }: {
+  cat: FaqCategory; isFirst: boolean;
+  questionStyle: NormalizedMiniTextStyle; answerStyle: NormalizedMiniTextStyle; categoryStyle: NormalizedMiniTextStyle;
+}) {
+  const [open, setOpen] = useState(isFirst);
+  return (
+    <div>
+      {cat.title && (
+        <button
+          type="button" onClick={() => setOpen((o) => !o)}
+          className="flex w-full items-center justify-between bg-line-soft/60 px-4 py-3 text-left uppercase tracking-wide"
+          style={miniTextStyleCss(categoryStyle)}
+        >
+          <span>{cat.title}</span>
+          <span aria-hidden>{open ? "−" : "+"}</span>
+        </button>
+      )}
+      {open && (
+        <div className="flex flex-col gap-4 px-4 py-4">
+          {cat.questions.map((q, i) => (
+            <div key={i}>
+              <p style={miniTextStyleCss(questionStyle)}>{q.question}</p>
+              <p className="mt-1" style={miniTextStyleCss(answerStyle)}>{q.answer}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export interface TestimonialItem {
   quote: string; name: string; role: string;
   avatar_key?: string; avatar_url?: string;
@@ -1047,7 +1129,7 @@ function TestimonialCard({ it, imgBox, cardBg, quoteStyle, nameStyle, roleStyle,
   quotePosition: "top" | "bottom";
 }) {
   const quote = (
-    <p style={{ fontSize: quoteStyle.font_size, color: quoteStyle.color }} className={quotePosition === "top" ? "mb-3" : "mt-3"}>
+    <p style={miniTextStyleCss(quoteStyle)} className={quotePosition === "top" ? "mb-3" : "mt-3"}>
       &quot;{it.quote}&quot;
     </p>
   );
@@ -1058,8 +1140,8 @@ function TestimonialCard({ it, imgBox, cardBg, quoteStyle, nameStyle, roleStyle,
         <img src={it.avatar_url} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" style={imageBoxStyle(imgBox)} />
       )}
       <div>
-        <div style={{ fontSize: nameStyle.font_size, color: nameStyle.color }} className="font-medium">{it.name}</div>
-        <div style={{ fontSize: roleStyle.font_size, color: roleStyle.color }}>{it.role}</div>
+        <div style={miniTextStyleCss(nameStyle)} className="font-medium">{it.name}</div>
+        <div style={miniTextStyleCss(roleStyle)}>{it.role}</div>
       </div>
     </div>
   );
@@ -1220,8 +1302,8 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
                     <img src={c.avatar_url} alt="" className="shrink-0 rounded-full object-cover" style={{ width: lc.card_avatar_size, height: lc.card_avatar_size }} />
                   )}
                   <div>
-                    <div className="font-medium" style={{ fontSize: lc.card_name_style.font_size, color: lc.card_name_style.color }}>{c.name}</div>
-                    <div style={{ fontSize: lc.card_role_style.font_size, color: lc.card_role_style.color }}>{c.role}</div>
+                    <div className="font-medium" style={miniTextStyleCss(lc.card_name_style)}>{c.name}</div>
+                    <div style={miniTextStyleCss(lc.card_role_style)}>{c.role}</div>
                   </div>
                 </div>
               ))}
@@ -1232,17 +1314,17 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
     }
 
     case "faq": {
-      const items = (d.items as { question: string; answer: string }[]) ?? [];
+      const fq = normalizeFaqData(d);
       const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.faq);
       return (
         <Shell as="section" layout={box}>
-          <h2 className="mb-6 text-center font-head text-2xl text-ink">Frequently asked questions</h2>
-          <div className="flex flex-col divide-y divide-line-soft">
-            {items.map((it, i) => (
-              <details key={i} className="py-3">
-                <summary className="cursor-pointer text-[13.5px] font-medium text-ink">{it.question}</summary>
-                <p className="mt-2 text-[13px] text-ink-soft">{it.answer}</p>
-              </details>
+          <TextEl el={fq.heading} as="h2" className="mb-6 text-center font-head" />
+          <div className="flex flex-col divide-y divide-line-soft overflow-hidden rounded-md border border-line-soft">
+            {fq.categories.map((cat, i) => (
+              <FaqCategoryBlock
+                key={i} cat={cat} isFirst={i === 0}
+                categoryStyle={fq.category_style} questionStyle={fq.question_style} answerStyle={fq.answer_style}
+              />
             ))}
           </div>
         </Shell>
