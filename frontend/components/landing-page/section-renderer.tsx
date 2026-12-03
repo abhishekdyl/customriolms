@@ -908,12 +908,15 @@ function StatsSection({ data }: { data: Record<string, unknown> }) {
       <div className="rounded-[28px] p-8 shadow-[0_30px_60px_-30px_rgba(20,20,43,0.25)] sm:p-10" style={{ backgroundColor: st.card_background_color }}>
         {hasHeader && (
           <div className="mb-10 flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
-            <div>
+            {/* Capped so a long heading/subheading can't crowd the button
+             * column down onto its own line — the buttons' own flex-nowrap
+             * below keeps them side by side rather than stacking. */}
+            <div className="min-w-0 sm:max-w-[80%]">
               <TextEl el={st.heading} as="h2" className="font-head" />
               <TextEl el={st.subheading} as="p" className="mt-2" />
             </div>
             {st.buttons.length > 0 && (
-              <div className="flex flex-wrap items-start gap-3">
+              <div className="flex shrink-0 flex-nowrap items-start gap-3">
                 {st.buttons.map((btn, i) => <ButtonEl key={i} btn={btn} />)}
               </div>
             )}
