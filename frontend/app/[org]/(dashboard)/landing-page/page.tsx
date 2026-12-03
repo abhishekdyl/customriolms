@@ -35,6 +35,7 @@ import { ApiError } from "@/lib/api-client";
 import {
   SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeCtaData, normalizeTestimonialsData, normalizeStatsData, normalizeLayout, LAYOUT_DEFAULTS,
   normalizeImageBox, IMAGE_SECTION_TYPES, sectionDomId, normalizeButtonStyle, STATS_MAX_BUTTONS, STATS_MAX_ITEMS,
+  normalizeLogoCloudData, LOGO_CLOUD_CAROUSEL_THRESHOLD,
 } from "@/components/landing-page/section-renderer";
 import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout, ImageBox } from "@/components/landing-page/section-renderer";
 import { RichTextField } from "@/components/landing-page/rich-text-field";
@@ -947,12 +948,13 @@ function SectionFields({ type, data, onChange }: {
       );
     }
 
-    case "logo_cloud":
+    case "logo_cloud": {
+      const lc = normalizeLogoCloudData(data);
       return (
-        <div className="flex flex-col gap-3">
-          <TextField label="Heading" value={field(data, "heading")} onChange={(v) => onChange({ heading: v })} placeholder="Trusted by teams at" />
+        <div className="flex flex-col gap-4">
+          <TextStyleFields label="Heading (optional)" value={lc.heading} onChange={(patch) => onChange({ heading: { ...lc.heading, ...patch } })} />
           <RepeatingList
-            items={(data.logos as { image_key?: string; image_url?: string; alt: string }[]) ?? []}
+            items={lc.logos}
             empty={{ alt: "" }}
             addLabel="Add logo"
             onChange={(logos) => onChange({ logos })}
@@ -963,8 +965,11 @@ function SectionFields({ type, data, onChange }: {
               </div>
             )}
           />
+          <p className="text-[11px] text-ink-faint">{LOGO_CLOUD_CAROUSEL_THRESHOLD} or more logos automatically scroll as a smooth, continuous carousel (no dots) instead of a static row.</p>
+          <ColorField label="Background" value={lc.background_color} onChange={(v) => onChange({ background_color: v })} />
         </div>
       );
+    }
 
     case "faq":
       return (

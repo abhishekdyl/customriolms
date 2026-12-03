@@ -938,6 +938,50 @@ function StatsSection({ data }: { data: Record<string, unknown> }) {
   );
 }
 
+export interface LogoCloudLogo { image_key?: string; image_url?: string; alt: string; }
+// Below this many logos, a static centered row reads fine; at or past it,
+// the row would either wrap awkwardly or run too long, so it switches to
+// the continuous marquee instead.
+export const LOGO_CLOUD_CAROUSEL_THRESHOLD = 6;
+
+export interface LogoCloudData {
+  heading: TextStyle;
+  logos: LogoCloudLogo[];
+  background_color?: string;
+}
+export function normalizeLogoCloudData(data: Record<string, unknown>): { heading: TextStyle; logos: LogoCloudLogo[]; background_color: string } {
+  return {
+    heading: normalizeTextStyle(data.heading, 20, "#14142B"),
+    logos: Array.isArray(data.logos) ? (data.logos as LogoCloudLogo[]) : [],
+    background_color: typeof data.background_color === "string" ? data.background_color : "transparent",
+  };
+}
+
+/** Continuous, no-dots marquee: the logo list is rendered twice back to
+ * back in one flex row, and CSS slides the whole row left by exactly one
+ * copy's width (translateX(-50%)) on an infinite loop — the instant the
+ * first copy has scrolled fully out of view, the second copy is sitting
+ * exactly where the first one started, so the loop is seamless with no
+ * snap-back and no controls needed. Speed is tied to the logo count (more
+ * logos → longer loop) so each logo gets roughly the same time on screen
+ * regardless of how many there are. */
+function LogoCloudMarquee({ logos, imgBox }: { logos: LogoCloudLogo[]; imgBox: NormalizedImageBox }) {
+  const duration = logos.length * 3;
+  const fade = "linear-gradient(to right, transparent, black 8%, black 92%, transparent)";
+  return (
+    <div className="w-full overflow-hidden" style={{ maskImage: fade, WebkitMaskImage: fade }}>
+      <div className="flex w-max items-center gap-10" style={{ animation: `landing-marquee ${duration}s linear infinite` }}>
+        {[...logos, ...logos].map((l, i) => (
+          l.image_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={i} src={l.image_url} alt={l.alt} className="h-8 shrink-0 opacity-70" style={imageBoxStyle(imgBox)} />
+          ) : null
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export interface TestimonialItem {
   quote: string; name: string; role: string;
   avatar_key?: string; avatar_url?: string;
@@ -1120,16 +1164,24 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
     }
 
     case "logo_cloud": {
-      const logos = (d.logos as { image_url?: string; alt: string }[]) ?? [];
+      const lc = normalizeLogoCloudData(d);
       const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.logo_cloud);
       const imgBox = normalizeImageBox(d._image_layout);
+      const validLogos = lc.logos.filter((l): l is LogoCloudLogo & { image_url: string } => !!l.image_url);
+      const hasHeading = lc.heading.enabled !== false && (lc.heading.text || lc.heading.html);
       return (
-        <Shell as="section" layout={box} outerClassName="text-center" innerClassName="flex flex-wrap items-center justify-center gap-10">
-          {str(d, "heading") && <p className="mb-6 w-full text-[12.5px] uppercase tracking-wide text-ink-faint">{str(d, "heading")}</p>}
-          {logos.map((l, i) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            l.image_url ? <img key={i} src={l.image_url} alt={l.alt} className="h-8 opacity-70" style={imageBoxStyle(imgBox)} /> : null
-          ))}
+        <Shell as="section" layout={box} backgroundColor={lc.background_color} outerClassName="text-center">
+          {hasHeading && <TextEl el={lc.heading} as="p" className="mb-6" />}
+          {validLogos.length >= LOGO_CLOUD_CAROUSEL_THRESHOLD ? (
+            <LogoCloudMarquee logos={validLogos} imgBox={imgBox} />
+          ) : (
+            <div className="flex flex-wrap items-center justify-center gap-10">
+              {validLogos.map((l, i) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={i} src={l.image_url} alt={l.alt} className="h-8 opacity-70" style={imageBoxStyle(imgBox)} />
+              ))}
+            </div>
+          )}
         </Shell>
       );
     }

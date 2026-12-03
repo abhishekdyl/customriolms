@@ -33,3 +33,10 @@ body {
   color: var(--color-ink);
   font-family: var(--font-body);
 }
+
+/* Logo cloud's continuous marquee (6+ logos) — translates exactly one
+   copy-width of its doubled logo list, so the loop never visibly resets. */
+@keyframes landing-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
