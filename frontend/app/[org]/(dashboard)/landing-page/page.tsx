@@ -35,7 +35,7 @@ import { ApiError } from "@/lib/api-client";
 import {
   SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeCtaData, normalizeTestimonialsData, normalizeStatsData, normalizeLayout, LAYOUT_DEFAULTS,
   normalizeImageBox, IMAGE_SECTION_TYPES, sectionDomId, normalizeButtonStyle, STATS_MAX_BUTTONS, STATS_MAX_ITEMS,
-  normalizeLogoCloudData, LOGO_CLOUD_CAROUSEL_THRESHOLD, normalizeFaqData, normalizeGalleryData, GALLERY_TEMPLATES,
+  normalizeLogoCloudData, LOGO_CLOUD_CAROUSEL_THRESHOLD, normalizeFaqData, normalizeGalleryData, GALLERY_TEMPLATES, normalizeVideoData,
 } from "@/components/landing-page/section-renderer";
 import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout, ImageBox } from "@/components/landing-page/section-renderer";
 import { RichTextField } from "@/components/landing-page/rich-text-field";
@@ -1098,13 +1098,52 @@ function SectionFields({ type, data, onChange }: {
       );
     }
 
-    case "video":
+    case "video": {
+      const vd = normalizeVideoData(data);
+      const sourceHint =
+        vd.source_type === "mp4" ? "A direct .mp4 file URL (your own storage/CDN)." :
+        vd.source_type === "hls" ? "A live or recorded ABR/HLS stream's .m3u8 manifest URL (e.g. a Wowza-style .../abr_live/ngrp:streamname_all/playlist.m3u8 path)." :
+        "An embeddable player URL (YouTube/Vimeo \"embed\" link, not a regular watch page link).";
       return (
         <div className="flex flex-col gap-3">
-          <TextField label="Heading" value={field(data, "heading")} onChange={(v) => onChange({ heading: v })} />
-          <TextField label="Video URL" value={field(data, "video_url")} onChange={(v) => onChange({ video_url: v })} placeholder="https://youtube.com/embed/…" />
+          <TextStyleFields label="Heading (optional)" value={vd.heading} onChange={(patch) => onChange({ heading: { ...vd.heading, ...patch } })} />
+          <TextStyleFields label="Subheading (optional)" value={vd.subheading} onChange={(patch) => onChange({ subheading: { ...vd.subheading, ...patch } })} />
+          <SelectField
+            label="Source type" value={vd.source_type} onChange={(v) => onChange({ source_type: v })}
+            options={[
+              { value: "mp4", label: "Direct video file (.mp4)" },
+              { value: "hls", label: "Live / recorded stream (HLS .m3u8)" },
+              { value: "embed", label: "Embed link (YouTube, Vimeo, etc.)" },
+            ]}
+          />
+          <div>
+            <TextField label="Video URL" value={vd.video_url} onChange={(v) => onChange({ video_url: v })} placeholder={vd.source_type === "embed" ? "https://www.youtube.com/embed/…" : "https://…"} />
+            <p className="mt-1 text-[11px] text-ink-faint">{sourceHint}</p>
+          </div>
+          {vd.source_type !== "embed" && (
+            <>
+              <ImageField label="Poster / thumbnail (optional)" imageKey={vd.poster_key ?? ""} imageUrl={vd.poster_url} onChange={(k, url) => onChange({ poster_key: k, poster_url: url })} />
+              <div className="flex flex-wrap items-center gap-4 rounded-md border border-line-soft p-3">
+                <label className="flex items-center gap-1.5 text-[12px] text-ink-soft">
+                  Autoplay <Switch checked={vd.autoplay} onCheckedChange={(v) => onChange({ autoplay: v, muted: v ? true : vd.muted })} />
+                </label>
+                <label className="flex items-center gap-1.5 text-[12px] text-ink-soft">
+                  Muted <Switch checked={vd.autoplay || vd.muted} disabled={vd.autoplay} onCheckedChange={(v) => onChange({ muted: v })} />
+                </label>
+                <label className="flex items-center gap-1.5 text-[12px] text-ink-soft">
+                  Loop <Switch checked={vd.loop} onCheckedChange={(v) => onChange({ loop: v })} />
+                </label>
+                <label className="flex items-center gap-1.5 text-[12px] text-ink-soft">
+                  Show controls <Switch checked={vd.controls} onCheckedChange={(v) => onChange({ controls: v })} />
+                </label>
+              </div>
+              {vd.autoplay && <p className="text-[11px] text-ink-faint">Browsers only allow autoplay when the video is muted, so Muted is locked on while Autoplay is on.</p>}
+            </>
+          )}
+          <ColorField label="Section background" value={vd.background_color ?? "#FFFFFF"} onChange={(v) => onChange({ background_color: v })} />
         </div>
       );
+    }
 
     case "team":
       return (

@@ -1585,6 +1585,141 @@ function TestimonialsCarousel({ items, imgBox, cardBg, quoteStyle, nameStyle, ro
   );
 }
 
+export type VideoSourceType = "mp4" | "hls" | "embed";
+const VIDEO_SOURCE_TYPES = new Set<VideoSourceType>(["mp4", "hls", "embed"]);
+
+export interface VideoData {
+  heading: TextStyle;
+  subheading: TextStyle;
+  source_type: VideoSourceType;
+  video_url: string;
+  poster_key?: string;
+  poster_url?: string;
+  autoplay: boolean;
+  muted: boolean;
+  loop: boolean;
+  controls: boolean;
+  background_color?: string;
+}
+
+/** Guesses a source type from the URL itself, for data saved before
+ * `source_type` existed (just a plain `video_url`, always rendered as an
+ * iframe — fine for a YouTube/Vimeo embed link, but it silently broke
+ * for a direct .mp4 file or a live ABR/HLS stream, which need an actual
+ * <video> element instead of an iframe) and as a sane default while an
+ * Org Admin is still typing a URL in and hasn't touched the Source type
+ * field yet. An explicit `source_type` in the stored data always wins —
+ * this guess is only ever a fallback. */
+function guessVideoSourceType(url: string): VideoSourceType {
+  if (/\.m3u8(\?|#|$)/i.test(url)) return "hls";
+  if (/\.mp4(\?|#|$)/i.test(url)) return "mp4";
+  return "embed";
+}
+
+export function normalizeVideoData(data: Record<string, unknown>): VideoData {
+  const url = typeof data.video_url === "string" ? data.video_url : "";
+  return {
+    heading: normalizeTextStyle(data.heading, 28, "#14142B"),
+    subheading: normalizeTextStyle(data.subheading, 15, "#6E7191"),
+    source_type: VIDEO_SOURCE_TYPES.has(data.source_type as VideoSourceType) ? (data.source_type as VideoSourceType) : guessVideoSourceType(url),
+    video_url: url,
+    poster_key: typeof data.poster_key === "string" ? data.poster_key : undefined,
+    poster_url: typeof data.poster_url === "string" ? data.poster_url : undefined,
+    autoplay: data.autoplay === true,
+    muted: data.autoplay === true ? true : data.muted !== false,
+    loop: data.loop === true,
+    controls: data.controls !== false,
+    background_color: typeof data.background_color === "string" ? data.background_color : undefined,
+  };
+}
+
+/** Plays whichever of the 3 source types the Org Admin picked:
+ * - "embed" — an iframe, for a YouTube/Vimeo/etc. embed URL, same as
+ *   before.
+ * - "mp4" — a plain <video src>, for a recorded file served directly
+ *   (an .mp4 on the org's own storage/CDN).
+ * - "hls" — a live or recorded ABR/adaptive stream (an .m3u8 manifest —
+ *   what a Wowza/wsc-style CDN path like
+ *   ".../abr_live/ngrp:streamname_all/playlist.m3u8" serves). Safari and
+ *   iOS play HLS natively via a plain <video src>, but no other browser
+ *   does, so hls.js is loaded (dynamically — only when an HLS source is
+ *   actually used, so no extra weight on pages without one) to feed the
+ *   stream into the <video> element everywhere else. */
+function VideoPlayer({ data }: { data: VideoData }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    if (data.source_type !== "hls") return;
+    const video = videoRef.current;
+    if (!video || !data.video_url) return;
+    // Safari/iOS play .m3u8 natively through the plain <video> element —
+    // no library needed, and hls.js explicitly recommends deferring to
+    // this rather than attaching MediaSource on top of it.
+    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = data.video_url;
+      return;
+    }
+    let hls: import("hls.js").default | null = null;
+    let cancelled = false;
+    import("hls.js").then(({ default: Hls }) => {
+      if (cancelled || !Hls.isSupported()) return;
+      hls = new Hls();
+      hls.loadSource(data.video_url);
+      hls.attachMedia(video);
+    });
+    return () => {
+      cancelled = true;
+      hls?.destroy();
+    };
+  }, [data.source_type, data.video_url]);
+
+  if (!data.video_url) return null;
+
+  if (data.source_type === "embed") {
+    return <iframe src={data.video_url} className="h-full w-full" allowFullScreen />;
+  }
+
+  return (
+    <video
+      ref={videoRef}
+      // For "mp4" the URL is a normal playable src; for "hls" on Safari
+      // the effect above also sets .src directly (same attribute, so
+      // this is a harmless no-op double-set there), and on every other
+      // browser the effect attaches hls.js instead and this is left
+      // undefined so the element doesn't also try to play the raw
+      // manifest URL as if it were a plain file.
+      src={data.source_type === "mp4" ? data.video_url : undefined}
+      poster={data.poster_url || undefined}
+      autoPlay={data.autoplay}
+      muted={data.autoplay || data.muted}
+      loop={data.loop}
+      controls={data.controls}
+      playsInline
+      className="h-full w-full object-cover"
+    />
+  );
+}
+
+function VideoSection({ data }: { data: Record<string, unknown> }) {
+  const v = normalizeVideoData(data);
+  const hasHeader = (v.heading.enabled !== false && (v.heading.text || v.heading.html)) || (v.subheading.enabled !== false && v.subheading.text);
+  return (
+    <div className="flex flex-col items-center gap-6">
+      {hasHeader && (
+        <div className="flex flex-col items-center gap-2 text-center">
+          <TextEl el={v.heading} as="h2" className="font-head" />
+          <TextEl el={v.subheading} as="p" />
+        </div>
+      )}
+      {v.video_url && (
+        <div className="aspect-video w-full overflow-hidden rounded-xl border border-line-soft bg-black">
+          <VideoPlayer data={v} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** A stable, readable DOM id for one section in a page's list — its own
  * type name, with a 1-based number suffix only when the page has more
  * than one of that type ("hero", but "feature-1"/"feature-2" for a page
@@ -1730,14 +1865,10 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
 
     case "video": {
       const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.video);
+      const v = normalizeVideoData(d);
       return (
-        <Shell as="section" layout={box} outerClassName="text-center">
-          {str(d, "heading") && <h2 className="mb-5 font-head text-2xl text-ink">{str(d, "heading")}</h2>}
-          {str(d, "video_url") && (
-            <div className="aspect-video overflow-hidden rounded-xl border border-line-soft">
-              <iframe src={str(d, "video_url")} className="h-full w-full" allowFullScreen />
-            </div>
-          )}
+        <Shell as="section" layout={box} backgroundColor={v.background_color}>
+          <VideoSection data={d} />
         </Shell>
       );
     }
