@@ -33,8 +33,8 @@ import { useMyOrg } from "@/lib/hooks/use-orgs";
 import type { LandingPageSection, LandingPageSectionType } from "@/lib/types";
 import { ApiError } from "@/lib/api-client";
 import {
-  SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeCtaData, normalizeTestimonialsData, normalizeLayout, LAYOUT_DEFAULTS,
-  normalizeImageBox, IMAGE_SECTION_TYPES, sectionDomId,
+  SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeCtaData, normalizeTestimonialsData, normalizeStatsData, normalizeLayout, LAYOUT_DEFAULTS,
+  normalizeImageBox, IMAGE_SECTION_TYPES, sectionDomId, normalizeButtonStyle, STATS_MAX_BUTTONS, STATS_MAX_ITEMS,
 } from "@/components/landing-page/section-renderer";
 import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout, ImageBox } from "@/components/landing-page/section-renderer";
 import { RichTextField } from "@/components/landing-page/rich-text-field";
@@ -201,10 +201,11 @@ function ImageField({ label, imageKey, imageUrl, onChange }: {
 /** A repeating list of small objects (links, FAQ entries, testimonials…).
  * `renderRow` gets one item + a setter that patches just that item. */
 function RepeatingList<T extends object>({
-  items, empty, addLabel, onChange, renderRow,
+  items, empty, addLabel, onChange, renderRow, maxItems,
 }: {
   items: T[]; empty: T; addLabel: string; onChange: (items: T[]) => void;
   renderRow: (item: T, setItem: (patch: Partial<T>) => void) => React.ReactNode;
+  maxItems?: number;
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -216,13 +217,15 @@ function RepeatingList<T extends object>({
           </button>
         </div>
       ))}
-      <button
-        type="button"
-        onClick={() => onChange([...items, empty])}
-        className="flex items-center gap-1 self-start text-xs font-medium text-primary"
-      >
-        <Plus className="h-3.5 w-3.5" /> {addLabel}
-      </button>
+      {(!maxItems || items.length < maxItems) && (
+        <button
+          type="button"
+          onClick={() => onChange([...items, empty])}
+          className="flex items-center gap-1 self-start text-xs font-medium text-primary"
+        >
+          <Plus className="h-3.5 w-3.5" /> {addLabel}
+        </button>
+      )}
     </div>
   );
 }
@@ -830,21 +833,66 @@ function SectionFields({ type, data, onChange }: {
         </div>
       );
 
-    case "stats":
+    case "stats": {
+      const st = normalizeStatsData(data);
       return (
-        <RepeatingList
-          items={(data.items as { label: string; value: string }[]) ?? []}
-          empty={{ label: "", value: "" }}
-          addLabel="Add stat"
-          onChange={(items) => onChange({ items })}
-          renderRow={(item, setItem) => (
-            <div className="grid grid-cols-2 gap-2">
-              <Input value={item.value} onChange={(e) => setItem({ value: e.target.value })} placeholder="10,000+" />
-              <Input value={item.label} onChange={(e) => setItem({ label: e.target.value })} placeholder="Learners trained" />
-            </div>
-          )}
-        />
+        <div className="flex flex-col gap-4">
+          <TextStyleFields label="Heading (optional)" value={st.heading} onChange={(patch) => onChange({ heading: { ...st.heading, ...patch } })} />
+          <TextStyleFields label="Subheading (optional)" value={st.subheading} onChange={(patch) => onChange({ subheading: { ...st.subheading, ...patch } })} />
+
+          <div>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">Buttons (optional, up to {STATS_MAX_BUTTONS})</Label>
+            <RepeatingList
+              items={st.buttons}
+              empty={normalizeButtonStyle(undefined, 14, "#FFFFFF")}
+              addLabel="Add button"
+              maxItems={STATS_MAX_BUTTONS}
+              onChange={(buttons) => onChange({ buttons })}
+              renderRow={(btn, setBtn) => <ButtonStyleFields value={btn} onChange={setBtn} />}
+            />
+          </div>
+
+          <div>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">Stats — 3 to {STATS_MAX_ITEMS}, always shown in one row</Label>
+            <RepeatingList
+              items={st.items}
+              empty={{ value: "", label: "", description: "" }}
+              addLabel="Add stat"
+              maxItems={STATS_MAX_ITEMS}
+              onChange={(items) => onChange({ items })}
+              renderRow={(item, setItem) => (
+                <div className="flex flex-col gap-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input value={item.value} onChange={(e) => setItem({ value: e.target.value })} placeholder="420%" />
+                    <Input value={item.label} onChange={(e) => setItem({ label: e.target.value })} placeholder="More Speed" />
+                  </div>
+                  <Input value={item.description ?? ""} onChange={(e) => setItem({ description: e.target.value })} placeholder="Short description (optional)" />
+                </div>
+              )}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <ColorField label="Card background" value={st.card_background_color} onChange={(v) => onChange({ card_background_color: v })} />
+            <ColorField label="Section background" value={st.background_color} onChange={(v) => onChange({ background_color: v })} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 rounded-md border border-line-soft p-3">
+            <div className="col-span-2 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Value</div>
+            <NumberField label="Font size" compact value={st.value_style.font_size} onChange={(v) => onChange({ value_style: { ...st.value_style, font_size: v } })} min={8} max={96} suffix="px" />
+            <ColorField label="Color" value={st.value_style.color} onChange={(v) => onChange({ value_style: { ...st.value_style, color: v } })} />
+
+            <div className="col-span-2 mt-1 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Label</div>
+            <NumberField label="Font size" compact value={st.label_style.font_size} onChange={(v) => onChange({ label_style: { ...st.label_style, font_size: v } })} min={8} max={72} suffix="px" />
+            <ColorField label="Color" value={st.label_style.color} onChange={(v) => onChange({ label_style: { ...st.label_style, color: v } })} />
+
+            <div className="col-span-2 mt-1 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Description</div>
+            <NumberField label="Font size" compact value={st.description_style.font_size} onChange={(v) => onChange({ description_style: { ...st.description_style, font_size: v } })} min={8} max={72} suffix="px" />
+            <ColorField label="Color" value={st.description_style.color} onChange={(v) => onChange({ description_style: { ...st.description_style, color: v } })} />
+          </div>
+        </div>
       );
+    }
 
     case "testimonials": {
       const tst = normalizeTestimonialsData(data);

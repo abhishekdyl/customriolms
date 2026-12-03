@@ -853,6 +853,88 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
   );
 }
 
+export interface StatItem { value: string; label: string; description?: string; }
+
+/** Stats was the plainest section in the builder — bare label/value pairs
+ * in a fixed 2/4-column grid, no heading, no buttons, no color controls.
+ * Rebuilt as a "stats band": an optional heading+subheading with up to 3
+ * buttons alongside it, then the stat items themselves (3 to 6, always
+ * one row — see StatsSection below), all on a card that has its own
+ * background separate from the section's own outer background. Buttons
+ * are full ButtonStyle objects (reusing the same editor as every other
+ * section's button) rather than a bespoke shape. */
+export interface StatsData {
+  heading: TextStyle;
+  subheading: TextStyle;
+  items: StatItem[];
+  buttons: ButtonStyle[];
+  value_style?: MiniTextStyle;
+  label_style?: MiniTextStyle;
+  description_style?: MiniTextStyle;
+  card_background_color?: string;
+  background_color?: string;
+}
+export const STATS_MAX_ITEMS = 6;
+export const STATS_MAX_BUTTONS = 3;
+
+export function normalizeStatsData(data: Record<string, unknown>): Required<Pick<StatsData, "items" | "buttons">> &
+  { heading: TextStyle; subheading: TextStyle; value_style: NormalizedMiniTextStyle; label_style: NormalizedMiniTextStyle; description_style: NormalizedMiniTextStyle; card_background_color: string; background_color: string } {
+  const rawButtons = Array.isArray(data.buttons) ? data.buttons : [];
+  return {
+    heading: normalizeTextStyle(data.heading, 28, "#14142B"),
+    subheading: normalizeTextStyle(data.subheading, 15, "#6E7191"),
+    items: (Array.isArray(data.items) ? (data.items as StatItem[]) : []).slice(0, STATS_MAX_ITEMS),
+    buttons: rawButtons.slice(0, STATS_MAX_BUTTONS).map((b) => normalizeButtonStyle(b, 14, "#FFFFFF")),
+    value_style: normalizeMiniTextStyle(data.value_style, 32, "#14142B"),
+    label_style: normalizeMiniTextStyle(data.label_style, 14, "#14142B"),
+    description_style: normalizeMiniTextStyle(data.description_style, 12.5, "#6E7191"),
+    card_background_color: typeof data.card_background_color === "string" ? data.card_background_color : "#FFFFFF",
+    background_color: typeof data.background_color === "string" ? data.background_color : "transparent",
+  };
+}
+
+/** The stat items always sit in one row, 3 to 6 of them — auto-fit lets
+ * the browser decide how many actually fit per the available width
+ * (narrower on mobile) without us hand-computing a column count from
+ * items.length, while the slice to STATS_MAX_ITEMS above keeps there
+ * from ever being more than 6 to lay out in the first place. */
+function StatsSection({ data }: { data: Record<string, unknown> }) {
+  const st = normalizeStatsData(data);
+  const box = normalizeLayout(data._layout, { ...LAYOUT_DEFAULTS.stats, maxWidth: 1100 });
+  const hasHeader = (st.heading.enabled !== false && st.heading.text) || (st.subheading.enabled !== false && st.subheading.text) || st.buttons.length > 0;
+
+  return (
+    <Shell as="section" layout={box} backgroundColor={st.background_color}>
+      <div className="rounded-[28px] p-8 shadow-[0_30px_60px_-30px_rgba(20,20,43,0.25)] sm:p-10" style={{ backgroundColor: st.card_background_color }}>
+        {hasHeader && (
+          <div className="mb-10 flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <TextEl el={st.heading} as="h2" className="font-head" />
+              <TextEl el={st.subheading} as="p" className="mt-2" />
+            </div>
+            {st.buttons.length > 0 && (
+              <div className="flex flex-wrap items-start gap-3">
+                {st.buttons.map((btn, i) => <ButtonEl key={i} btn={btn} />)}
+              </div>
+            )}
+          </div>
+        )}
+        <div className="grid gap-x-8 gap-y-8" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))" }}>
+          {st.items.map((it, i) => (
+            <div key={i}>
+              <div className="font-head" style={{ fontSize: st.value_style.font_size, color: st.value_style.color }}>{it.value}</div>
+              <div className="mt-2 font-medium" style={{ fontSize: st.label_style.font_size, color: st.label_style.color }}>{it.label}</div>
+              {it.description && (
+                <div className="mt-1" style={{ fontSize: st.description_style.font_size, color: st.description_style.color }}>{it.description}</div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </Shell>
+  );
+}
+
 export interface TestimonialItem {
   quote: string; name: string; role: string;
   avatar_key?: string; avatar_url?: string;
@@ -1013,20 +1095,8 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
       );
     }
 
-    case "stats": {
-      const items = (d.items as { label: string; value: string }[]) ?? [];
-      const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.stats);
-      return (
-        <Shell as="section" layout={box} outerClassName="text-center" innerClassName="grid grid-cols-2 gap-8 sm:grid-cols-4">
-          {items.map((it, i) => (
-            <div key={i}>
-              <div className="font-head text-2xl text-ink">{it.value}</div>
-              <div className="text-[12.5px] text-ink-faint">{it.label}</div>
-            </div>
-          ))}
-        </Shell>
-      );
-    }
+    case "stats":
+      return <StatsSection data={d} />;
 
     case "testimonials": {
       const td = normalizeTestimonialsData(d);
