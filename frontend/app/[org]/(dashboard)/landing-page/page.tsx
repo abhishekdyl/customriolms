@@ -35,7 +35,7 @@ import { ApiError } from "@/lib/api-client";
 import {
   SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeCtaData, normalizeTestimonialsData, normalizeStatsData, normalizeLayout, LAYOUT_DEFAULTS,
   normalizeImageBox, IMAGE_SECTION_TYPES, sectionDomId, normalizeButtonStyle, STATS_MAX_BUTTONS, STATS_MAX_ITEMS,
-  normalizeLogoCloudData, LOGO_CLOUD_CAROUSEL_THRESHOLD, normalizeFaqData,
+  normalizeLogoCloudData, LOGO_CLOUD_CAROUSEL_THRESHOLD, normalizeFaqData, normalizeGalleryData, GALLERY_TEMPLATES,
 } from "@/components/landing-page/section-renderer";
 import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout, ImageBox } from "@/components/landing-page/section-renderer";
 import { RichTextField } from "@/components/landing-page/rich-text-field";
@@ -1051,21 +1051,52 @@ function SectionFields({ type, data, onChange }: {
       );
     }
 
-    case "gallery":
+    case "gallery": {
+      const gal = normalizeGalleryData(data);
       return (
-        <RepeatingList
-          items={(data.images as { image_key?: string; image_url?: string; caption?: string }[]) ?? []}
-          empty={{ caption: "" }}
-          addLabel="Add image"
-          onChange={(images) => onChange({ images })}
-          renderRow={(item, setItem) => (
-            <div className="flex flex-col gap-2">
-              <ImageField label="Image" imageKey={item.image_key ?? ""} imageUrl={item.image_url} onChange={(k, url) => setItem({ image_key: k, image_url: url })} />
-              <Input value={item.caption ?? ""} onChange={(e) => setItem({ caption: e.target.value })} placeholder="Caption (optional)" />
+        <div className="flex flex-col gap-4">
+          <SelectField
+            label="Template" value={gal.template}
+            onChange={(v) => onChange({ template: v })}
+            options={GALLERY_TEMPLATES}
+          />
+
+          <TextStyleFields label="Heading (optional)" value={gal.heading} onChange={(patch) => onChange({ heading: { ...gal.heading, ...patch } })} />
+          <TextStyleFields label="Subheading (optional)" value={gal.subheading} onChange={(patch) => onChange({ subheading: { ...gal.subheading, ...patch } })} />
+          <ButtonStyleFields label="Button (optional)" value={gal.button} onChange={(patch) => onChange({ button: { ...gal.button, ...patch } })} />
+
+          <div className="flex items-center justify-between rounded-md border border-line-soft p-3">
+            <div>
+              <Label className="block text-[11.5px] text-ink-soft">Auto-slide</Label>
+              <p className="text-[11px] text-ink-faint">Off lets visitors drag with the cursor/finger to move between images instead.</p>
             </div>
+            <Switch checked={gal.autoslide} onCheckedChange={(v) => onChange({ autoslide: v })} />
+          </div>
+          {gal.autoslide && (
+            <NumberField label="Seconds per slide" compact value={gal.slide_seconds} onChange={(v) => onChange({ slide_seconds: v })} min={1} max={15} suffix="s" />
           )}
-        />
+
+          <div>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">Images</Label>
+            <RepeatingList
+              items={gal.images}
+              empty={{ caption: "", author: "" }}
+              addLabel="Add image"
+              onChange={(images) => onChange({ images })}
+              renderRow={(item, setItem) => (
+                <div className="flex flex-col gap-2">
+                  <ImageField label="Image" imageKey={item.image_key ?? ""} imageUrl={item.image_url} onChange={(k, url) => setItem({ image_key: k, image_url: url })} />
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input value={item.caption ?? ""} onChange={(e) => setItem({ caption: e.target.value })} placeholder="Caption / title (optional)" />
+                    <Input value={item.author ?? ""} onChange={(e) => setItem({ author: e.target.value })} placeholder="Author / handle (optional)" />
+                  </div>
+                </div>
+              )}
+            />
+          </div>
+        </div>
       );
+    }
 
     case "video":
       return (
