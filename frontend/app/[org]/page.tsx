@@ -44,7 +44,7 @@ export default function OrgLandingPage() {
   const sections = [...data.sections].sort((a, b) => a.position - b.position);
 
   return (
-    <div className="min-h-screen bg-paper">
+    <div className="min-h-screen bg-white">
       {sections.map((section) => (
         <div key={section.id} id={sectionDomId(sections, section)}>
           <SectionRenderer section={section} />

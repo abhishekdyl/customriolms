@@ -460,6 +460,22 @@ export interface FeatureItem {
   title: string;
   description: string;
 }
+/** Font size + color only — no "text"/"enabled"/align like the full
+ * TextStyle above, because a Feature item's own title/description text
+ * comes from that item, not from this style. One shared style applies to
+ * every item's title (and, separately, every item's description) rather
+ * than a style per item, matching how the section's own Image box above
+ * is one shared box for every image in it. */
+export interface MiniTextStyle { font_size?: number; color?: string; }
+export type NormalizedMiniTextStyle = Required<MiniTextStyle>;
+export function normalizeMiniTextStyle(raw: unknown, defaultSize: number, defaultColor: string): NormalizedMiniTextStyle {
+  const obj = (raw ?? {}) as Record<string, unknown>;
+  return {
+    font_size: typeof obj.font_size === "number" ? obj.font_size : defaultSize,
+    color: typeof obj.color === "string" ? obj.color : defaultColor,
+  };
+}
+
 export interface FeatureData {
   heading: TextStyle;
   description: TextStyle;
@@ -472,6 +488,8 @@ export interface FeatureData {
   image_size?: "sm" | "md" | "lg";
   background_color?: string;
   items: FeatureItem[];
+  item_title_style?: MiniTextStyle;
+  item_description_style?: MiniTextStyle;
 }
 
 const FEATURE_IMAGE_HEIGHT: Record<string, string> = { sm: "240px", md: "320px", lg: "420px" };
@@ -480,7 +498,8 @@ const FEATURE_IMAGE_HEIGHT: Record<string, string> = { sm: "240px", md: "320px",
  * feature section (plain heading/description strings, a single image,
  * no layout choice, no button) gets this editor's defaults rather than
  * a backfill. */
-export function normalizeFeatureData(data: Record<string, unknown>): Required<Pick<FeatureData, "layout" | "image_size" | "background_color" | "items">> & FeatureData {
+export function normalizeFeatureData(data: Record<string, unknown>): Required<Pick<FeatureData, "layout" | "image_size" | "background_color" | "items">> &
+  { item_title_style: NormalizedMiniTextStyle; item_description_style: NormalizedMiniTextStyle } & FeatureData {
   const heading = normalizeTextStyle(data.heading, 36, "#14142B");
   const description = normalizeTextStyle(data.description, 16, "#4E4B66");
   const button = normalizeButtonStyle(data.button, 15, "#FFFFFF");
@@ -492,11 +511,13 @@ export function normalizeFeatureData(data: Record<string, unknown>): Required<Pi
     image_size: (data.image_size as FeatureData["image_size"]) ?? "md",
     background_color: typeof data.background_color === "string" ? data.background_color : "#FFFFFF",
     items: Array.isArray(data.items) ? (data.items as FeatureItem[]) : [],
+    item_title_style: normalizeMiniTextStyle(data.item_title_style, 15, "#14142B"),
+    item_description_style: normalizeMiniTextStyle(data.item_description_style, 13, "#A0A3BD"),
   };
 }
 
 function FeatureSection({ data }: { data: Record<string, unknown> }) {
-  const { heading, description, button, image_url, layout, image_size, background_color, items } = normalizeFeatureData(data);
+  const { heading, description, button, image_url, layout, image_size, background_color, items, item_title_style, item_description_style } = normalizeFeatureData(data);
   const sideBySide = layout === "image-left" || layout === "image-right";
   const box = normalizeLayout(data._layout, { ...LAYOUT_DEFAULTS.feature, maxWidth: sideBySide ? 1024 : 896 });
   const style = outerLayoutStyle(box, background_color);
@@ -521,8 +542,8 @@ function FeatureSection({ data }: { data: Record<string, unknown> }) {
         <div className={`grid grid-cols-1 gap-6 ${sideBySide ? "" : "sm:grid-cols-3"}`}>
           {items.map((it, i) => (
             <div key={i}>
-              <div className="font-head text-[15px] text-ink">{it.title}</div>
-              <div className="text-[13px] text-ink-faint">{it.description}</div>
+              <div className="font-head" style={{ fontSize: item_title_style.font_size, color: item_title_style.color }}>{it.title}</div>
+              <div style={{ fontSize: item_description_style.font_size, color: item_description_style.color }}>{it.description}</div>
             </div>
           ))}
         </div>

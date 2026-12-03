@@ -758,6 +758,31 @@ function SectionFields({ type, data, onChange }: {
                 </div>
               )}
             />
+            {/* One shared style per field (title / description) for every
+             * item, not one per item — same pattern as the section's own
+             * shared Image box above. */}
+            <div className="mt-2 grid grid-cols-2 gap-3 rounded-md border border-line-soft p-3">
+              <div className="col-span-2 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Item title</div>
+              <NumberField
+                label="Font size" compact value={feat.item_title_style.font_size}
+                onChange={(v) => onChange({ item_title_style: { ...feat.item_title_style, font_size: v } })}
+                min={8} max={72} suffix="px"
+              />
+              <ColorField
+                label="Color" value={feat.item_title_style.color}
+                onChange={(v) => onChange({ item_title_style: { ...feat.item_title_style, color: v } })}
+              />
+              <div className="col-span-2 mt-1 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">Item description</div>
+              <NumberField
+                label="Font size" compact value={feat.item_description_style.font_size}
+                onChange={(v) => onChange({ item_description_style: { ...feat.item_description_style, font_size: v } })}
+                min={8} max={72} suffix="px"
+              />
+              <ColorField
+                label="Color" value={feat.item_description_style.color}
+                onChange={(v) => onChange({ item_description_style: { ...feat.item_description_style, color: v } })}
+              />
+            </div>
           </div>
         </div>
       );
@@ -974,8 +999,13 @@ function SectionCard({ section, domId, isFirst, isLast, onMove }: {
             </div>
             {/* Live, not a mockup — this renders with the exact same component the
              * public page uses (SectionRenderer), so what's edited below is what
-             * visitors will see, updated as each field changes. */}
-            <SectionRenderer section={{ ...section, data: draft }} />
+             * visitors will see, updated as each field changes. bg-white here
+             * matches the public page's own background, so a margin added
+             * above/below the section previews the same white gap it'll
+             * actually have — not this admin panel's own grayish bg-paper. */}
+            <div className="bg-white">
+              <SectionRenderer section={{ ...section, data: draft }} />
+            </div>
           </div>
           <div className="flex flex-col gap-4">
             <SectionFields type={section.type} data={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />
