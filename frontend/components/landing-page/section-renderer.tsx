@@ -1021,7 +1021,9 @@ export interface FaqQuestion { question: string; answer: string; }
  * +/− indicator); opening it reveals every question in it at once, each
  * with its answer right below — not a further nested accordion per
  * question, matching the reference layout exactly. */
-export interface FaqCategory { title: string; questions: FaqQuestion[]; }
+// background_color is per-category, not shared, so each one can be told
+// apart at a glance — same reasoning as a Logo cloud card's own fill.
+export interface FaqCategory { title: string; questions: FaqQuestion[]; background_color?: string; }
 
 export interface FaqData {
   heading: TextStyle;
@@ -1065,12 +1067,12 @@ function FaqCategoryBlock({ cat, isFirst, questionStyle, answerStyle, categorySt
 }) {
   const [open, setOpen] = useState(isFirst);
   return (
-    <div>
+    <div className={cat.title ? "overflow-hidden rounded-md border border-line-soft" : ""}>
       {cat.title && (
         <button
           type="button" onClick={() => setOpen((o) => !o)}
-          className="flex w-full items-center justify-between bg-line-soft/60 px-4 py-3 text-left uppercase tracking-wide"
-          style={miniTextStyleCss(categoryStyle)}
+          className="flex w-full items-center justify-between px-4 py-3 text-left uppercase tracking-wide"
+          style={{ ...miniTextStyleCss(categoryStyle), backgroundColor: cat.background_color || "#EFEFFB" }}
         >
           <span>{cat.title}</span>
           <span aria-hidden>{open ? "−" : "+"}</span>
@@ -1319,7 +1321,7 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
       return (
         <Shell as="section" layout={box}>
           <TextEl el={fq.heading} as="h2" className="mb-6 text-center font-head" />
-          <div className="flex flex-col divide-y divide-line-soft overflow-hidden rounded-md border border-line-soft">
+          <div className="flex flex-col gap-3">
             {fq.categories.map((cat, i) => (
               <FaqCategoryBlock
                 key={i} cat={cat} isFirst={i === 0}

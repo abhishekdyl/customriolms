@@ -1018,6 +1018,7 @@ function SectionFields({ type, data, onChange }: {
               renderRow={(cat, setCat) => (
                 <div className="flex flex-col gap-2">
                   <Input value={cat.title} onChange={(e) => setCat({ title: e.target.value })} placeholder="Category title (leave blank to hide the bar)" />
+                  <ColorField label="Category bar background" value={cat.background_color ?? "#EFEFFB"} onChange={(v) => setCat({ background_color: v })} />
                   <RepeatingList
                     items={cat.questions}
                     empty={{ question: "", answer: "" }}
