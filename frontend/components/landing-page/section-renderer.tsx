@@ -26,6 +26,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import dynamic from "next/dynamic";
+import { Mail, Phone } from "lucide-react";
 import type { LandingPageSection } from "@/lib/types";
 // Same video player the course module player uses (app/[org]/(learner)/
 // learn/courses/[id]/page.tsx) — one consistent playback experience/UI
@@ -142,7 +143,7 @@ export const LAYOUT_DEFAULTS: Record<string, { paddingY: number; paddingX: numbe
   gallery: { paddingY: 64, paddingX: 24, maxWidth: 1024 },
   video: { paddingY: 64, paddingX: 24, maxWidth: 768 },
   team: { paddingY: 64, paddingX: 24, maxWidth: 1120 },
-  footer: { paddingY: 40, paddingX: 24 },
+  footer: { paddingY: 40, paddingX: 24, maxWidth: 1200 },
 };
 
 export function normalizeLayout(raw: unknown, defaults: { paddingY: number; paddingX: number; maxWidth?: number; minHeight?: number }): NormalizedLayout {
@@ -1864,6 +1865,259 @@ function VideoSection({ data }: { data: Record<string, unknown> }) {
   );
 }
 
+export type FooterTemplate = "simple" | "centered" | "columns";
+const FOOTER_TEMPLATE_VALUES = new Set<FooterTemplate>(["simple", "centered", "columns"]);
+export const FOOTER_TEMPLATES: { value: FooterTemplate; label: string }[] = [
+  { value: "simple", label: "Simple — one row of links + copyright" },
+  { value: "centered", label: "Centered — logo, brand strip, scroll-to-top bar" },
+  { value: "columns", label: "Columns — multi-column links, contact & sponsors" },
+];
+
+export interface FooterLink { label: string; url: string }
+export interface FooterLogo { image_key?: string; image_url?: string; alt?: string }
+export type FooterColumnKind = "links" | "contact" | "logo";
+const FOOTER_COLUMN_KIND_VALUES = new Set<FooterColumnKind>(["links", "contact", "logo"]);
+export interface FooterColumn {
+  heading: string;
+  kind: FooterColumnKind;
+  links: FooterLink[]; // kind: "links"
+  email?: string; phone?: string; // kind: "contact"
+  logo_key?: string; logo_url?: string; // kind: "logo"
+}
+
+export interface FooterData {
+  template: FooterTemplate;
+  background_color: string;
+  heading_style: NormalizedMiniTextStyle; // column headings ("Quick Links"), scroll-to-top bar's text
+  text_style: NormalizedMiniTextStyle; // tagline/body copy
+  link_style: NormalizedMiniTextStyle; // every clickable link, in every template
+
+  // "simple"
+  text: string;
+  links: FooterLink[];
+
+  // "centered"
+  show_scroll_top: boolean;
+  scroll_top_text: string;
+  scroll_top_background_color: string;
+  center_logo_key?: string;
+  center_logo_url?: string;
+  brand_logos: FooterLogo[];
+
+  // "columns"
+  brand_logo_key?: string;
+  brand_logo_url?: string;
+  tagline: string;
+  tagline_logos: FooterLogo[];
+  columns: FooterColumn[];
+
+  // shared bottom bar — "centered" and "columns" both end on a
+  // copyright-left / sponsor-badge-right row (see both reference
+  // screenshots); "simple" has its own single copyright line instead
+  // (the `text` field above), so this is only read for those two.
+  copyright: string;
+  sponsor_label: string;
+  sponsor_logo_key?: string;
+  sponsor_logo_url?: string;
+}
+
+function normalizeFooterLink(raw: unknown): FooterLink {
+  const obj = (raw ?? {}) as Record<string, unknown>;
+  return { label: typeof obj.label === "string" ? obj.label : "", url: typeof obj.url === "string" ? obj.url : "" };
+}
+function normalizeFooterLogo(raw: unknown): FooterLogo {
+  const obj = (raw ?? {}) as Record<string, unknown>;
+  return {
+    image_key: typeof obj.image_key === "string" ? obj.image_key : undefined,
+    image_url: typeof obj.image_url === "string" ? obj.image_url : undefined,
+    alt: typeof obj.alt === "string" ? obj.alt : "",
+  };
+}
+
+export function normalizeFooterData(data: Record<string, unknown>): FooterData {
+  const template: FooterTemplate = FOOTER_TEMPLATE_VALUES.has(data.template as FooterTemplate) ? (data.template as FooterTemplate) : "simple";
+  const rawColumns = Array.isArray(data.columns) ? (data.columns as Record<string, unknown>[]) : [];
+  return {
+    template,
+    // Only used as a default while nothing's been explicitly chosen yet
+    // (an admin picking a different template later keeps whatever
+    // color they already set) — "simple" keeps the old plain-white
+    // look, "centered"/"columns" default to the dark navy both
+    // reference images use.
+    background_color: typeof data.background_color === "string" ? data.background_color : (template === "simple" ? "#FFFFFF" : "#152B63"),
+    heading_style: normalizeMiniTextStyle(data.heading_style, 13.5, "#FFFFFF", true),
+    text_style: normalizeMiniTextStyle(data.text_style, 13, "#C7D0E8"),
+    link_style: normalizeMiniTextStyle(data.link_style, 13, "#C7D0E8"),
+
+    text: typeof data.text === "string" ? data.text : "",
+    links: Array.isArray(data.links) ? (data.links as unknown[]).map(normalizeFooterLink) : [],
+
+    show_scroll_top: data.show_scroll_top !== false,
+    scroll_top_text: typeof data.scroll_top_text === "string" ? data.scroll_top_text : "Click to go to top",
+    scroll_top_background_color: typeof data.scroll_top_background_color === "string" ? data.scroll_top_background_color : "#163A8F",
+    center_logo_key: typeof data.center_logo_key === "string" ? data.center_logo_key : undefined,
+    center_logo_url: typeof data.center_logo_url === "string" ? data.center_logo_url : undefined,
+    brand_logos: Array.isArray(data.brand_logos) ? (data.brand_logos as unknown[]).map(normalizeFooterLogo) : [],
+
+    brand_logo_key: typeof data.brand_logo_key === "string" ? data.brand_logo_key : undefined,
+    brand_logo_url: typeof data.brand_logo_url === "string" ? data.brand_logo_url : undefined,
+    tagline: typeof data.tagline === "string" ? data.tagline : "",
+    tagline_logos: Array.isArray(data.tagline_logos) ? (data.tagline_logos as unknown[]).map(normalizeFooterLogo) : [],
+    columns: rawColumns.map((c) => ({
+      heading: typeof c.heading === "string" ? c.heading : "",
+      kind: FOOTER_COLUMN_KIND_VALUES.has(c.kind as FooterColumnKind) ? (c.kind as FooterColumnKind) : "links",
+      links: Array.isArray(c.links) ? (c.links as unknown[]).map(normalizeFooterLink) : [],
+      email: typeof c.email === "string" ? c.email : "",
+      phone: typeof c.phone === "string" ? c.phone : "",
+      logo_key: typeof c.logo_key === "string" ? c.logo_key : undefined,
+      logo_url: typeof c.logo_url === "string" ? c.logo_url : undefined,
+    })),
+
+    copyright: typeof data.copyright === "string" ? data.copyright : "",
+    sponsor_label: typeof data.sponsor_label === "string" ? data.sponsor_label : "",
+    sponsor_logo_key: typeof data.sponsor_logo_key === "string" ? data.sponsor_logo_key : undefined,
+    sponsor_logo_url: typeof data.sponsor_logo_url === "string" ? data.sponsor_logo_url : undefined,
+  };
+}
+
+function FooterLogoRow({ logos, height }: { logos: FooterLogo[]; height: number }) {
+  const valid = logos.filter((l): l is FooterLogo & { image_url: string } => !!l.image_url);
+  if (!valid.length) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-8">
+      {valid.map((l, i) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img key={i} src={l.image_url} alt={l.alt ?? ""} style={{ height }} className="object-contain opacity-90" />
+      ))}
+    </div>
+  );
+}
+
+/** The bright full-bleed strip above everything else in the "centered"
+ * template (see the reference screenshot) — rendered OUTSIDE the
+ * Shell/maxWidth content column deliberately, as a sibling full-width
+ * bar, not squeezed into the same centered content width as the rest
+ * of the footer. Clicking it just scrolls the page back to top. */
+function FooterScrollTopBar({ f }: { f: FooterData }) {
+  return (
+    <button
+      type="button"
+      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+      className="block w-full py-3 text-center"
+      style={{ backgroundColor: f.scroll_top_background_color, ...miniTextStyleCss(f.heading_style) }}
+    >
+      {f.scroll_top_text}
+    </button>
+  );
+}
+
+function FooterBottomBar({ f }: { f: FooterData; }) {
+  const hasSponsor = !!(f.sponsor_logo_url || f.sponsor_label);
+  if (!f.copyright && !hasSponsor) return null;
+  return (
+    <div className="flex w-full flex-wrap items-center justify-between gap-3 pt-6">
+      <span style={miniTextStyleCss(f.text_style)}>{f.copyright}</span>
+      {hasSponsor && (
+        <div className="flex items-center gap-2 rounded-md bg-white/5 px-3 py-1.5">
+          {f.sponsor_logo_url && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={f.sponsor_logo_url} alt="" className="h-5 object-contain" />
+          )}
+          {f.sponsor_label && <span style={miniTextStyleCss(f.text_style)}>{f.sponsor_label}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FooterSimple({ f }: { f: FooterData }) {
+  return (
+    <div className="flex w-full flex-col items-center gap-3 text-center">
+      {f.links.length > 0 && (
+        <div className="flex flex-wrap justify-center gap-5">
+          {f.links.map((l, i) => (
+            <a key={i} href={l.url} style={miniTextStyleCss(f.link_style)} className="hover:opacity-70">{l.label}</a>
+          ))}
+        </div>
+      )}
+      {f.text && <p style={miniTextStyleCss(f.text_style)}>{f.text}</p>}
+    </div>
+  );
+}
+
+function FooterCentered({ f }: { f: FooterData }) {
+  return (
+    <div className="flex w-full flex-col items-center gap-8 py-10 text-center">
+      {f.center_logo_url && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={f.center_logo_url} alt="" className="h-12 object-contain" />
+      )}
+      <FooterLogoRow logos={f.brand_logos} height={36} />
+      <FooterBottomBar f={f} />
+    </div>
+  );
+}
+
+function FooterColumnBlock({ col, f }: { col: FooterColumn; f: FooterData }) {
+  return (
+    <div className="flex flex-col items-start gap-3 text-left">
+      {col.heading && <div style={miniTextStyleCss(f.heading_style)}>{col.heading}</div>}
+      {col.kind === "links" && col.links.map((l, i) => (
+        <a key={i} href={l.url} style={miniTextStyleCss(f.link_style)} className="hover:opacity-70">{l.label}</a>
+      ))}
+      {col.kind === "contact" && (
+        <div className="flex flex-col gap-2">
+          {col.email && (
+            <div className="flex items-center gap-2">
+              <Mail className="h-4 w-4 shrink-0" style={{ color: f.link_style.color }} />
+              <a href={`mailto:${col.email}`} style={miniTextStyleCss(f.link_style)} className="hover:opacity-70">{col.email}</a>
+            </div>
+          )}
+          {col.phone && (
+            <div className="flex items-center gap-2">
+              <Phone className="h-4 w-4 shrink-0" style={{ color: f.link_style.color }} />
+              <a href={`tel:${col.phone}`} style={miniTextStyleCss(f.link_style)} className="hover:opacity-70">{col.phone}</a>
+            </div>
+          )}
+        </div>
+      )}
+      {col.kind === "logo" && col.logo_url && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={col.logo_url} alt="" className="h-10 object-contain" />
+      )}
+    </div>
+  );
+}
+
+function FooterColumns({ f }: { f: FooterData }) {
+  return (
+    <div className="flex w-full flex-col gap-10 py-10">
+      {/* flex-wrap (not a fixed-column grid) so this reflows to fewer
+          columns per row on a narrow screen on its own, with no need to
+          know the column count up front — same convention as every
+          other wrapping multi-item row in this file (Gallery, Logo
+          cloud, Team). */}
+      <div className="flex w-full flex-wrap gap-10">
+        <div className="flex flex-col items-start gap-4 text-left" style={{ flex: "2 1 220px" }}>
+          {f.brand_logo_url && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={f.brand_logo_url} alt="" className="h-9 object-contain" />
+          )}
+          {f.tagline && <p style={miniTextStyleCss(f.text_style)}>{f.tagline}</p>}
+          <FooterLogoRow logos={f.tagline_logos} height={28} />
+        </div>
+        {f.columns.map((col, i) => (
+          <div key={i} style={{ flex: "1 1 140px" }}>
+            <FooterColumnBlock col={col} f={f} />
+          </div>
+        ))}
+      </div>
+      <div className="w-full border-t" style={{ borderColor: `${f.text_style.color}33` }} />
+      <FooterBottomBar f={f} />
+    </div>
+  );
+}
+
 /** A stable, readable DOM id for one section in a page's list — its own
  * type name, with a 1-based number suffix only when the page has more
  * than one of that type ("hero", but "feature-1"/"feature-2" for a page
@@ -2029,17 +2283,35 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
     }
 
     case "footer": {
-      const links = (d.links as { label: string; url: string }[]) ?? [];
+      const f = normalizeFooterData(d);
       const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.footer);
+      // Not built on Shell here, on purpose: the "centered" template's
+      // scroll-to-top bar (see reference screenshot) has to be a true
+      // full-bleed sibling ABOVE the maxWidth-constrained content, while
+      // still sharing the same <footer> background underneath both —
+      // Shell's children always land inside its one (possibly
+      // maxWidth-constrained) slot, with no second full-bleed slot above
+      // it. So this replicates Shell's own padding/margin/maxWidth
+      // handling directly instead, just for this one case.
+      const innerStyle: CSSProperties = {
+        paddingTop: box.padding_top, paddingRight: box.padding_right, paddingBottom: box.padding_bottom, paddingLeft: box.padding_left,
+        marginTop: box.margin_top || undefined, marginRight: box.margin_right || undefined, marginBottom: box.margin_bottom || undefined, marginLeft: box.margin_left || undefined,
+        minHeight: box.min_height || undefined, maxHeight: box.max_height || undefined, overflow: box.max_height ? "hidden" : undefined,
+      };
+      const body = (
+        <>
+          {f.template === "simple" && <FooterSimple f={f} />}
+          {f.template === "centered" && <FooterCentered f={f} />}
+          {f.template === "columns" && <FooterColumns f={f} />}
+        </>
+      );
       return (
-        <Shell as="footer" layout={box} outerClassName="border-t border-line-soft" innerClassName="flex flex-col items-center gap-3 text-center">
-          <div className="flex gap-5">
-            {links.map((l, i) => (
-              <a key={i} href={l.url} className="text-[12.5px] text-ink-soft hover:text-ink">{l.label}</a>
-            ))}
+        <footer style={{ backgroundColor: f.background_color }}>
+          {f.template === "centered" && f.show_scroll_top && <FooterScrollTopBar f={f} />}
+          <div style={innerStyle} className="flex flex-col items-center">
+            {box.max_width ? <div className="mx-auto flex w-full flex-col items-center" style={{ maxWidth: box.max_width }}>{body}</div> : body}
           </div>
-          {str(d, "text") && <p className="text-[11.5px] text-ink-faint">{str(d, "text")}</p>}
-        </Shell>
+        </footer>
       );
     }
   }

@@ -36,8 +36,9 @@ import {
   SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeCtaData, normalizeTestimonialsData, normalizeStatsData, normalizeLayout, LAYOUT_DEFAULTS,
   normalizeImageBox, IMAGE_SECTION_TYPES, sectionDomId, normalizeButtonStyle, STATS_MAX_BUTTONS, STATS_MAX_ITEMS,
   normalizeLogoCloudData, LOGO_CLOUD_CAROUSEL_THRESHOLD, normalizeFaqData, normalizeGalleryData, GALLERY_TEMPLATES, normalizeVideoData, normalizeTeamData,
+  normalizeFooterData, FOOTER_TEMPLATES,
 } from "@/components/landing-page/section-renderer";
-import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout, ImageBox } from "@/components/landing-page/section-renderer";
+import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout, ImageBox, FooterColumnKind } from "@/components/landing-page/section-renderer";
 import { RichTextField } from "@/components/landing-page/rich-text-field";
 
 const SECTION_LABELS: Record<LandingPageSectionType, string> = {
@@ -875,27 +876,136 @@ function SectionFields({ type, data, onChange }: {
       );
     }
 
-    case "footer":
+    case "footer": {
+      const ft = normalizeFooterData(data);
       return (
-        <div className="flex flex-col gap-3">
-          <TextField label="Footer text" value={field(data, "text")} onChange={(v) => onChange({ text: v })} placeholder="© 2026 Acme Academy" />
-          <div>
-            <Label className="mb-1 block text-[11.5px] text-ink-soft">Links</Label>
-            <RepeatingList
-              items={(data.links as { label: string; url: string }[]) ?? []}
-              empty={{ label: "", url: "" }}
-              addLabel="Add link"
-              onChange={(links) => onChange({ links })}
-              renderRow={(item, setItem) => (
+        <div className="flex flex-col gap-4">
+          <SelectField label="Template" value={ft.template} onChange={(v) => onChange({ template: v })} options={FOOTER_TEMPLATES} />
+          <ColorField label="Footer background" value={ft.background_color} onChange={(v) => onChange({ background_color: v })} />
+          <div className="grid grid-cols-3 gap-3 rounded-md border border-line-soft p-3">
+            <MiniStyleRow title="Headings" value={ft.heading_style} onChange={(patch) => onChange({ heading_style: { ...ft.heading_style, ...patch } })} />
+            <MiniStyleRow title="Body text" value={ft.text_style} onChange={(patch) => onChange({ text_style: { ...ft.text_style, ...patch } })} />
+            <MiniStyleRow title="Links" value={ft.link_style} onChange={(patch) => onChange({ link_style: { ...ft.link_style, ...patch } })} />
+          </div>
+
+          {ft.template === "simple" && (
+            <>
+              <TextField label="Copyright / footer text" value={ft.text} onChange={(v) => onChange({ text: v })} placeholder="© 2026 Acme Academy" />
+              <div>
+                <Label className="mb-1 block text-[11.5px] text-ink-soft">Links</Label>
+                <RepeatingList
+                  items={ft.links} empty={{ label: "", url: "" }} addLabel="Add link"
+                  onChange={(links) => onChange({ links })}
+                  renderRow={(item, setItem) => (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input value={item.label} onChange={(e) => setItem({ label: e.target.value })} placeholder="Label" />
+                      <Input value={item.url} onChange={(e) => setItem({ url: e.target.value })} placeholder="URL" />
+                    </div>
+                  )}
+                />
+              </div>
+            </>
+          )}
+
+          {ft.template === "centered" && (
+            <>
+              <div className="flex items-center justify-between rounded-md border border-line-soft p-3">
+                <Label className="text-[11.5px] text-ink-soft">Scroll-to-top bar</Label>
+                <Switch checked={ft.show_scroll_top} onCheckedChange={(v) => onChange({ show_scroll_top: v })} />
+              </div>
+              {ft.show_scroll_top && (
                 <div className="grid grid-cols-2 gap-2">
-                  <Input value={item.label} onChange={(e) => setItem({ label: e.target.value })} placeholder="Label" />
-                  <Input value={item.url} onChange={(e) => setItem({ url: e.target.value })} placeholder="URL" />
+                  <TextField label="Bar text" value={ft.scroll_top_text} onChange={(v) => onChange({ scroll_top_text: v })} />
+                  <ColorField label="Bar background" value={ft.scroll_top_background_color} onChange={(v) => onChange({ scroll_top_background_color: v })} />
                 </div>
               )}
-            />
-          </div>
+              <ImageField label="Center logo (optional)" imageKey={ft.center_logo_key ?? ""} imageUrl={ft.center_logo_url} onChange={(k, url) => onChange({ center_logo_key: k, center_logo_url: url })} />
+              <div>
+                <Label className="mb-1 block text-[11.5px] text-ink-soft">Brand logos</Label>
+                <RepeatingList
+                  items={ft.brand_logos} empty={{ alt: "" }} addLabel="Add logo"
+                  onChange={(brand_logos) => onChange({ brand_logos })}
+                  renderRow={(item, setItem) => (
+                    <ImageField label="Logo" imageKey={item.image_key ?? ""} imageUrl={item.image_url} onChange={(k, url) => setItem({ image_key: k, image_url: url })} />
+                  )}
+                />
+              </div>
+            </>
+          )}
+
+          {ft.template === "columns" && (
+            <>
+              <ImageField label="Brand logo" imageKey={ft.brand_logo_key ?? ""} imageUrl={ft.brand_logo_url} onChange={(k, url) => onChange({ brand_logo_key: k, brand_logo_url: url })} />
+              <TextField label="Tagline" value={ft.tagline} onChange={(v) => onChange({ tagline: v })} placeholder="First-of-its-kind virtual certification program…" />
+              <div>
+                <Label className="mb-1 block text-[11.5px] text-ink-soft">Logos under tagline</Label>
+                <RepeatingList
+                  items={ft.tagline_logos} empty={{ alt: "" }} addLabel="Add logo"
+                  onChange={(tagline_logos) => onChange({ tagline_logos })}
+                  renderRow={(item, setItem) => (
+                    <ImageField label="Logo" imageKey={item.image_key ?? ""} imageUrl={item.image_url} onChange={(k, url) => setItem({ image_key: k, image_url: url })} />
+                  )}
+                />
+              </div>
+              <div>
+                <Label className="mb-1 block text-[11.5px] text-ink-soft">Columns</Label>
+                <RepeatingList
+                  items={ft.columns} empty={{ heading: "", kind: "links", links: [] }} addLabel="Add column"
+                  onChange={(columns) => onChange({ columns })}
+                  renderRow={(col, setCol) => (
+                    <div className="flex flex-col gap-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <Input value={col.heading} onChange={(e) => setCol({ heading: e.target.value })} placeholder="Column heading" />
+                        <SelectField
+                          label="Column type" value={col.kind} onChange={(v) => setCol({ kind: v as FooterColumnKind })}
+                          options={[
+                            { value: "links", label: "Links list" },
+                            { value: "contact", label: "Contact (email/phone)" },
+                            { value: "logo", label: "Single logo" },
+                          ]}
+                        />
+                      </div>
+                      {col.kind === "links" && (
+                        <RepeatingList
+                          items={col.links ?? []} empty={{ label: "", url: "" }} addLabel="Add link"
+                          onChange={(links) => setCol({ links })}
+                          renderRow={(item, setItem) => (
+                            <div className="grid grid-cols-2 gap-2">
+                              <Input value={item.label} onChange={(e) => setItem({ label: e.target.value })} placeholder="Label" />
+                              <Input value={item.url} onChange={(e) => setItem({ url: e.target.value })} placeholder="URL" />
+                            </div>
+                          )}
+                        />
+                      )}
+                      {col.kind === "contact" && (
+                        <div className="grid grid-cols-2 gap-2">
+                          <Input value={col.email ?? ""} onChange={(e) => setCol({ email: e.target.value })} placeholder="support@org.com" />
+                          <Input value={col.phone ?? ""} onChange={(e) => setCol({ phone: e.target.value })} placeholder="+1 555 0100" />
+                        </div>
+                      )}
+                      {col.kind === "logo" && (
+                        <ImageField label="Logo" imageKey={col.logo_key ?? ""} imageUrl={col.logo_url} onChange={(k, url) => setCol({ logo_key: k, logo_url: url })} />
+                      )}
+                    </div>
+                  )}
+                />
+              </div>
+            </>
+          )}
+
+          {(ft.template === "centered" || ft.template === "columns") && (
+            <div className="flex flex-col gap-2 rounded-md border border-line-soft p-3">
+              <Label className="text-[11.5px] text-ink-soft">Bottom bar</Label>
+              <TextField label="Copyright" value={ft.copyright} onChange={(v) => onChange({ copyright: v })} placeholder="© 2026 Acme Academy. All rights reserved." />
+              <div className="grid grid-cols-2 gap-2">
+                <TextField label="Sponsor badge label (optional)" value={ft.sponsor_label} onChange={(v) => onChange({ sponsor_label: v })} placeholder="Supported by" />
+                <ImageField label="Sponsor badge logo (optional)" imageKey={ft.sponsor_logo_key ?? ""} imageUrl={ft.sponsor_logo_url} onChange={(k, url) => onChange({ sponsor_logo_key: k, sponsor_logo_url: url })} />
+              </div>
+            </div>
+          )}
         </div>
       );
+    }
 
     case "stats": {
       const st = normalizeStatsData(data);
