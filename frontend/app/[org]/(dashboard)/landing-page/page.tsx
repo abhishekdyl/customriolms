@@ -1020,7 +1020,7 @@ function SectionFields({ type, data, onChange }: {
             </>
           )}
 
-          {(ft.template === "centered" || ft.template === "columns") && (
+          {(ft.template === "simple" || ft.template === "centered" || ft.template === "columns") && (
             <div className="flex flex-col gap-2 rounded-md border border-line-soft p-3">
               <Label className="text-[11.5px] text-ink-soft">Bottom bar</Label>
               <TextField label="Copyright" value={ft.copyright} onChange={(v) => onChange({ copyright: v })} placeholder="© 2026 Acme Academy. All rights reserved." />

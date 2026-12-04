@@ -1867,8 +1867,12 @@ function VideoSection({ data }: { data: Record<string, unknown> }) {
 
 export type FooterTemplate = "simple" | "centered" | "columns";
 const FOOTER_TEMPLATE_VALUES = new Set<FooterTemplate>(["simple", "centered", "columns"]);
+// "simple" is intentionally no longer offered as a choice here (more
+// templates will be added over time instead) — it's kept out of this
+// list only, not out of FOOTER_TEMPLATE_VALUES/normalizeFooterData/the
+// render switch below, so any section that was already saved with
+// template: "simple" keeps rendering exactly as before.
 export const FOOTER_TEMPLATES: { value: FooterTemplate; label: string }[] = [
-  { value: "simple", label: "Simple — one row of links + copyright" },
   { value: "centered", label: "Centered — logo, brand strip, scroll-to-top bar" },
   { value: "columns", label: "Columns — multi-column links, contact & sponsors" },
 ];
@@ -1944,7 +1948,7 @@ function normalizeFooterLogo(raw: unknown): FooterLogo {
 }
 
 export function normalizeFooterData(data: Record<string, unknown>): FooterData {
-  const template: FooterTemplate = FOOTER_TEMPLATE_VALUES.has(data.template as FooterTemplate) ? (data.template as FooterTemplate) : "simple";
+  const template: FooterTemplate = FOOTER_TEMPLATE_VALUES.has(data.template as FooterTemplate) ? (data.template as FooterTemplate) : "centered";
   const rawColumns = Array.isArray(data.columns) ? (data.columns as Record<string, unknown>[]) : [];
   return {
     template,
@@ -2003,11 +2007,11 @@ export function normalizeFooterData(data: Record<string, unknown>): FooterData {
  * apart each rather than huddled together in the middle, and that stays
  * true as more are added, rather than the row just growing from the
  * center outward. */
-function FooterLogoRow({ logos, height }: { logos: FooterLogo[]; height: number }) {
+function FooterLogoRow({ logos, height, justify = "around" }: { logos: FooterLogo[]; height: number; justify?: "around" | "start" }) {
   const valid = logos.filter((l): l is FooterLogo & { image_url: string } => !!l.image_url);
   if (!valid.length) return null;
   return (
-    <div className="flex w-full flex-wrap items-center justify-around gap-x-8 gap-y-4">
+    <div className={`flex w-full flex-wrap items-center gap-x-8 gap-y-4 ${justify === "start" ? "justify-start" : "justify-around"}`}>
       {valid.map((l, i) => (
         // eslint-disable-next-line @next/next/no-img-element
         <img key={i} src={l.image_url} alt={l.alt ?? ""} style={{ height }} className="object-contain opacity-90" />
@@ -2069,6 +2073,10 @@ function FooterSimple({ f }: { f: FooterData }) {
       )}
       {(f.links.length > 0 || f.text) && <div className="h-px w-24" style={{ backgroundColor: `${f.text_style.color}33` }} />}
       {f.text && <p style={miniTextStyleCss(f.text_style)}>{f.text}</p>}
+      {/* Same "Powered by"/sponsor-badge pattern as the other two
+          templates, so it's available everywhere, not just centered/
+          columns. */}
+      <FooterBottomBar f={f} />
     </div>
   );
 }
@@ -2124,18 +2132,23 @@ function FooterColumns({ f }: { f: FooterData }) {
           columns per row on a narrow screen on its own, with no need to
           know the column count up front — same convention as every
           other wrapping multi-item row in this file (Gallery, Logo
-          cloud, Team). */}
-      <div className="flex w-full flex-wrap gap-10">
-        <div className="flex flex-col items-start gap-4 text-left" style={{ flex: "2 1 220px" }}>
+          cloud, Team). `justify-between` on this row (rather than
+          letting each column grow) puts any left-over row width into
+          the gaps BETWEEN columns instead of stretching a column far
+          past its own content — a short "support mail" column or a
+          lone tagline logo no longer ends up hugging one edge of a
+          column that's much wider than it needs to be. */}
+      <div className="flex w-full flex-wrap justify-between gap-10">
+        <div className="flex shrink-0 flex-col items-start gap-4 text-left" style={{ flex: "0 1 260px" }}>
           {f.brand_logo_url && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={f.brand_logo_url} alt="" style={{ height: f.brand_logo_size }} className="object-contain" />
           )}
           {f.tagline && <p style={miniTextStyleCss(f.text_style)}>{f.tagline}</p>}
-          <FooterLogoRow logos={f.tagline_logos} height={f.tagline_logos_size} />
+          <FooterLogoRow logos={f.tagline_logos} height={f.tagline_logos_size} justify="start" />
         </div>
         {f.columns.map((col, i) => (
-          <div key={i} style={{ flex: "1 1 140px" }}>
+          <div key={i} className="shrink-0" style={{ flex: "0 1 160px" }}>
             <FooterColumnBlock col={col} f={f} />
           </div>
         ))}
