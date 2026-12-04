@@ -2137,9 +2137,11 @@ function FooterColumns({ f }: { f: FooterData }) {
           `justify-start` (not `justify-between`) keeps them clustered
           together with a normal gap-10 between them instead of being
           spread to the row's far edges — with only 2-3 columns that
-          spread left a huge, lopsided gap in the middle, which is what
-          pushed a short column like "support mail" all the way to the
-          far right edge. */}
+          spread left a huge, lopsided gap in the middle. The very last
+          column gets `ml-auto` so it still pins to the row's right
+          edge (same inset the bottom bar's "Supported by" badge sits
+          at below it, so the two line up), while every column before
+          it stays clustered on the left. */}
       <div className="flex w-full flex-wrap justify-start gap-10">
         <div className="flex shrink-0 flex-col items-start gap-4 text-left" style={{ flex: "0 1 380px" }}>
           {f.brand_logo_url && (
@@ -2150,7 +2152,11 @@ function FooterColumns({ f }: { f: FooterData }) {
           <FooterLogoRow logos={f.tagline_logos} height={f.tagline_logos_size} justify="start" />
         </div>
         {f.columns.map((col, i) => (
-          <div key={i} className="shrink-0" style={{ flex: "0 1 160px" }}>
+          <div
+            key={i}
+            className={`shrink-0 ${i === f.columns.length - 1 ? "ml-auto" : ""}`}
+            style={{ flex: "0 1 160px" }}
+          >
             <FooterColumnBlock col={col} f={f} />
           </div>
         ))}
