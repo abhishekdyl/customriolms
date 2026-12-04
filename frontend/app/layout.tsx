@@ -3,6 +3,7 @@ import { Providers } from "./providers";
 import { ImpersonationBanner } from "@/components/shell/impersonation-banner";
 import { DebugBar } from "@/components/shell/debug-bar";
 import { Toaster } from "@/components/shell/toaster";
+import { ChunkErrorReload } from "@/components/shell/chunk-error-reload";
 import "./globals.css";
 // Video.js 10's default video skin — used by the learner's WatchPlayer
 // (app/(learner)/learn/courses/[id]/page.tsx). Imported once here, same
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
          so an actual bug in our own components still surfaces normally. */}
       <body suppressHydrationWarning>
         <Providers>
+          <ChunkErrorReload />
           <DebugBar />
           <ImpersonationBanner />
           {children}
