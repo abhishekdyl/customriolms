@@ -758,24 +758,23 @@ function SectionFields({ type, data, onChange }: {
             <ColorField label="Link text color" value={nav.text_color} onChange={(v) => onChange({ text_color: v })} />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <SelectField
-              label="Link underline" value={nav.link_underline} onChange={(v) => onChange({ link_underline: v })}
-              options={[
-                { value: "none", label: "None" },
-                { value: "hover", label: "On hover" },
-                { value: "always", label: "Always on" },
-              ]}
-            />
-            <ColorField label="Link hover background" value={nav.link_hover_background_color} onChange={(v) => onChange({ link_hover_background_color: v })} />
+          <div className="rounded-md border border-line-soft p-3">
+            <Label className="mb-2 block text-[11.5px] text-ink-soft">On hover (menu links, dropdown trigger &amp; submenu items)</Label>
+            <div className="grid grid-cols-2 gap-3">
+              <ColorField label="Hover background" value={nav.link_hover_background_color} onChange={(v) => onChange({ link_hover_background_color: v })} />
+              <ColorField label="Hover text color" value={nav.link_hover_text_color} onChange={(v) => onChange({ link_hover_text_color: v })} />
+            </div>
+            <div className="mt-3 flex flex-wrap items-end gap-3">
+              <NumberField label="Hover shape (corner radius)" value={nav.link_hover_radius} onChange={(v) => onChange({ link_hover_radius: v })} min={0} max={999} suffix="px" />
+              <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ link_hover_radius: 999 })}>Pill</Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ link_hover_radius: 8 })}>Rounded box</Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ link_hover_radius: 0 })}>Square</Button>
+            </div>
           </div>
 
           <div className="rounded-md border border-line-soft p-3">
-            <Label className="mb-2 block text-[11.5px] text-ink-soft">Submenu (dropdown) panel</Label>
-            <div className="grid grid-cols-2 gap-3">
-              <ColorField label="Background" value={nav.dropdown_background_color} onChange={(v) => onChange({ dropdown_background_color: v })} />
-              <ColorField label="Text color" value={nav.dropdown_text_color} onChange={(v) => onChange({ dropdown_text_color: v })} />
-            </div>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">Submenu (dropdown) panel background</Label>
+            <ColorField label="Background" value={nav.dropdown_background_color} onChange={(v) => onChange({ dropdown_background_color: v })} />
           </div>
 
           <div>

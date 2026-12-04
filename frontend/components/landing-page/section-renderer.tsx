@@ -490,7 +490,6 @@ export interface NavbarLink {
   // panel of its own instead of (or as well as) navigating its own url.
   children?: NavbarLink[];
 }
-export type NavLinkUnderline = "none" | "hover" | "always";
 export interface NavbarData {
   logo_image_key?: string;
   logo_image_url?: string;
@@ -507,14 +506,26 @@ export interface NavbarData {
   logo_size?: number; // px
   link_size?: number; // px
   background_color?: string;
+  // One shared resting text color for every link — top-level, dropdown
+  // trigger, and every submenu item alike (no separate dropdown-only
+  // color to keep in sync with it).
   text_color?: string;
-  link_underline?: NavLinkUnderline;
+  // Just the submenu panel's own background — it's a floating card over
+  // whatever's below it, so it keeps its own background control; its
+  // text uses the same text_color as everything else above.
   dropdown_background_color?: string;
-  dropdown_text_color?: string;
-  // A pill-shaped highlight behind a link/dropdown-trigger/submenu-item
-  // on hover (light gray, light blue, whatever the Org Admin picks) —
-  // on top of (not instead of) the existing hover:opacity-70 fade.
+  // Hover state — a pill-shaped background AND its own text color,
+  // applied together behind a link/dropdown-trigger/submenu-item on
+  // hover (both customizable; the text color defaults to the same
+  // resting text_color above, so hover is "just a background" out of
+  // the box until the Org Admin picks a different hover text color).
   link_hover_background_color?: string;
+  link_hover_text_color?: string;
+  // The hover highlight's own corner radius — 0 reads as a square/
+  // rounded-box look, a large number (999, the default) reads as a
+  // full pill, same 0-vs-large-number convention every button's own
+  // `radius` already uses elsewhere in this file.
+  link_hover_radius?: number; // px
 }
 
 /** Legacy sm/md/lg presets (before these were plain px numbers) map to
@@ -538,11 +549,12 @@ function normalizeNavbarLink(raw: unknown): NavbarLink {
  * colors) rather than needing a backfill; a logo_size/link_size saved
  * as the old sm/md/lg preset is converted to the matching px number. */
 export function normalizeNavbarData(data: Record<string, unknown>): Required<Pick<NavbarData,
-  "links" | "buttons" | "layout" | "logo_size" | "link_size" | "background_color" | "text_color" | "link_underline" |
-  "dropdown_background_color" | "dropdown_text_color" | "link_hover_background_color"
+  "links" | "buttons" | "layout" | "logo_size" | "link_size" | "background_color" | "text_color" |
+  "dropdown_background_color" | "link_hover_background_color" | "link_hover_text_color" | "link_hover_radius"
 >> & NavbarData {
   const legacyLogoSize = typeof data.logo_size === "string" ? LEGACY_LOGO_PX[data.logo_size] : undefined;
   const legacyLinkSize = typeof data.link_size === "string" ? LEGACY_LINK_PX[data.link_size] : undefined;
+  const text_color = typeof data.text_color === "string" ? data.text_color : "#4E4B66";
   return {
     logo_image_key: typeof data.logo_image_key === "string" ? data.logo_image_key : undefined,
     logo_image_url: typeof data.logo_image_url === "string" ? data.logo_image_url : undefined,
@@ -552,11 +564,11 @@ export function normalizeNavbarData(data: Record<string, unknown>): Required<Pic
     logo_size: typeof data.logo_size === "number" ? data.logo_size : (legacyLogoSize ?? 32),
     link_size: typeof data.link_size === "number" ? data.link_size : (legacyLinkSize ?? 13.5),
     background_color: typeof data.background_color === "string" ? data.background_color : "#FFFFFF",
-    text_color: typeof data.text_color === "string" ? data.text_color : "#4E4B66",
-    link_underline: data.link_underline === "hover" || data.link_underline === "always" ? data.link_underline : "none",
+    text_color,
     dropdown_background_color: typeof data.dropdown_background_color === "string" ? data.dropdown_background_color : "#FFFFFF",
-    dropdown_text_color: typeof data.dropdown_text_color === "string" ? data.dropdown_text_color : "#14142B",
     link_hover_background_color: typeof data.link_hover_background_color === "string" ? data.link_hover_background_color : "#F2F2F7",
+    link_hover_text_color: typeof data.link_hover_text_color === "string" ? data.link_hover_text_color : text_color,
+    link_hover_radius: typeof data.link_hover_radius === "number" ? data.link_hover_radius : 999,
   };
 }
 
@@ -708,26 +720,24 @@ function FeatureSection({ data }: { data: Record<string, unknown> }) {
   );
 }
 
-const NAV_UNDERLINE_CLASS: Record<NavLinkUnderline, string> = {
-  none: "",
-  hover: "hover:underline underline-offset-4",
-  always: "underline underline-offset-4",
-};
-
-/** A pill-shaped hover highlight (background fades in behind the text,
- * not just opacity) — shared by the top-level link, the dropdown
- * trigger and every submenu item so all three get the same feel. Only
- * actually shows a background on hover when `hoverBg` is set; with it
- * unset this is just a plain hover:opacity-70 link, same as before this
- * existed. */
-function HoverPill({ href, onClick, color, fontSize, hoverBg, underline, className, children }: {
-  href?: string; onClick?: () => void; color: string; fontSize?: number; hoverBg?: string;
-  underline?: NavLinkUnderline; className?: string; children: ReactNode;
+/** A pill-shaped hover highlight — both a background AND a text color
+ * swap together, not just opacity — shared by the top-level link, the
+ * dropdown trigger and every submenu item so all three get the same
+ * feel. Only actually changes anything on hover when `hoverBg`/
+ * `hoverColor` differ from the resting color; with both unset/equal
+ * this is just a plain static link, same as before this existed. */
+function HoverPill({ href, onClick, color, fontSize, hoverBg, hoverColor, radius, className, style, children }: {
+  href?: string; onClick?: () => void; color: string; fontSize?: number; hoverBg?: string; hoverColor?: string;
+  radius?: number; className?: string; style?: CSSProperties; children: ReactNode;
 }) {
   const [hovered, setHovered] = useState(false);
+  const active = hovered && (hoverBg || hoverColor);
   const common = {
-    className: `inline-flex items-center gap-1 rounded-full px-3 py-1.5 transition-colors ${!hoverBg ? "hover:opacity-70" : ""} ${underline ? NAV_UNDERLINE_CLASS[underline] : ""} ${className ?? ""}`,
-    style: { color, fontSize, backgroundColor: hoverBg && hovered ? hoverBg : undefined } as CSSProperties,
+    className: `inline-flex items-center gap-1 px-3 py-1.5 transition-colors ${className ?? ""}`,
+    style: {
+      color: active && hoverColor ? hoverColor : color, fontSize, borderRadius: `${radius ?? 999}px`,
+      backgroundColor: active ? hoverBg : undefined, ...style,
+    } as CSSProperties,
     onMouseEnter: () => setHovered(true),
     onMouseLeave: () => setHovered(false),
   };
@@ -738,19 +748,20 @@ function HoverPill({ href, onClick, color, fontSize, hoverBg, underline, classNa
 }
 
 /** One top-level nav link — a plain link, or (when it has children) a
- * click-to-open dropdown with its own background/text color panel.
- * Click (not hover) so it works the same on touch as with a mouse, same
- * as every other interactive bit in this file. */
-function NavLinkItem({ link, textColor, fontSize, underline, dropdownBg, dropdownText, hoverBg }: {
-  link: NavbarLink; textColor: string; fontSize: number; underline: NavLinkUnderline;
-  dropdownBg: string; dropdownText: string; hoverBg: string;
+ * click-to-open dropdown with its own background panel (text uses the
+ * same text_color as everything else). Click (not hover) so it works
+ * the same on touch as with a mouse, same as every other interactive
+ * bit in this file. */
+function NavLinkItem({ link, textColor, fontSize, dropdownBg, hoverBg, hoverColor, hoverRadius }: {
+  link: NavbarLink; textColor: string; fontSize: number;
+  dropdownBg: string; hoverBg: string; hoverColor: string; hoverRadius: number;
 }) {
   const [open, setOpen] = useState(false);
   const hasChildren = !!link.children?.length;
 
   if (!hasChildren) {
     return (
-      <HoverPill href={link.url} color={textColor} fontSize={fontSize} hoverBg={hoverBg} underline={underline}>
+      <HoverPill href={link.url} color={textColor} fontSize={fontSize} hoverBg={hoverBg} hoverColor={hoverColor} radius={hoverRadius}>
         {link.label}
       </HoverPill>
     );
@@ -758,7 +769,7 @@ function NavLinkItem({ link, textColor, fontSize, underline, dropdownBg, dropdow
 
   return (
     <div className="relative">
-      <HoverPill onClick={() => setOpen((v) => !v)} color={textColor} fontSize={fontSize} hoverBg={hoverBg} underline={underline}>
+      <HoverPill onClick={() => setOpen((v) => !v)} color={textColor} fontSize={fontSize} hoverBg={hoverBg} hoverColor={hoverColor} radius={hoverRadius}>
         {link.label}
         <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
       </HoverPill>
@@ -769,8 +780,10 @@ function NavLinkItem({ link, textColor, fontSize, underline, dropdownBg, dropdow
         >
           {link.children!.map((c, i) => (
             <HoverPill
-              key={i} href={c.url} onClick={() => setOpen(false)} color={dropdownText} hoverBg={hoverBg}
-              className="!justify-start !rounded-md !px-3 !py-2 text-sm"
+              key={i} href={c.url} onClick={() => setOpen(false)} color={textColor} hoverBg={hoverBg} hoverColor={hoverColor}
+              radius={hoverRadius}
+              className="!justify-start !px-3 !py-2 text-sm"
+              style={{ display: "flex", width: "100%" }}
             >
               {c.label}
             </HoverPill>
@@ -784,7 +797,7 @@ function NavLinkItem({ link, textColor, fontSize, underline, dropdownBg, dropdow
 function NavbarSection({ data }: { data: Record<string, unknown> }) {
   const {
     logo_image_url, links, buttons, layout, logo_size, link_size, background_color, text_color,
-    link_underline, dropdown_background_color, dropdown_text_color, link_hover_background_color,
+    dropdown_background_color, link_hover_background_color, link_hover_text_color, link_hover_radius,
   } = normalizeNavbarData(data);
   const box = normalizeLayout(data._layout, LAYOUT_DEFAULTS.navbar);
   const style = {
@@ -821,8 +834,9 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
     <div className="flex flex-wrap items-center gap-6">
       {links.map((l, i) => (
         <NavLinkItem
-          key={i} link={l} textColor={text_color} fontSize={link_size} underline={link_underline}
-          dropdownBg={dropdown_background_color} dropdownText={dropdown_text_color} hoverBg={link_hover_background_color}
+          key={i} link={l} textColor={text_color} fontSize={link_size}
+          dropdownBg={dropdown_background_color} hoverBg={link_hover_background_color} hoverColor={link_hover_text_color}
+          hoverRadius={link_hover_radius}
         />
       ))}
       {buttons.length > 0 && (
