@@ -1696,8 +1696,16 @@ function TeamSection({ data }: { data: Record<string, unknown> }) {
   const t = normalizeTeamData(data);
   const hasHeader = (t.heading.enabled !== false && (t.heading.text || t.heading.html)) || (t.subheading.enabled !== false && t.subheading.text);
   const validMembers = t.members.filter((m) => m.name || m.photo_url);
+  // The ring is deliberately raised half above each card's own top edge
+  // (see TeamCard) — which means, unlike a normal in-flow element, it
+  // does NOT push the cards row itself down to make room. Without this,
+  // that protruding half just ate into whatever gap sat above the row,
+  // straight into the subheading's text. So the row gets its own
+  // explicit top margin sized to that protrusion, on top of (not
+  // instead of) the normal header-to-row gap.
+  const ringSize = t.avatar_size + 16;
   return (
-    <div className="flex flex-col items-center gap-10">
+    <div className="flex flex-col items-center gap-6">
       {hasHeader && (
         <div className="flex max-w-2xl flex-col items-center gap-3 text-center">
           <TextEl el={t.heading} as="h2" className="font-head" />
@@ -1705,7 +1713,7 @@ function TeamSection({ data }: { data: Record<string, unknown> }) {
         </div>
       )}
       {validMembers.length > 0 && (
-        <div className="flex flex-wrap justify-center gap-6">
+        <div className="flex flex-wrap justify-center gap-6" style={{ marginTop: ringSize / 2 }}>
           {validMembers.map((m, i) => (
             <TeamCard key={i} m={m} nameStyle={t.name_style} roleStyle={t.role_style} avatarSize={t.avatar_size} cardPadding={t.card_padding} cardMinWidth={t.card_min_width} />
           ))}
