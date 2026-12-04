@@ -349,24 +349,45 @@ function PositionGrid({ value, onChange }: { value: string; onChange: (v: string
  * own "Button position" control, so a button can be nudged away from
  * wherever it landed in the text flow the exact same way the whole
  * heading/subheading block can be nudged from its anchor point. */
-function NudgeSliders({ offsetX, offsetY, onChange, range = 150 }: {
+/** The slider's own min/max is just a comfortable drag range for the
+ * common case — it used to be the ONLY way to set this (capped at
+ * ±150px), which left no way to nudge a button further than that even
+ * when the gap it actually needed to close (e.g. an independently-
+ * positioned button anchored center/bottom that needs to reach all the
+ * way over to a left-aligned heading on a wide banner) was bigger than
+ * that. The number field next to each slider takes any value — drag
+ * for the common case, type for anything the slider's range doesn't
+ * reach. */
+function NudgeSliders({ offsetX, offsetY, onChange, range = 300 }: {
   offsetX: number; offsetY: number; onChange: (patch: { offset_x?: number; offset_y?: number }) => void; range?: number;
 }) {
   return (
     <div className="flex flex-1 flex-col gap-2">
       <div>
-        <Label className="mb-1 block text-[11px] text-ink-faint">Nudge left / right ({offsetX}px)</Label>
-        <input
-          type="range" min={-range} max={range} value={offsetX}
-          onChange={(e) => onChange({ offset_x: Number(e.target.value) })} className="w-full"
-        />
+        <Label className="mb-1 block text-[11px] text-ink-faint">Nudge left / right</Label>
+        <div className="flex items-center gap-2">
+          <input
+            type="range" min={-range} max={range} value={Math.max(-range, Math.min(range, offsetX))}
+            onChange={(e) => onChange({ offset_x: Number(e.target.value) })} className="w-full"
+          />
+          <Input
+            type="number" value={offsetX} onChange={(e) => onChange({ offset_x: e.target.value === "" ? 0 : Number(e.target.value) })}
+            className="h-8 w-20 shrink-0 text-[12px]"
+          />
+        </div>
       </div>
       <div>
-        <Label className="mb-1 block text-[11px] text-ink-faint">Nudge up / down ({offsetY}px)</Label>
-        <input
-          type="range" min={-range} max={range} value={offsetY}
-          onChange={(e) => onChange({ offset_y: Number(e.target.value) })} className="w-full"
-        />
+        <Label className="mb-1 block text-[11px] text-ink-faint">Nudge up / down</Label>
+        <div className="flex items-center gap-2">
+          <input
+            type="range" min={-range} max={range} value={Math.max(-range, Math.min(range, offsetY))}
+            onChange={(e) => onChange({ offset_y: Number(e.target.value) })} className="w-full"
+          />
+          <Input
+            type="number" value={offsetY} onChange={(e) => onChange({ offset_y: e.target.value === "" ? 0 : Number(e.target.value) })}
+            className="h-8 w-20 shrink-0 text-[12px]"
+          />
+        </div>
       </div>
     </div>
   );
@@ -559,10 +580,16 @@ function ButtonStyleFields({ label = "Button", value, onChange, allowIndependent
 
           {showPosition && (allowIndependentPosition ? (
             <div className="rounded-md border border-line-soft p-3">
-              <div className="mb-2 flex items-center justify-between">
+              <div className="mb-1 flex items-center justify-between">
                 <Label className="text-[11.5px] text-ink-soft">Follow heading/subheading position</Label>
                 <Switch checked={value.follow_text !== false} onCheckedChange={(v) => onChange({ follow_text: v })} />
               </div>
+              <p className="mb-2 text-[11px] text-ink-faint">
+                On: the button sits right after the subheading, in the same column — it starts at exactly the
+                same left/right position as the heading and subheading with no nudge needed. Off: the button gets
+                its own independent anchor anywhere on the banner, which may need a bigger nudge to reach a
+                position the heading/subheading block isn't at.
+              </p>
               {value.follow_text !== false ? (
                 <NudgeSliders
                   offsetX={value.offset_x ?? 0} offsetY={value.offset_y ?? 0}
