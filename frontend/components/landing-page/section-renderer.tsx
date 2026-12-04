@@ -24,7 +24,7 @@
  * a small change instead of a new system each time.
  */
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { Mail, Phone, ChevronDown } from "lucide-react";
 import type { LandingPageSection } from "@/lib/types";
@@ -71,6 +71,17 @@ export interface ButtonStyle extends TextStyle {
   bg_color?: string;
   radius?: number; // px; 999+ reads as a pill
   padding?: "sm" | "md" | "lg" | "xl";
+  // An outline/bordered look (e.g. a white/transparent button with just
+  // a colored ring) — border_width 0 (the default) renders no border at
+  // all, same as before this existed.
+  border_color?: string;
+  border_width?: number; // px
+  // Optional hover swap — e.g. an outline button (white bg, blue text/
+  // border) that becomes solid (blue bg, white text) on hover. Left
+  // unset, the button looks exactly as it does today with no hover
+  // color change at all.
+  hover_bg_color?: string;
+  hover_color?: string;
   // A small nudge (relative to wherever the button falls in the normal
   // text flow, right after the subheading) — kept for the common case of
   // just pulling it a bit off from there. offset_x/offset_y only move it;
@@ -347,6 +358,10 @@ export function normalizeButtonStyle(raw: unknown, pxDefault: number, colorDefau
     bg_color: typeof obj.bg_color === "string" ? obj.bg_color : "#3D5AFE",
     radius: typeof obj.radius === "number" ? obj.radius : 10,
     padding,
+    border_color: typeof obj.border_color === "string" ? obj.border_color : undefined,
+    border_width: typeof obj.border_width === "number" ? obj.border_width : 0,
+    hover_bg_color: typeof obj.hover_bg_color === "string" ? obj.hover_bg_color : undefined,
+    hover_color: typeof obj.hover_color === "string" ? obj.hover_color : undefined,
     offset_x: typeof obj.offset_x === "number" ? obj.offset_x : 0,
     offset_y: typeof obj.offset_y === "number" ? obj.offset_y : 0,
     follow_text: obj.follow_text !== false,
@@ -419,14 +434,30 @@ const JUSTIFY: Record<string, string> = { left: "justify-start", center: "justif
  * with a centered button. */
 export function ButtonEl({ btn, className }: { btn: ButtonStyle; className?: string }) {
   if (btn.enabled === false || !btn.text) return null;
+  // Hover is an actual color swap (not just opacity) so an outline
+  // button (white bg, colored border/text) can become solid (colored
+  // bg, white text) the way a "Login" pill usually does — only kicks in
+  // when the admin actually set a hover color; otherwise this behaves
+  // exactly like before (static colors, no hover effect).
+  const hasHover = !!(btn.hover_bg_color || btn.hover_color);
+  // Always called (never conditionally) to keep this a valid hook call
+  // regardless of hasHover — just left unused when there's no hover
+  // color to switch to.
+  const [hovered, setHovered] = useState(false);
+  const showHover = hasHover && hovered;
   const anchor = (
     <a
       href={btn.url || "/login"}
-      className={`inline-block font-medium ${PADDING[btn.padding ?? "md"]}`}
+      className={`inline-block font-medium transition-colors ${PADDING[btn.padding ?? "md"]}`}
+      onMouseEnter={hasHover ? () => setHovered(true) : undefined}
+      onMouseLeave={hasHover ? () => setHovered(false) : undefined}
       style={{
-        backgroundColor: btn.bg_color || "#3D5AFE",
-        color: btn.color || "#FFFFFF",
+        backgroundColor: showHover ? (btn.hover_bg_color ?? btn.bg_color ?? "#3D5AFE") : (btn.bg_color || "#3D5AFE"),
+        color: showHover ? (btn.hover_color ?? btn.color ?? "#FFFFFF") : (btn.color || "#FFFFFF"),
         borderRadius: `${btn.radius ?? 10}px`,
+        borderWidth: btn.border_width ? `${btn.border_width}px` : undefined,
+        borderStyle: btn.border_width ? "solid" : undefined,
+        borderColor: btn.border_color || undefined,
         fontSize: btn.font_size ? `${btn.font_size}px` : undefined,
         fontWeight: btn.bold ? 700 : 500,
         fontStyle: btn.italic ? "italic" : undefined,
@@ -480,6 +511,10 @@ export interface NavbarData {
   link_underline?: NavLinkUnderline;
   dropdown_background_color?: string;
   dropdown_text_color?: string;
+  // A pill-shaped highlight behind a link/dropdown-trigger/submenu-item
+  // on hover (light gray, light blue, whatever the Org Admin picks) —
+  // on top of (not instead of) the existing hover:opacity-70 fade.
+  link_hover_background_color?: string;
 }
 
 /** Legacy sm/md/lg presets (before these were plain px numbers) map to
@@ -503,7 +538,8 @@ function normalizeNavbarLink(raw: unknown): NavbarLink {
  * colors) rather than needing a backfill; a logo_size/link_size saved
  * as the old sm/md/lg preset is converted to the matching px number. */
 export function normalizeNavbarData(data: Record<string, unknown>): Required<Pick<NavbarData,
-  "links" | "buttons" | "layout" | "logo_size" | "link_size" | "background_color" | "text_color" | "link_underline" | "dropdown_background_color" | "dropdown_text_color"
+  "links" | "buttons" | "layout" | "logo_size" | "link_size" | "background_color" | "text_color" | "link_underline" |
+  "dropdown_background_color" | "dropdown_text_color" | "link_hover_background_color"
 >> & NavbarData {
   const legacyLogoSize = typeof data.logo_size === "string" ? LEGACY_LOGO_PX[data.logo_size] : undefined;
   const legacyLinkSize = typeof data.link_size === "string" ? LEGACY_LINK_PX[data.link_size] : undefined;
@@ -520,6 +556,7 @@ export function normalizeNavbarData(data: Record<string, unknown>): Required<Pic
     link_underline: data.link_underline === "hover" || data.link_underline === "always" ? data.link_underline : "none",
     dropdown_background_color: typeof data.dropdown_background_color === "string" ? data.dropdown_background_color : "#FFFFFF",
     dropdown_text_color: typeof data.dropdown_text_color === "string" ? data.dropdown_text_color : "#14142B",
+    link_hover_background_color: typeof data.link_hover_background_color === "string" ? data.link_hover_background_color : "#F2F2F7",
   };
 }
 
@@ -677,54 +714,66 @@ const NAV_UNDERLINE_CLASS: Record<NavLinkUnderline, string> = {
   always: "underline underline-offset-4",
 };
 
+/** A pill-shaped hover highlight (background fades in behind the text,
+ * not just opacity) — shared by the top-level link, the dropdown
+ * trigger and every submenu item so all three get the same feel. Only
+ * actually shows a background on hover when `hoverBg` is set; with it
+ * unset this is just a plain hover:opacity-70 link, same as before this
+ * existed. */
+function HoverPill({ href, onClick, color, fontSize, hoverBg, underline, className, children }: {
+  href?: string; onClick?: () => void; color: string; fontSize?: number; hoverBg?: string;
+  underline?: NavLinkUnderline; className?: string; children: ReactNode;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const common = {
+    className: `inline-flex items-center gap-1 rounded-full px-3 py-1.5 transition-colors ${!hoverBg ? "hover:opacity-70" : ""} ${underline ? NAV_UNDERLINE_CLASS[underline] : ""} ${className ?? ""}`,
+    style: { color, fontSize, backgroundColor: hoverBg && hovered ? hoverBg : undefined } as CSSProperties,
+    onMouseEnter: () => setHovered(true),
+    onMouseLeave: () => setHovered(false),
+  };
+  if (onClick && !href) {
+    return <button type="button" onClick={onClick} {...common}>{children}</button>;
+  }
+  return <a href={href} onClick={onClick} {...common}>{children}</a>;
+}
+
 /** One top-level nav link — a plain link, or (when it has children) a
  * click-to-open dropdown with its own background/text color panel.
  * Click (not hover) so it works the same on touch as with a mouse, same
  * as every other interactive bit in this file. */
-function NavLinkItem({ link, textColor, fontSize, underline, dropdownBg, dropdownText }: {
+function NavLinkItem({ link, textColor, fontSize, underline, dropdownBg, dropdownText, hoverBg }: {
   link: NavbarLink; textColor: string; fontSize: number; underline: NavLinkUnderline;
-  dropdownBg: string; dropdownText: string;
+  dropdownBg: string; dropdownText: string; hoverBg: string;
 }) {
   const [open, setOpen] = useState(false);
   const hasChildren = !!link.children?.length;
 
   if (!hasChildren) {
     return (
-      <a
-        href={link.url}
-        className={`inline-flex items-center hover:opacity-70 ${NAV_UNDERLINE_CLASS[underline]}`}
-        style={{ color: textColor, fontSize }}
-      >
+      <HoverPill href={link.url} color={textColor} fontSize={fontSize} hoverBg={hoverBg} underline={underline}>
         {link.label}
-      </a>
+      </HoverPill>
     );
   }
 
   return (
     <div className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className={`inline-flex items-center gap-1 hover:opacity-70 ${NAV_UNDERLINE_CLASS[underline]}`}
-        style={{ color: textColor, fontSize }}
-      >
+      <HoverPill onClick={() => setOpen((v) => !v)} color={textColor} fontSize={fontSize} hoverBg={hoverBg} underline={underline}>
         {link.label}
         <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
+      </HoverPill>
       {open && (
         <div
           className="absolute left-0 top-full z-20 mt-2 min-w-[180px] rounded-lg border border-line-soft p-1.5 shadow-lg"
           style={{ backgroundColor: dropdownBg }}
         >
           {link.children!.map((c, i) => (
-            <a
-              key={i} href={c.url}
-              className="block rounded-md px-3 py-2 text-sm hover:opacity-70"
-              style={{ color: dropdownText }}
-              onClick={() => setOpen(false)}
+            <HoverPill
+              key={i} href={c.url} onClick={() => setOpen(false)} color={dropdownText} hoverBg={hoverBg}
+              className="!justify-start !rounded-md !px-3 !py-2 text-sm"
             >
               {c.label}
-            </a>
+            </HoverPill>
           ))}
         </div>
       )}
@@ -735,7 +784,7 @@ function NavLinkItem({ link, textColor, fontSize, underline, dropdownBg, dropdow
 function NavbarSection({ data }: { data: Record<string, unknown> }) {
   const {
     logo_image_url, links, buttons, layout, logo_size, link_size, background_color, text_color,
-    link_underline, dropdown_background_color, dropdown_text_color,
+    link_underline, dropdown_background_color, dropdown_text_color, link_hover_background_color,
   } = normalizeNavbarData(data);
   const box = normalizeLayout(data._layout, LAYOUT_DEFAULTS.navbar);
   const style = {
@@ -750,11 +799,21 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
   // from the Image spacing & size panel below, or because `height` alone
   // made a very wide/tall logo file render oddly stretched otherwise.
   // `shrink-0` keeps the flex row from squeezing it smaller than that.
+  //
+  // imageBoxStyle(imgBox) is spread FIRST, then height/width are set
+  // explicitly afterward — imageBoxStyle always returns a height/width
+  // key (even `undefined` when the admin hasn't set one), and spreading
+  // it last would silently wipe out logo_size with that undefined
+  // (that's exactly what made the logo render at its huge native size
+  // instead of logo_size — a spread's own `undefined` value still wins
+  // over a key set earlier). imgBox.height/width (when the admin *did*
+  // set one in the Image spacing & size panel) still take priority over
+  // the plain logo_size field.
   const logo = logo_image_url ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={logo_image_url} alt="" className="block shrink-0 object-contain"
-      style={{ height: logo_size, width: "auto", ...imageBoxStyle(imgBox) }}
+      style={{ ...imageBoxStyle(imgBox), height: imgBox.height || logo_size, width: imgBox.width || "auto" }}
     />
   ) : <span />;
 
@@ -763,7 +822,7 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
       {links.map((l, i) => (
         <NavLinkItem
           key={i} link={l} textColor={text_color} fontSize={link_size} underline={link_underline}
-          dropdownBg={dropdown_background_color} dropdownText={dropdown_text_color}
+          dropdownBg={dropdown_background_color} dropdownText={dropdown_text_color} hoverBg={link_hover_background_color}
         />
       ))}
       {buttons.length > 0 && (

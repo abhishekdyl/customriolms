@@ -520,6 +520,43 @@ function ButtonStyleFields({ label = "Button", value, onChange, allowIndependent
               </div>
             </div>
           </div>
+
+          {/* Border — width 0 (default) renders no border at all, same
+              as before this existed; set a width to get an outline/
+              bordered look (e.g. a white button with just a colored
+              ring around it). */}
+          <div className="flex flex-wrap items-end gap-3">
+            <NumberField label="Border width" value={value.border_width ?? 0} onChange={(v) => onChange({ border_width: v })} min={0} max={8} suffix="px" />
+            <ColorField label="Border color" value={value.border_color ?? "#3D5AFE"} onChange={(v) => onChange({ border_color: v })} />
+            <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ border_width: 1, border_color: value.bg_color ?? "#3D5AFE", bg_color: "#FFFFFF", color: value.bg_color ?? "#3D5AFE" })}>
+              Make outline
+            </Button>
+          </div>
+
+          {/* Hover — left blank, the button looks exactly as above with
+              no hover change at all. Set either to get a hover swap
+              (e.g. an outline button that becomes solid on hover). */}
+          <div className="rounded-md border border-line-soft p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <Label className="text-[11.5px] text-ink-soft">On hover (optional)</Label>
+              {(value.hover_bg_color || value.hover_color) && (
+                <button type="button" onClick={() => onChange({ hover_bg_color: undefined, hover_color: undefined })} className="text-[11px] text-ink-faint hover:text-danger">
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-end gap-3">
+              <ColorField label="Hover background" value={value.hover_bg_color ?? value.bg_color ?? "#3D5AFE"} onChange={(v) => onChange({ hover_bg_color: v })} />
+              <ColorField label="Hover text color" value={value.hover_color ?? value.color ?? "#FFFFFF"} onChange={(v) => onChange({ hover_color: v })} />
+              <Button
+                type="button" variant="ghost" size="sm"
+                onClick={() => onChange({ hover_bg_color: value.color ?? "#FFFFFF", hover_color: value.bg_color ?? "#3D5AFE" })}
+              >
+                Invert on hover
+              </Button>
+            </div>
+          </div>
+
           {showPosition && (allowIndependentPosition ? (
             <div className="rounded-md border border-line-soft p-3">
               <div className="mb-2 flex items-center justify-between">
@@ -730,6 +767,7 @@ function SectionFields({ type, data, onChange }: {
                 { value: "always", label: "Always on" },
               ]}
             />
+            <ColorField label="Link hover background" value={nav.link_hover_background_color} onChange={(v) => onChange({ link_hover_background_color: v })} />
           </div>
 
           <div className="rounded-md border border-line-soft p-3">
