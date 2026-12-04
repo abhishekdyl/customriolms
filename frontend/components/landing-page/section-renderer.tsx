@@ -26,7 +26,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import dynamic from "next/dynamic";
-import { Mail, Phone } from "lucide-react";
+import { Mail, Phone, ChevronDown } from "lucide-react";
 import type { LandingPageSection } from "@/lib/types";
 // Same video player the course module player uses (app/[org]/(learner)/
 // learn/courses/[id]/page.tsx) — one consistent playback experience/UI
@@ -454,38 +454,72 @@ export interface HeroImage {
 export interface NavbarLink {
   label: string;
   url: string;
+  // One level of dropdown sub-links under this link ("Services ▼" style
+  // submenu) — a link with children renders with a chevron and opens a
+  // panel of its own instead of (or as well as) navigating its own url.
+  children?: NavbarLink[];
 }
+export type NavLinkUnderline = "none" | "hover" | "always";
 export interface NavbarData {
   logo_image_key?: string;
   logo_image_url?: string;
   links: NavbarLink[];
+  // Corner CTA buttons (Login / Sign up, etc.), rendered right after the
+  // links, in the same corner — full ButtonStyle each, same as every
+  // other section's button, so solid/outline-via-transparent-bg/pill
+  // (radius) are all just the normal button controls, not a new system.
+  buttons: ButtonStyle[];
   // "logo-left" (default) puts the logo left and links right; "logo-center"
   // stacks the logo centered above a centered link row; "logo-right"
   // mirrors the default with links on the left instead.
   layout?: "logo-left" | "logo-center" | "logo-right";
-  logo_size?: "sm" | "md" | "lg";
-  link_size?: "sm" | "md" | "lg";
+  logo_size?: number; // px
+  link_size?: number; // px
   background_color?: string;
   text_color?: string;
+  link_underline?: NavLinkUnderline;
+  dropdown_background_color?: string;
+  dropdown_text_color?: string;
 }
 
-const LOGO_HEIGHT: Record<string, string> = { sm: "h-6", md: "h-8", lg: "h-11" };
-const LINK_TEXT_SIZE: Record<string, string> = { sm: "text-xs", md: "text-[13.5px]", lg: "text-base" };
+/** Legacy sm/md/lg presets (before these were plain px numbers) map to
+ * roughly the same sizes they used to render at, so an old navbar keeps
+ * its current look instead of jumping to a new default. */
+const LEGACY_LOGO_PX: Record<string, number> = { sm: 24, md: 32, lg: 44 };
+const LEGACY_LINK_PX: Record<string, number> = { sm: 12, md: 13.5, lg: 16 };
+
+function normalizeNavbarLink(raw: unknown): NavbarLink {
+  const obj = (raw ?? {}) as Record<string, unknown>;
+  return {
+    label: typeof obj.label === "string" ? obj.label : "",
+    url: typeof obj.url === "string" ? obj.url : "",
+    children: Array.isArray(obj.children) ? (obj.children as unknown[]).map(normalizeNavbarLink) : undefined,
+  };
+}
 
 /** Same on-the-fly-migration idea as the other normalizers — a navbar
  * saved before layout/color/size controls existed just gets this
  * editor's defaults (logo left, links right, app's own ink/paper
- * colors) rather than needing a backfill. */
-export function normalizeNavbarData(data: Record<string, unknown>): Required<Pick<NavbarData, "links" | "layout" | "logo_size" | "link_size" | "background_color" | "text_color">> & NavbarData {
+ * colors) rather than needing a backfill; a logo_size/link_size saved
+ * as the old sm/md/lg preset is converted to the matching px number. */
+export function normalizeNavbarData(data: Record<string, unknown>): Required<Pick<NavbarData,
+  "links" | "buttons" | "layout" | "logo_size" | "link_size" | "background_color" | "text_color" | "link_underline" | "dropdown_background_color" | "dropdown_text_color"
+>> & NavbarData {
+  const legacyLogoSize = typeof data.logo_size === "string" ? LEGACY_LOGO_PX[data.logo_size] : undefined;
+  const legacyLinkSize = typeof data.link_size === "string" ? LEGACY_LINK_PX[data.link_size] : undefined;
   return {
     logo_image_key: typeof data.logo_image_key === "string" ? data.logo_image_key : undefined,
     logo_image_url: typeof data.logo_image_url === "string" ? data.logo_image_url : undefined,
-    links: Array.isArray(data.links) ? (data.links as NavbarLink[]) : [],
+    links: Array.isArray(data.links) ? (data.links as unknown[]).map(normalizeNavbarLink) : [],
+    buttons: Array.isArray(data.buttons) ? (data.buttons as unknown[]).map((b) => normalizeButtonStyle(b, 14, "#FFFFFF")) : [],
     layout: (data.layout as NavbarData["layout"]) ?? "logo-left",
-    logo_size: (data.logo_size as NavbarData["logo_size"]) ?? "md",
-    link_size: (data.link_size as NavbarData["link_size"]) ?? "md",
+    logo_size: typeof data.logo_size === "number" ? data.logo_size : (legacyLogoSize ?? 32),
+    link_size: typeof data.link_size === "number" ? data.link_size : (legacyLinkSize ?? 13.5),
     background_color: typeof data.background_color === "string" ? data.background_color : "#FFFFFF",
     text_color: typeof data.text_color === "string" ? data.text_color : "#4E4B66",
+    link_underline: data.link_underline === "hover" || data.link_underline === "always" ? data.link_underline : "none",
+    dropdown_background_color: typeof data.dropdown_background_color === "string" ? data.dropdown_background_color : "#FFFFFF",
+    dropdown_text_color: typeof data.dropdown_text_color === "string" ? data.dropdown_text_color : "#14142B",
   };
 }
 
@@ -637,8 +671,72 @@ function FeatureSection({ data }: { data: Record<string, unknown> }) {
   );
 }
 
+const NAV_UNDERLINE_CLASS: Record<NavLinkUnderline, string> = {
+  none: "",
+  hover: "hover:underline underline-offset-4",
+  always: "underline underline-offset-4",
+};
+
+/** One top-level nav link — a plain link, or (when it has children) a
+ * click-to-open dropdown with its own background/text color panel.
+ * Click (not hover) so it works the same on touch as with a mouse, same
+ * as every other interactive bit in this file. */
+function NavLinkItem({ link, textColor, fontSize, underline, dropdownBg, dropdownText }: {
+  link: NavbarLink; textColor: string; fontSize: number; underline: NavLinkUnderline;
+  dropdownBg: string; dropdownText: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const hasChildren = !!link.children?.length;
+
+  if (!hasChildren) {
+    return (
+      <a
+        href={link.url}
+        className={`inline-flex items-center hover:opacity-70 ${NAV_UNDERLINE_CLASS[underline]}`}
+        style={{ color: textColor, fontSize }}
+      >
+        {link.label}
+      </a>
+    );
+  }
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={`inline-flex items-center gap-1 hover:opacity-70 ${NAV_UNDERLINE_CLASS[underline]}`}
+        style={{ color: textColor, fontSize }}
+      >
+        {link.label}
+        <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div
+          className="absolute left-0 top-full z-20 mt-2 min-w-[180px] rounded-lg border border-line-soft p-1.5 shadow-lg"
+          style={{ backgroundColor: dropdownBg }}
+        >
+          {link.children!.map((c, i) => (
+            <a
+              key={i} href={c.url}
+              className="block rounded-md px-3 py-2 text-sm hover:opacity-70"
+              style={{ color: dropdownText }}
+              onClick={() => setOpen(false)}
+            >
+              {c.label}
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function NavbarSection({ data }: { data: Record<string, unknown> }) {
-  const { logo_image_url, links, layout, logo_size, link_size, background_color, text_color } = normalizeNavbarData(data);
+  const {
+    logo_image_url, links, buttons, layout, logo_size, link_size, background_color, text_color,
+    link_underline, dropdown_background_color, dropdown_text_color,
+  } = normalizeNavbarData(data);
   const box = normalizeLayout(data._layout, LAYOUT_DEFAULTS.navbar);
   const style = {
     ...outerLayoutStyle(box, background_color),
@@ -649,16 +747,22 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
   const imgBox = normalizeImageBox(data._image_layout);
   const logo = logo_image_url ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={logo_image_url} alt="" className={LOGO_HEIGHT[logo_size]} style={imageBoxStyle(imgBox)} />
+    <img src={logo_image_url} alt="" style={{ height: logo_size, ...imageBoxStyle(imgBox) }} />
   ) : <span />;
 
   const linkRow = (
     <div className="flex flex-wrap items-center gap-6">
       {links.map((l, i) => (
-        <a key={i} href={l.url} className={`${LINK_TEXT_SIZE[link_size]} hover:opacity-70`} style={{ color: text_color }}>
-          {l.label}
-        </a>
+        <NavLinkItem
+          key={i} link={l} textColor={text_color} fontSize={link_size} underline={link_underline}
+          dropdownBg={dropdown_background_color} dropdownText={dropdown_text_color}
+        />
       ))}
+      {buttons.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          {buttons.map((b, i) => <ButtonEl key={i} btn={b} />)}
+        </div>
+      )}
     </div>
   );
 

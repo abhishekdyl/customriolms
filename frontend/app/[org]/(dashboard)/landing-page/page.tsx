@@ -485,8 +485,8 @@ function TextStyleFields({ label, value, onChange }: {
  * corner radius (0 = square corners, a large number = a pill). Drop
  * this into any section that needs an optional CTA — that's the whole
  * mechanism for "add a button here", no new per-section system needed. */
-function ButtonStyleFields({ label = "Button", value, onChange, allowIndependentPosition }: {
-  label?: string; value: ButtonStyle; onChange: (patch: Partial<ButtonStyle>) => void; allowIndependentPosition?: boolean;
+function ButtonStyleFields({ label = "Button", value, onChange, allowIndependentPosition, showPosition = true }: {
+  label?: string; value: ButtonStyle; onChange: (patch: Partial<ButtonStyle>) => void; allowIndependentPosition?: boolean; showPosition?: boolean;
 }) {
   return (
     <div className="rounded-md border border-line-soft p-3">
@@ -520,7 +520,7 @@ function ButtonStyleFields({ label = "Button", value, onChange, allowIndependent
               </div>
             </div>
           </div>
-          {allowIndependentPosition ? (
+          {showPosition && (allowIndependentPosition ? (
             <div className="rounded-md border border-line-soft p-3">
               <div className="mb-2 flex items-center justify-between">
                 <Label className="text-[11.5px] text-ink-soft">Follow heading/subheading position</Label>
@@ -557,7 +557,7 @@ function ButtonStyleFields({ label = "Button", value, onChange, allowIndependent
                 onChange={(patch) => onChange(patch)}
               />
             </div>
-          )}
+          ))}
         </div>
       )}
     </div>
@@ -712,19 +712,32 @@ function SectionFields({ type, data, onChange }: {
           />
 
           <div className="grid grid-cols-2 gap-3">
-            <SelectField
-              label="Logo size" value={nav.logo_size} onChange={(v) => onChange({ logo_size: v })}
-              options={[{ value: "sm", label: "Small" }, { value: "md", label: "Medium" }, { value: "lg", label: "Large" }]}
-            />
-            <SelectField
-              label="Link text size" value={nav.link_size} onChange={(v) => onChange({ link_size: v })}
-              options={[{ value: "sm", label: "Small" }, { value: "md", label: "Medium" }, { value: "lg", label: "Large" }]}
-            />
+            <NumberField label="Logo size" value={nav.logo_size} onChange={(v) => onChange({ logo_size: v })} min={12} max={120} suffix="px" />
+            <NumberField label="Link text size" value={nav.link_size} onChange={(v) => onChange({ link_size: v })} min={8} max={40} suffix="px" />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <ColorField label="Background color" value={nav.background_color} onChange={(v) => onChange({ background_color: v })} />
             <ColorField label="Link text color" value={nav.text_color} onChange={(v) => onChange({ text_color: v })} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <SelectField
+              label="Link underline" value={nav.link_underline} onChange={(v) => onChange({ link_underline: v })}
+              options={[
+                { value: "none", label: "None" },
+                { value: "hover", label: "On hover" },
+                { value: "always", label: "Always on" },
+              ]}
+            />
+          </div>
+
+          <div className="rounded-md border border-line-soft p-3">
+            <Label className="mb-2 block text-[11.5px] text-ink-soft">Submenu (dropdown) panel</Label>
+            <div className="grid grid-cols-2 gap-3">
+              <ColorField label="Background" value={nav.dropdown_background_color} onChange={(v) => onChange({ dropdown_background_color: v })} />
+              <ColorField label="Text color" value={nav.dropdown_text_color} onChange={(v) => onChange({ dropdown_text_color: v })} />
+            </div>
           </div>
 
           <div>
@@ -735,10 +748,40 @@ function SectionFields({ type, data, onChange }: {
               addLabel="Add link"
               onChange={(links) => onChange({ links })}
               renderRow={(item, setItem) => (
-                <div className="grid grid-cols-2 gap-2">
-                  <Input value={item.label} onChange={(e) => setItem({ label: e.target.value })} placeholder="Label" />
-                  <Input value={item.url} onChange={(e) => setItem({ url: e.target.value })} placeholder="/courses or https://…" />
+                <div className="flex flex-col gap-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input value={item.label} onChange={(e) => setItem({ label: e.target.value })} placeholder="Label" />
+                    <Input value={item.url} onChange={(e) => setItem({ url: e.target.value })} placeholder="/courses or https://…" />
+                  </div>
+                  <div>
+                    <Label className="mb-1 block text-[11px] text-ink-faint">Submenu (optional — shows a ▼ when it has items)</Label>
+                    <RepeatingList
+                      items={item.children ?? []}
+                      empty={{ label: "", url: "" }}
+                      addLabel="Add submenu link"
+                      onChange={(children) => setItem({ children })}
+                      renderRow={(child, setChild) => (
+                        <div className="grid grid-cols-2 gap-2">
+                          <Input value={child.label} onChange={(e) => setChild({ label: e.target.value })} placeholder="Label" />
+                          <Input value={child.url} onChange={(e) => setChild({ url: e.target.value })} placeholder="/courses or https://…" />
+                        </div>
+                      )}
+                    />
+                  </div>
                 </div>
+              )}
+            />
+          </div>
+
+          <div>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">Corner buttons (Login, Sign up, etc.)</Label>
+            <RepeatingList
+              items={nav.buttons}
+              empty={{ text: "Login", url: "/login" }}
+              addLabel="Add button"
+              onChange={(buttons) => onChange({ buttons })}
+              renderRow={(item, setItem) => (
+                <ButtonStyleFields label="Button" value={item} onChange={(patch) => setItem(patch)} showPosition={false} />
               )}
             />
           </div>
