@@ -2046,11 +2046,11 @@ function FooterBottomBar({ f }: { f: FooterData; }) {
       <span style={miniTextStyleCss(f.text_style)}>{f.copyright}</span>
       {hasSponsor && (
         <div className="flex items-center gap-2 rounded-md bg-white/5 px-3 py-1.5">
+          {f.sponsor_label && <span style={miniTextStyleCss(f.text_style)}>{f.sponsor_label}</span>}
           {f.sponsor_logo_url && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={f.sponsor_logo_url} alt="" style={{ height: f.sponsor_logo_size }} className="object-contain" />
           )}
-          {f.sponsor_label && <span style={miniTextStyleCss(f.text_style)}>{f.sponsor_label}</span>}
         </div>
       )}
     </div>
@@ -2139,7 +2139,7 @@ function FooterColumns({ f }: { f: FooterData }) {
           lone tagline logo no longer ends up hugging one edge of a
           column that's much wider than it needs to be. */}
       <div className="flex w-full flex-wrap justify-between gap-10">
-        <div className="flex shrink-0 flex-col items-start gap-4 text-left" style={{ flex: "0 1 260px" }}>
+        <div className="flex shrink-0 flex-col items-start gap-4 text-left" style={{ flex: "0 1 380px" }}>
           {f.brand_logo_url && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={f.brand_logo_url} alt="" style={{ height: f.brand_logo_size }} className="object-contain" />
