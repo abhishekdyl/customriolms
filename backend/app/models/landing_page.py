@@ -43,6 +43,7 @@ class LandingPageSectionType(str, enum.Enum):
     GALLERY = "gallery"
     VIDEO = "video"
     TEAM = "team"
+    CURRICULUM = "curriculum"
 
 
 class LandingPageSection(Base):

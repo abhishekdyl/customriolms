@@ -754,7 +754,8 @@ export type LandingPageSectionType =
   | "faq"
   | "gallery"
   | "video"
-  | "team";
+  | "team"
+  | "curriculum";
 
 // `data`'s shape is deliberately untyped here — each of the 12 section
 // types has its own fields (and some, like gallery/testimonials/team,

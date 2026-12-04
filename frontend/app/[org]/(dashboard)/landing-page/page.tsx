@@ -36,7 +36,7 @@ import {
   SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeCtaData, normalizeTestimonialsData, normalizeStatsData, normalizeLayout, LAYOUT_DEFAULTS,
   normalizeImageBox, IMAGE_SECTION_TYPES, sectionDomId, normalizeButtonStyle, STATS_MAX_BUTTONS, STATS_MAX_ITEMS,
   normalizeLogoCloudData, LOGO_CLOUD_CAROUSEL_THRESHOLD, normalizeFaqData, normalizeGalleryData, GALLERY_TEMPLATES, normalizeVideoData, normalizeTeamData,
-  normalizeFooterData, FOOTER_TEMPLATES,
+  normalizeFooterData, FOOTER_TEMPLATES, normalizeCurriculumData, CURRICULUM_MAX_TRACKS,
 } from "@/components/landing-page/section-renderer";
 import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout, ImageBox, FooterColumnKind } from "@/components/landing-page/section-renderer";
 import { RichTextField } from "@/components/landing-page/rich-text-field";
@@ -54,6 +54,7 @@ const SECTION_LABELS: Record<LandingPageSectionType, string> = {
   gallery: "Image gallery",
   video: "Video section",
   team: "Team / About cards",
+  curriculum: "Curriculum (toggle tracks)",
 };
 
 // What a brand-new section of each type starts out with — just enough
@@ -91,6 +92,14 @@ const DEFAULT_DATA: Record<LandingPageSectionType, Record<string, unknown>> = {
   gallery: { images: [] },
   video: { heading: "", video_url: "" },
   team: { heading: "", members: [] },
+  curriculum: {
+    heading: { enabled: true, text: "The Curriculum", font_size: 32, color: "#14142B" },
+    subheading: { enabled: true, text: "", font_size: 16, color: "#4E4B66" },
+    tracks: [
+      { label: "Track 1", steps: [{ title: "", description: "" }, { title: "", description: "" }, { title: "", description: "" }] },
+      { label: "Track 2", steps: [{ title: "", description: "" }, { title: "", description: "" }, { title: "", description: "" }] },
+    ],
+  },
 };
 
 function field(data: Record<string, unknown>, key: string): string {
@@ -1503,6 +1512,91 @@ function SectionFields({ type, data, onChange }: {
                     <Input value={item.role} onChange={(e) => setItem({ role: e.target.value })} placeholder="Role" />
                   </div>
                   <ColorField label="Card accent color" value={item.accent_color ?? "#E8669E"} onChange={(v) => setItem({ accent_color: v })} />
+                </div>
+              )}
+            />
+          </div>
+        </div>
+      );
+    }
+
+    case "curriculum": {
+      const cur = normalizeCurriculumData(data);
+      const alignOptions = [{ value: "left", label: "Left" }, { value: "center", label: "Center" }, { value: "right", label: "Right" }];
+      return (
+        <div className="flex flex-col gap-4">
+          <TextStyleFields label="Heading" value={cur.heading} onChange={(patch) => onChange({ heading: { ...cur.heading, ...patch } })} />
+          <TextStyleFields label="Subheading" value={cur.subheading} onChange={(patch) => onChange({ subheading: { ...cur.subheading, ...patch } })} />
+
+          <div className="grid grid-cols-2 gap-3">
+            <ColorField label="Section background" value={cur.background_color} onChange={(v) => onChange({ background_color: v })} />
+            <ColorField label="Card background" value={cur.card_background_color} onChange={(v) => onChange({ card_background_color: v })} />
+            <ColorField label="Card border color" value={cur.card_border_color} onChange={(v) => onChange({ card_border_color: v })} />
+          </div>
+
+          <div className="rounded-md border border-line-soft p-3">
+            <Label className="mb-2 block text-[11.5px] text-ink-soft">Toggle buttons</Label>
+            <div className="grid grid-cols-2 gap-3">
+              <SelectField label="Position" value={cur.toggle_align} onChange={(v) => onChange({ toggle_align: v })} options={alignOptions} />
+              <NumberField label="Font size" value={cur.toggle_font_size} onChange={(v) => onChange({ toggle_font_size: v })} min={8} max={40} suffix="px" />
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <ColorField label="Active background" value={cur.toggle_active_bg_color} onChange={(v) => onChange({ toggle_active_bg_color: v })} />
+              <ColorField label="Active text" value={cur.toggle_active_text_color} onChange={(v) => onChange({ toggle_active_text_color: v })} />
+              <ColorField label="Inactive background" value={cur.toggle_inactive_bg_color} onChange={(v) => onChange({ toggle_inactive_bg_color: v })} />
+              <ColorField label="Inactive text / border" value={cur.toggle_inactive_text_color} onChange={(v) => onChange({ toggle_inactive_text_color: v })} />
+            </div>
+            <div className="mt-3 flex flex-wrap items-end gap-3">
+              <ColorField label="Border color (inactive)" value={cur.toggle_border_color} onChange={(v) => onChange({ toggle_border_color: v })} />
+              <NumberField label="Shape (corner radius)" value={cur.toggle_radius} onChange={(v) => onChange({ toggle_radius: v })} min={0} max={999} suffix="px" />
+              <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ toggle_radius: 999 })}>Pill</Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ toggle_radius: 0 })}>Square</Button>
+            </div>
+          </div>
+
+          <div className="rounded-md border border-line-soft p-3">
+            <Label className="mb-2 block text-[11.5px] text-ink-soft">Steps (each track shows its own 3 steps)</Label>
+            <div className="grid grid-cols-2 gap-3">
+              <SelectField label="Text alignment" value={cur.steps_align} onChange={(v) => onChange({ steps_align: v })} options={alignOptions} />
+              <SelectField label="Number badge alignment" value={cur.number_align} onChange={(v) => onChange({ number_align: v })} options={alignOptions} />
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <MiniStyleRow title="Step title" value={cur.step_title_style} onChange={(patch) => onChange({ step_title_style: { ...cur.step_title_style, ...patch } })} />
+              <MiniStyleRow title="Step description" value={cur.step_description_style} onChange={(patch) => onChange({ step_description_style: { ...cur.step_description_style, ...patch } })} />
+            </div>
+          </div>
+
+          <div>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">
+              Tracks ({cur.tracks.length}/{CURRICULUM_MAX_TRACKS}) — each is one toggle button, with its own 3 steps
+            </Label>
+            <RepeatingList
+              items={cur.tracks}
+              empty={{ label: "", steps: [{ title: "", description: "" }, { title: "", description: "" }, { title: "", description: "" }] }}
+              addLabel="Add track" maxItems={CURRICULUM_MAX_TRACKS}
+              onChange={(tracks) => onChange({ tracks })}
+              renderRow={(track, setTrack) => (
+                <div className="flex flex-col gap-2">
+                  <Input value={track.label} onChange={(e) => setTrack({ label: e.target.value })} placeholder="Toggle button label — e.g. Physician track" />
+                  <RepeatingList
+                    items={track.steps}
+                    empty={{ title: "", description: "" }}
+                    addLabel="Add step"
+                    onChange={(steps) => setTrack({ steps })}
+                    renderRow={(step, setStep) => (
+                      <div className="flex flex-col gap-2">
+                        <Input value={step.title} onChange={(e) => setStep({ title: e.target.value })} placeholder="Step title" />
+                        <textarea
+                          value={step.description}
+                          onChange={(e) => setStep({ description: e.target.value })}
+                          placeholder="Step description"
+                          rows={2}
+                          className="w-full rounded-md border border-line bg-surface px-2.5 py-2 text-[13px] outline-none focus-visible:border-primary"
+                        />
+                        <ColorField label="Number badge color (optional)" value={step.circle_color ?? "#E8972E"} onChange={(v) => setStep({ circle_color: v })} />
+                      </div>
+                    )}
+                  />
                 </div>
               )}
             />

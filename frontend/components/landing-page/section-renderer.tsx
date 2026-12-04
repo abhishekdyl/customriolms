@@ -155,6 +155,7 @@ export const LAYOUT_DEFAULTS: Record<string, { paddingY: number; paddingX: numbe
   video: { paddingY: 64, paddingX: 24, maxWidth: 768 },
   team: { paddingY: 64, paddingX: 24, maxWidth: 1120 },
   footer: { paddingY: 36, paddingX: 16, maxWidth: 1200 },
+  curriculum: { paddingY: 64, paddingX: 24, maxWidth: 1120 },
 };
 
 export function normalizeLayout(raw: unknown, defaults: { paddingY: number; paddingX: number; maxWidth?: number; minHeight?: number }): NormalizedLayout {
@@ -1287,6 +1288,178 @@ function FaqCategoryBlock({ cat, isFirst, questionStyle, answerStyle, categorySt
               <p className="mt-1" style={miniTextStyleCss(answerStyle)}>{q.answer}</p>
             </div>
           ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Curriculum
+
+export type HAlign = "left" | "center" | "right";
+const H_ALIGN_VALUES = new Set<HAlign>(["left", "center", "right"]);
+function normalizeHAlign(raw: unknown, fallback: HAlign): HAlign {
+  return H_ALIGN_VALUES.has(raw as HAlign) ? (raw as HAlign) : fallback;
+}
+// Cross-axis alignment (which edge each step's own content hugs) + the
+// matching text-align (so title/description, as plain blocks narrower
+// than the column, actually read as left/center/right rather than just
+// sitting flush left regardless of alignment).
+const ALIGN_ITEMS_TEXT: Record<HAlign, string> = {
+  left: "items-start text-left", center: "items-center text-center", right: "items-end text-right",
+};
+const ALIGN_JUSTIFY: Record<HAlign, string> = {
+  left: "justify-start", center: "justify-center", right: "justify-end",
+};
+
+export interface CurriculumStep {
+  title: string;
+  description: string;
+  // Defaults to CURRICULUM_DEFAULT_ACCENTS[index] when unset — same
+  // one-color-picked-per-item idea as Team's card accent, rather than
+  // forcing the Org Admin to pick a color for every single step.
+  circle_color?: string;
+}
+export interface CurriculumTrack {
+  label: string; // the toggle button's own text, e.g. "Physician track"
+  steps: CurriculumStep[];
+}
+export interface CurriculumData {
+  heading: TextStyle;
+  subheading: TextStyle;
+  // 2-3 toggle tracks — the Org Admin picks one at a time on the public
+  // page and that track's own 3 steps show; nothing stops 1 or 4+, but
+  // the builder caps the add button at 3 (see CURRICULUM_MAX_TRACKS)
+  // since that's what this was designed around.
+  tracks: CurriculumTrack[];
+  toggle_align: HAlign;
+  toggle_active_bg_color: string;
+  toggle_active_text_color: string;
+  toggle_inactive_bg_color: string;
+  toggle_inactive_text_color: string;
+  toggle_border_color: string;
+  toggle_radius: number; // px; 999+ reads as a pill, same convention as every button's own radius
+  toggle_font_size: number;
+  steps_align: HAlign; // the step title/description's own alignment
+  // The number badge's own alignment — independent of steps_align, so
+  // e.g. centered step text can still have its badge pushed to the end
+  // instead of also centered.
+  number_align: HAlign;
+  step_title_style: MiniTextStyle;
+  step_description_style: MiniTextStyle;
+  card_background_color: string;
+  card_border_color: string;
+  background_color: string;
+}
+
+export const CURRICULUM_MAX_TRACKS = 3;
+const CURRICULUM_DEFAULT_ACCENTS = ["#E8972E", "#2FB35B", "#2E8FEE"];
+
+function normalizeCurriculumStep(raw: unknown): CurriculumStep {
+  const obj = (raw ?? {}) as Record<string, unknown>;
+  return {
+    title: typeof obj.title === "string" ? obj.title : "",
+    description: typeof obj.description === "string" ? obj.description : "",
+    circle_color: typeof obj.circle_color === "string" ? obj.circle_color : undefined,
+  };
+}
+function normalizeCurriculumTrack(raw: unknown): CurriculumTrack {
+  const obj = (raw ?? {}) as Record<string, unknown>;
+  return {
+    label: typeof obj.label === "string" ? obj.label : "",
+    steps: Array.isArray(obj.steps) ? (obj.steps as unknown[]).map(normalizeCurriculumStep) : [],
+  };
+}
+
+export function normalizeCurriculumData(data: Record<string, unknown>): Required<Pick<CurriculumData,
+  "tracks" | "toggle_align" | "toggle_active_bg_color" | "toggle_active_text_color" | "toggle_inactive_bg_color" |
+  "toggle_inactive_text_color" | "toggle_border_color" | "toggle_radius" | "toggle_font_size" | "steps_align" |
+  "number_align" | "card_background_color" | "card_border_color" | "background_color"
+>> & { heading: TextStyle; subheading: TextStyle; step_title_style: NormalizedMiniTextStyle; step_description_style: NormalizedMiniTextStyle } {
+  const steps_align = normalizeHAlign(data.steps_align, "left");
+  return {
+    heading: normalizeTextStyle(data.heading, 32, "#14142B"),
+    subheading: normalizeTextStyle(data.subheading, 16, "#4E4B66"),
+    tracks: Array.isArray(data.tracks) ? (data.tracks as unknown[]).map(normalizeCurriculumTrack) : [],
+    toggle_align: normalizeHAlign(data.toggle_align, "left"),
+    toggle_active_bg_color: typeof data.toggle_active_bg_color === "string" ? data.toggle_active_bg_color : "#152B63",
+    toggle_active_text_color: typeof data.toggle_active_text_color === "string" ? data.toggle_active_text_color : "#FFFFFF",
+    toggle_inactive_bg_color: typeof data.toggle_inactive_bg_color === "string" ? data.toggle_inactive_bg_color : "#FFFFFF",
+    toggle_inactive_text_color: typeof data.toggle_inactive_text_color === "string" ? data.toggle_inactive_text_color : "#152B63",
+    toggle_border_color: typeof data.toggle_border_color === "string" ? data.toggle_border_color : "#152B63",
+    toggle_radius: typeof data.toggle_radius === "number" ? data.toggle_radius : 999,
+    toggle_font_size: typeof data.toggle_font_size === "number" ? data.toggle_font_size : 13.5,
+    steps_align,
+    // Defaults to following steps_align (so it looks sensible out of
+    // the box — left text with a left badge, etc.) until the Org Admin
+    // explicitly picks a different one.
+    number_align: normalizeHAlign(data.number_align, steps_align),
+    step_title_style: normalizeMiniTextStyle(data.step_title_style, 16, "#152B63", true),
+    step_description_style: normalizeMiniTextStyle(data.step_description_style, 13.5, "#4E4B66"),
+    card_background_color: typeof data.card_background_color === "string" ? data.card_background_color : "#FFFFFF",
+    card_border_color: typeof data.card_border_color === "string" ? data.card_border_color : "#E8B64A",
+    background_color: typeof data.background_color === "string" ? data.background_color : "#FFFFFF",
+  };
+}
+
+/** Toggle row picks which track's 3 steps show below it — plain local
+ * state (not stored), same as FaqCategoryBlock's own open/closed state
+ * above; always starts on the first track. */
+function CurriculumSection({ data }: { data: Record<string, unknown> }) {
+  const c = normalizeCurriculumData(data);
+  const [active, setActive] = useState(0);
+  const track = c.tracks[Math.min(active, c.tracks.length - 1)];
+
+  return (
+    <div className="flex flex-col gap-5">
+      <TextEl el={c.heading} as="h2" className="font-head" />
+      <TextEl el={c.subheading} as="p" />
+      {(c.tracks.length > 0 || track) && (
+        <div className="rounded-xl border p-6 sm:p-8" style={{ backgroundColor: c.card_background_color, borderColor: c.card_border_color }}>
+          {c.tracks.length > 0 && (
+            <div className={`mb-8 flex flex-wrap gap-3 ${ALIGN_JUSTIFY[c.toggle_align]}`}>
+              {c.tracks.map((t, i) => {
+                const isActive = i === active;
+                return (
+                  <button
+                    key={i} type="button" onClick={() => setActive(i)}
+                    className="font-medium transition-colors"
+                    style={{
+                      backgroundColor: isActive ? c.toggle_active_bg_color : c.toggle_inactive_bg_color,
+                      color: isActive ? c.toggle_active_text_color : c.toggle_inactive_text_color,
+                      borderRadius: `${c.toggle_radius}px`,
+                      border: `1.5px solid ${isActive ? c.toggle_active_bg_color : c.toggle_border_color}`,
+                      fontSize: c.toggle_font_size,
+                      padding: "10px 20px",
+                    }}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {track && track.steps.length > 0 && (
+            <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
+              {track.steps.map((s, i) => {
+                const accent = s.circle_color || CURRICULUM_DEFAULT_ACCENTS[i % CURRICULUM_DEFAULT_ACCENTS.length];
+                return (
+                  <div key={i} className={`flex flex-col gap-3 ${ALIGN_ITEMS_TEXT[c.steps_align]}`}>
+                    <div className={`flex w-full ${ALIGN_JUSTIFY[c.number_align]}`}>
+                      <div
+                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-xl font-bold"
+                        style={{ backgroundColor: `${accent}22`, color: accent }}
+                      >
+                        {i + 1}
+                      </div>
+                    </div>
+                    <div className="font-head" style={miniTextStyleCss(c.step_title_style)}>{s.title}</div>
+                    {s.description && <div style={miniTextStyleCss(c.step_description_style)}>{s.description}</div>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -2557,6 +2730,16 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
             )}
           </div>
         </footer>
+      );
+    }
+
+    case "curriculum": {
+      const c = normalizeCurriculumData(d);
+      const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.curriculum);
+      return (
+        <Shell as="section" layout={box} backgroundColor={c.background_color}>
+          <CurriculumSection data={d} />
+        </Shell>
       );
     }
   }
