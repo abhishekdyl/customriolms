@@ -1664,14 +1664,18 @@ function TeamCard({ m, nameStyle, roleStyle, avatarSize, cardPadding, cardMinWid
 }) {
   const { tint, ring } = teamAccentShades(m.accent_color);
   const ringSize = avatarSize + 16;
+  const gapBelowRing = 16;
   return (
     <div
-      className="flex flex-1 flex-col items-center rounded-2xl text-center"
-      style={{ backgroundColor: tint, minWidth: cardMinWidth, paddingLeft: cardPadding, paddingRight: cardPadding, paddingBottom: cardPadding, paddingTop: ringSize / 2 + 12 }}
+      className="relative flex flex-1 flex-col items-center rounded-2xl text-center"
+      style={{ backgroundColor: tint, minWidth: cardMinWidth, paddingLeft: cardPadding, paddingRight: cardPadding, paddingBottom: cardPadding, paddingTop: ringSize / 2 + gapBelowRing }}
     >
+      {/* Positioned so it's centered ON the card's own top edge — half
+          the ring sits above the card, half inside it — rather than
+          flush with or fully inside the top edge. */}
       <div
-        className="mb-3 flex shrink-0 items-center justify-center rounded-full"
-        style={{ width: ringSize, height: ringSize, backgroundColor: ring, marginTop: -(ringSize / 2 + 12) }}
+        className="absolute left-1/2 flex shrink-0 -translate-x-1/2 items-center justify-center rounded-full"
+        style={{ top: -ringSize / 2, width: ringSize, height: ringSize, backgroundColor: ring }}
       >
         <div className="flex items-center justify-center rounded-full bg-white p-1">
           {m.photo_url ? (
