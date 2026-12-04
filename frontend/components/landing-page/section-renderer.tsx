@@ -745,9 +745,17 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
   };
 
   const imgBox = normalizeImageBox(data._image_layout);
+  // `object-contain` (not the browser's default `fill`) so the logo keeps
+  // its own aspect ratio whenever a width also ends up applied — either
+  // from the Image spacing & size panel below, or because `height` alone
+  // made a very wide/tall logo file render oddly stretched otherwise.
+  // `shrink-0` keeps the flex row from squeezing it smaller than that.
   const logo = logo_image_url ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={logo_image_url} alt="" style={{ height: logo_size, ...imageBoxStyle(imgBox) }} />
+    <img
+      src={logo_image_url} alt="" className="block shrink-0 object-contain"
+      style={{ height: logo_size, width: "auto", ...imageBoxStyle(imgBox) }}
+    />
   ) : <span />;
 
   const linkRow = (
