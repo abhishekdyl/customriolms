@@ -2045,7 +2045,7 @@ function FooterBottomBar({ f }: { f: FooterData; }) {
     <div className="flex w-full flex-wrap items-center justify-between gap-3 border-t pt-5" style={{ borderColor: `${f.text_style.color}26` }}>
       <span style={miniTextStyleCss(f.text_style)}>{f.copyright}</span>
       {hasSponsor && (
-        <div className="flex items-center gap-2 rounded-md bg-white/5 px-3 py-1.5">
+        <div className="flex items-center gap-2">
           {f.sponsor_label && <span style={miniTextStyleCss(f.text_style)}>{f.sponsor_label}</span>}
           {f.sponsor_logo_url && (
             // eslint-disable-next-line @next/next/no-img-element
@@ -2132,13 +2132,15 @@ function FooterColumns({ f }: { f: FooterData }) {
           columns per row on a narrow screen on its own, with no need to
           know the column count up front — same convention as every
           other wrapping multi-item row in this file (Gallery, Logo
-          cloud, Team). `justify-between` on this row (rather than
-          letting each column grow) puts any left-over row width into
-          the gaps BETWEEN columns instead of stretching a column far
-          past its own content — a short "support mail" column or a
-          lone tagline logo no longer ends up hugging one edge of a
-          column that's much wider than it needs to be. */}
-      <div className="flex w-full flex-wrap justify-between gap-10">
+          cloud, Team). Columns don't grow (each keeps its own flex
+          basis), so they never stretch past their own content; and
+          `justify-start` (not `justify-between`) keeps them clustered
+          together with a normal gap-10 between them instead of being
+          spread to the row's far edges — with only 2-3 columns that
+          spread left a huge, lopsided gap in the middle, which is what
+          pushed a short column like "support mail" all the way to the
+          far right edge. */}
+      <div className="flex w-full flex-wrap justify-start gap-10">
         <div className="flex shrink-0 flex-col items-start gap-4 text-left" style={{ flex: "0 1 380px" }}>
           {f.brand_logo_url && (
             // eslint-disable-next-line @next/next/no-img-element
