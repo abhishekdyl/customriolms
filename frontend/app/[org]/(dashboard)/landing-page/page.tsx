@@ -894,6 +894,7 @@ function SectionFields({ type, data, onChange }: {
             <div className="grid grid-cols-2 gap-2"><MiniStyleRow title="Headings" value={ft.heading_style} onChange={(patch) => onChange({ heading_style: { ...ft.heading_style, ...patch } })} /></div>
             <div className="grid grid-cols-2 gap-2"><MiniStyleRow title="Body text" value={ft.text_style} onChange={(patch) => onChange({ text_style: { ...ft.text_style, ...patch } })} /></div>
             <div className="grid grid-cols-2 gap-2"><MiniStyleRow title="Links" value={ft.link_style} onChange={(patch) => onChange({ link_style: { ...ft.link_style, ...patch } })} /></div>
+            <div className="grid grid-cols-2 gap-2"><MiniStyleRow title="Contact info (email/phone)" value={ft.contact_style} onChange={(patch) => onChange({ contact_style: { ...ft.contact_style, ...patch } })} /></div>
           </div>
 
           {ft.template === "simple" && (

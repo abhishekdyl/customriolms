@@ -1895,6 +1895,7 @@ export interface FooterData {
   heading_style: NormalizedMiniTextStyle; // column headings ("Quick Links"), scroll-to-top bar's text
   text_style: NormalizedMiniTextStyle; // tagline/body copy
   link_style: NormalizedMiniTextStyle; // every clickable link, in every template
+  contact_style: NormalizedMiniTextStyle; // a "contact"-kind column's email/phone ("support mail")
 
   // "simple"
   text: string;
@@ -1961,6 +1962,7 @@ export function normalizeFooterData(data: Record<string, unknown>): FooterData {
     heading_style: normalizeMiniTextStyle(data.heading_style, 13.5, "#FFFFFF", true),
     text_style: normalizeMiniTextStyle(data.text_style, 13, "#C7D0E8"),
     link_style: normalizeMiniTextStyle(data.link_style, 13, "#C7D0E8"),
+    contact_style: normalizeMiniTextStyle(data.contact_style, 13, "#C7D0E8"),
 
     text: typeof data.text === "string" ? data.text : "",
     links: Array.isArray(data.links) ? (data.links as unknown[]).map(normalizeFooterLink) : [],
@@ -2105,14 +2107,14 @@ function FooterColumnBlock({ col, f }: { col: FooterColumn; f: FooterData }) {
         <div className="flex flex-col gap-2">
           {col.email && (
             <div className="flex items-center gap-2">
-              <Mail className="h-4 w-4 shrink-0" style={{ color: f.link_style.color }} />
-              <a href={`mailto:${col.email}`} style={miniTextStyleCss(f.link_style)} className="transition-opacity hover:opacity-70">{col.email}</a>
+              <Mail className="h-4 w-4 shrink-0" style={{ color: f.contact_style.color }} />
+              <a href={`mailto:${col.email}`} style={miniTextStyleCss(f.contact_style)} className="transition-opacity hover:opacity-70">{col.email}</a>
             </div>
           )}
           {col.phone && (
             <div className="flex items-center gap-2">
-              <Phone className="h-4 w-4 shrink-0" style={{ color: f.link_style.color }} />
-              <a href={`tel:${col.phone}`} style={miniTextStyleCss(f.link_style)} className="transition-opacity hover:opacity-70">{col.phone}</a>
+              <Phone className="h-4 w-4 shrink-0" style={{ color: f.contact_style.color }} />
+              <a href={`tel:${col.phone}`} style={miniTextStyleCss(f.contact_style)} className="transition-opacity hover:opacity-70">{col.phone}</a>
             </div>
           )}
         </div>
