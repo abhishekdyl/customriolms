@@ -143,7 +143,7 @@ export const LAYOUT_DEFAULTS: Record<string, { paddingY: number; paddingX: numbe
   gallery: { paddingY: 64, paddingX: 24, maxWidth: 1024 },
   video: { paddingY: 64, paddingX: 24, maxWidth: 768 },
   team: { paddingY: 64, paddingX: 24, maxWidth: 1120 },
-  footer: { paddingY: 40, paddingX: 24, maxWidth: 1200 },
+  footer: { paddingY: 36, paddingX: 16, maxWidth: 1200 },
 };
 
 export function normalizeLayout(raw: unknown, defaults: { paddingY: number; paddingX: number; maxWidth?: number; minHeight?: number }): NormalizedLayout {
@@ -1895,6 +1895,9 @@ export interface FooterData {
   // "simple"
   text: string;
   links: FooterLink[];
+  simple_logo_key?: string;
+  simple_logo_url?: string;
+  simple_logo_size: number;
 
   // "centered"
   show_scroll_top: boolean;
@@ -1902,14 +1905,19 @@ export interface FooterData {
   scroll_top_background_color: string;
   center_logo_key?: string;
   center_logo_url?: string;
+  center_logo_size: number;
   brand_logos: FooterLogo[];
+  brand_logos_size: number;
 
   // "columns"
   brand_logo_key?: string;
   brand_logo_url?: string;
+  brand_logo_size: number;
   tagline: string;
   tagline_logos: FooterLogo[];
+  tagline_logos_size: number;
   columns: FooterColumn[];
+  column_logo_size: number; // a "logo"-kind column's own image
 
   // shared bottom bar — "centered" and "columns" both end on a
   // copyright-left / sponsor-badge-right row (see both reference
@@ -1919,6 +1927,7 @@ export interface FooterData {
   sponsor_label: string;
   sponsor_logo_key?: string;
   sponsor_logo_url?: string;
+  sponsor_logo_size: number;
 }
 
 function normalizeFooterLink(raw: unknown): FooterLink {
@@ -1951,18 +1960,25 @@ export function normalizeFooterData(data: Record<string, unknown>): FooterData {
 
     text: typeof data.text === "string" ? data.text : "",
     links: Array.isArray(data.links) ? (data.links as unknown[]).map(normalizeFooterLink) : [],
+    simple_logo_key: typeof data.simple_logo_key === "string" ? data.simple_logo_key : undefined,
+    simple_logo_url: typeof data.simple_logo_url === "string" ? data.simple_logo_url : undefined,
+    simple_logo_size: typeof data.simple_logo_size === "number" ? data.simple_logo_size : 32,
 
     show_scroll_top: data.show_scroll_top !== false,
     scroll_top_text: typeof data.scroll_top_text === "string" ? data.scroll_top_text : "Click to go to top",
     scroll_top_background_color: typeof data.scroll_top_background_color === "string" ? data.scroll_top_background_color : "#163A8F",
     center_logo_key: typeof data.center_logo_key === "string" ? data.center_logo_key : undefined,
     center_logo_url: typeof data.center_logo_url === "string" ? data.center_logo_url : undefined,
+    center_logo_size: typeof data.center_logo_size === "number" ? data.center_logo_size : 48,
     brand_logos: Array.isArray(data.brand_logos) ? (data.brand_logos as unknown[]).map(normalizeFooterLogo) : [],
+    brand_logos_size: typeof data.brand_logos_size === "number" ? data.brand_logos_size : 36,
 
     brand_logo_key: typeof data.brand_logo_key === "string" ? data.brand_logo_key : undefined,
     brand_logo_url: typeof data.brand_logo_url === "string" ? data.brand_logo_url : undefined,
+    brand_logo_size: typeof data.brand_logo_size === "number" ? data.brand_logo_size : 36,
     tagline: typeof data.tagline === "string" ? data.tagline : "",
     tagline_logos: Array.isArray(data.tagline_logos) ? (data.tagline_logos as unknown[]).map(normalizeFooterLogo) : [],
+    tagline_logos_size: typeof data.tagline_logos_size === "number" ? data.tagline_logos_size : 28,
     columns: rawColumns.map((c) => ({
       heading: typeof c.heading === "string" ? c.heading : "",
       kind: FOOTER_COLUMN_KIND_VALUES.has(c.kind as FooterColumnKind) ? (c.kind as FooterColumnKind) : "links",
@@ -1972,19 +1988,26 @@ export function normalizeFooterData(data: Record<string, unknown>): FooterData {
       logo_key: typeof c.logo_key === "string" ? c.logo_key : undefined,
       logo_url: typeof c.logo_url === "string" ? c.logo_url : undefined,
     })),
+    column_logo_size: typeof data.column_logo_size === "number" ? data.column_logo_size : 40,
 
     copyright: typeof data.copyright === "string" ? data.copyright : "",
     sponsor_label: typeof data.sponsor_label === "string" ? data.sponsor_label : "",
     sponsor_logo_key: typeof data.sponsor_logo_key === "string" ? data.sponsor_logo_key : undefined,
     sponsor_logo_url: typeof data.sponsor_logo_url === "string" ? data.sponsor_logo_url : undefined,
+    sponsor_logo_size: typeof data.sponsor_logo_size === "number" ? data.sponsor_logo_size : 20,
   };
 }
 
+/** `justify-around` (not `justify-center`) so logos stay evenly spread
+ * across the full row width whatever the count — 2 logos sit a third
+ * apart each rather than huddled together in the middle, and that stays
+ * true as more are added, rather than the row just growing from the
+ * center outward. */
 function FooterLogoRow({ logos, height }: { logos: FooterLogo[]; height: number }) {
   const valid = logos.filter((l): l is FooterLogo & { image_url: string } => !!l.image_url);
   if (!valid.length) return null;
   return (
-    <div className="flex flex-wrap items-center justify-center gap-8">
+    <div className="flex w-full flex-wrap items-center justify-around gap-x-8 gap-y-4">
       {valid.map((l, i) => (
         // eslint-disable-next-line @next/next/no-img-element
         <img key={i} src={l.image_url} alt={l.alt ?? ""} style={{ height }} className="object-contain opacity-90" />
@@ -2015,13 +2038,13 @@ function FooterBottomBar({ f }: { f: FooterData; }) {
   const hasSponsor = !!(f.sponsor_logo_url || f.sponsor_label);
   if (!f.copyright && !hasSponsor) return null;
   return (
-    <div className="flex w-full flex-wrap items-center justify-between gap-3 pt-6">
+    <div className="flex w-full flex-wrap items-center justify-between gap-3 border-t pt-5" style={{ borderColor: `${f.text_style.color}26` }}>
       <span style={miniTextStyleCss(f.text_style)}>{f.copyright}</span>
       {hasSponsor && (
         <div className="flex items-center gap-2 rounded-md bg-white/5 px-3 py-1.5">
           {f.sponsor_logo_url && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={f.sponsor_logo_url} alt="" className="h-5 object-contain" />
+            <img src={f.sponsor_logo_url} alt="" style={{ height: f.sponsor_logo_size }} className="object-contain" />
           )}
           {f.sponsor_label && <span style={miniTextStyleCss(f.text_style)}>{f.sponsor_label}</span>}
         </div>
@@ -2032,14 +2055,19 @@ function FooterBottomBar({ f }: { f: FooterData; }) {
 
 function FooterSimple({ f }: { f: FooterData }) {
   return (
-    <div className="flex w-full flex-col items-center gap-3 text-center">
+    <div className="flex w-full flex-col items-center gap-5 text-center">
+      {f.simple_logo_url && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={f.simple_logo_url} alt="" style={{ height: f.simple_logo_size }} className="object-contain" />
+      )}
       {f.links.length > 0 && (
-        <div className="flex flex-wrap justify-center gap-5">
+        <div className="flex flex-wrap justify-center gap-x-6 gap-y-2">
           {f.links.map((l, i) => (
-            <a key={i} href={l.url} style={miniTextStyleCss(f.link_style)} className="hover:opacity-70">{l.label}</a>
+            <a key={i} href={l.url} style={miniTextStyleCss(f.link_style)} className="transition-opacity hover:opacity-70">{l.label}</a>
           ))}
         </div>
       )}
+      {(f.links.length > 0 || f.text) && <div className="h-px w-24" style={{ backgroundColor: `${f.text_style.color}33` }} />}
       {f.text && <p style={miniTextStyleCss(f.text_style)}>{f.text}</p>}
     </div>
   );
@@ -2047,12 +2075,12 @@ function FooterSimple({ f }: { f: FooterData }) {
 
 function FooterCentered({ f }: { f: FooterData }) {
   return (
-    <div className="flex w-full flex-col items-center gap-8 py-10 text-center">
+    <div className="flex w-full flex-col items-center gap-8 text-center">
       {f.center_logo_url && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={f.center_logo_url} alt="" className="h-12 object-contain" />
+        <img src={f.center_logo_url} alt="" style={{ height: f.center_logo_size }} className="object-contain" />
       )}
-      <FooterLogoRow logos={f.brand_logos} height={36} />
+      <FooterLogoRow logos={f.brand_logos} height={f.brand_logos_size} />
       <FooterBottomBar f={f} />
     </div>
   );
@@ -2063,27 +2091,27 @@ function FooterColumnBlock({ col, f }: { col: FooterColumn; f: FooterData }) {
     <div className="flex flex-col items-start gap-3 text-left">
       {col.heading && <div style={miniTextStyleCss(f.heading_style)}>{col.heading}</div>}
       {col.kind === "links" && col.links.map((l, i) => (
-        <a key={i} href={l.url} style={miniTextStyleCss(f.link_style)} className="hover:opacity-70">{l.label}</a>
+        <a key={i} href={l.url} style={miniTextStyleCss(f.link_style)} className="transition-opacity hover:opacity-70">{l.label}</a>
       ))}
       {col.kind === "contact" && (
         <div className="flex flex-col gap-2">
           {col.email && (
             <div className="flex items-center gap-2">
               <Mail className="h-4 w-4 shrink-0" style={{ color: f.link_style.color }} />
-              <a href={`mailto:${col.email}`} style={miniTextStyleCss(f.link_style)} className="hover:opacity-70">{col.email}</a>
+              <a href={`mailto:${col.email}`} style={miniTextStyleCss(f.link_style)} className="transition-opacity hover:opacity-70">{col.email}</a>
             </div>
           )}
           {col.phone && (
             <div className="flex items-center gap-2">
               <Phone className="h-4 w-4 shrink-0" style={{ color: f.link_style.color }} />
-              <a href={`tel:${col.phone}`} style={miniTextStyleCss(f.link_style)} className="hover:opacity-70">{col.phone}</a>
+              <a href={`tel:${col.phone}`} style={miniTextStyleCss(f.link_style)} className="transition-opacity hover:opacity-70">{col.phone}</a>
             </div>
           )}
         </div>
       )}
       {col.kind === "logo" && col.logo_url && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={col.logo_url} alt="" className="h-10 object-contain" />
+        <img src={col.logo_url} alt="" style={{ height: f.column_logo_size }} className="object-contain" />
       )}
     </div>
   );
@@ -2091,7 +2119,7 @@ function FooterColumnBlock({ col, f }: { col: FooterColumn; f: FooterData }) {
 
 function FooterColumns({ f }: { f: FooterData }) {
   return (
-    <div className="flex w-full flex-col gap-10 py-10">
+    <div className="flex w-full flex-col gap-8">
       {/* flex-wrap (not a fixed-column grid) so this reflows to fewer
           columns per row on a narrow screen on its own, with no need to
           know the column count up front — same convention as every
@@ -2101,10 +2129,10 @@ function FooterColumns({ f }: { f: FooterData }) {
         <div className="flex flex-col items-start gap-4 text-left" style={{ flex: "2 1 220px" }}>
           {f.brand_logo_url && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={f.brand_logo_url} alt="" className="h-9 object-contain" />
+            <img src={f.brand_logo_url} alt="" style={{ height: f.brand_logo_size }} className="object-contain" />
           )}
           {f.tagline && <p style={miniTextStyleCss(f.text_style)}>{f.tagline}</p>}
-          <FooterLogoRow logos={f.tagline_logos} height={28} />
+          <FooterLogoRow logos={f.tagline_logos} height={f.tagline_logos_size} />
         </div>
         {f.columns.map((col, i) => (
           <div key={i} style={{ flex: "1 1 140px" }}>
@@ -2112,7 +2140,6 @@ function FooterColumns({ f }: { f: FooterData }) {
           </div>
         ))}
       </div>
-      <div className="w-full border-t" style={{ borderColor: `${f.text_style.color}33` }} />
       <FooterBottomBar f={f} />
     </div>
   );
@@ -2305,11 +2332,21 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
           {f.template === "columns" && <FooterColumns f={f} />}
         </>
       );
+      // The maxWidth column is centered the same proven way Shell does
+      // it (plain mx-auto on a normal block, inside a plain — not flex —
+      // parent): nesting it as a flex item of a `flex items-center`
+      // parent instead (as an earlier version of this did) put it at
+      // the mercy of that parent's own cross-axis sizing, which is what
+      // left it hugging one side rather than truly centered.
       return (
         <footer style={{ backgroundColor: f.background_color }}>
           {f.template === "centered" && f.show_scroll_top && <FooterScrollTopBar f={f} />}
-          <div style={innerStyle} className="flex flex-col items-center">
-            {box.max_width ? <div className="mx-auto flex w-full flex-col items-center" style={{ maxWidth: box.max_width }}>{body}</div> : body}
+          <div style={innerStyle}>
+            {box.max_width ? (
+              <div className="mx-auto flex flex-col items-center" style={{ maxWidth: box.max_width }}>{body}</div>
+            ) : (
+              <div className="flex flex-col items-center">{body}</div>
+            )}
           </div>
         </footer>
       );

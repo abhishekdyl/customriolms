@@ -882,14 +882,26 @@ function SectionFields({ type, data, onChange }: {
         <div className="flex flex-col gap-4">
           <SelectField label="Template" value={ft.template} onChange={(v) => onChange({ template: v })} options={FOOTER_TEMPLATES} />
           <ColorField label="Footer background" value={ft.background_color} onChange={(v) => onChange({ background_color: v })} />
-          <div className="grid grid-cols-3 gap-3 rounded-md border border-line-soft p-3">
-            <MiniStyleRow title="Headings" value={ft.heading_style} onChange={(patch) => onChange({ heading_style: { ...ft.heading_style, ...patch } })} />
-            <MiniStyleRow title="Body text" value={ft.text_style} onChange={(patch) => onChange({ text_style: { ...ft.text_style, ...patch } })} />
-            <MiniStyleRow title="Links" value={ft.link_style} onChange={(patch) => onChange({ link_style: { ...ft.link_style, ...patch } })} />
+          {/* MiniStyleRow's own markup (a title row spanning both
+              columns, then the two fields filling them) is built for a
+              2-column grid specifically — 3 of them side by side in a
+              3-column grid broke that (a title row meant to span 2
+              columns instead spanning 3, fields landing a column off
+              from their own title). One 2-column grid per row instead,
+              same as every other section that uses MiniStyleRow
+              (Stats, Testimonials, Logo cloud, FAQ). */}
+          <div className="flex flex-col gap-3 rounded-md border border-line-soft p-3">
+            <div className="grid grid-cols-2 gap-2"><MiniStyleRow title="Headings" value={ft.heading_style} onChange={(patch) => onChange({ heading_style: { ...ft.heading_style, ...patch } })} /></div>
+            <div className="grid grid-cols-2 gap-2"><MiniStyleRow title="Body text" value={ft.text_style} onChange={(patch) => onChange({ text_style: { ...ft.text_style, ...patch } })} /></div>
+            <div className="grid grid-cols-2 gap-2"><MiniStyleRow title="Links" value={ft.link_style} onChange={(patch) => onChange({ link_style: { ...ft.link_style, ...patch } })} /></div>
           </div>
 
           {ft.template === "simple" && (
             <>
+              <div className="flex items-end gap-2">
+                <div className="flex-1"><ImageField label="Logo (optional)" imageKey={ft.simple_logo_key ?? ""} imageUrl={ft.simple_logo_url} onChange={(k, url) => onChange({ simple_logo_key: k, simple_logo_url: url })} /></div>
+                <NumberField label="Size" compact value={ft.simple_logo_size} onChange={(v) => onChange({ simple_logo_size: v })} min={12} max={120} suffix="px" />
+              </div>
               <TextField label="Copyright / footer text" value={ft.text} onChange={(v) => onChange({ text: v })} placeholder="© 2026 Acme Academy" />
               <div>
                 <Label className="mb-1 block text-[11.5px] text-ink-soft">Links</Label>
@@ -919,9 +931,15 @@ function SectionFields({ type, data, onChange }: {
                   <ColorField label="Bar background" value={ft.scroll_top_background_color} onChange={(v) => onChange({ scroll_top_background_color: v })} />
                 </div>
               )}
-              <ImageField label="Center logo (optional)" imageKey={ft.center_logo_key ?? ""} imageUrl={ft.center_logo_url} onChange={(k, url) => onChange({ center_logo_key: k, center_logo_url: url })} />
+              <div className="flex items-end gap-2">
+                <div className="flex-1"><ImageField label="Center logo (optional)" imageKey={ft.center_logo_key ?? ""} imageUrl={ft.center_logo_url} onChange={(k, url) => onChange({ center_logo_key: k, center_logo_url: url })} /></div>
+                <NumberField label="Size" compact value={ft.center_logo_size} onChange={(v) => onChange({ center_logo_size: v })} min={12} max={160} suffix="px" />
+              </div>
               <div>
-                <Label className="mb-1 block text-[11.5px] text-ink-soft">Brand logos</Label>
+                <div className="mb-1 flex items-center justify-between">
+                  <Label className="text-[11.5px] text-ink-soft">Brand logos</Label>
+                  <NumberField label="Size" compact value={ft.brand_logos_size} onChange={(v) => onChange({ brand_logos_size: v })} min={12} max={120} suffix="px" />
+                </div>
                 <RepeatingList
                   items={ft.brand_logos} empty={{ alt: "" }} addLabel="Add logo"
                   onChange={(brand_logos) => onChange({ brand_logos })}
@@ -935,10 +953,16 @@ function SectionFields({ type, data, onChange }: {
 
           {ft.template === "columns" && (
             <>
-              <ImageField label="Brand logo" imageKey={ft.brand_logo_key ?? ""} imageUrl={ft.brand_logo_url} onChange={(k, url) => onChange({ brand_logo_key: k, brand_logo_url: url })} />
+              <div className="flex items-end gap-2">
+                <div className="flex-1"><ImageField label="Brand logo" imageKey={ft.brand_logo_key ?? ""} imageUrl={ft.brand_logo_url} onChange={(k, url) => onChange({ brand_logo_key: k, brand_logo_url: url })} /></div>
+                <NumberField label="Size" compact value={ft.brand_logo_size} onChange={(v) => onChange({ brand_logo_size: v })} min={12} max={120} suffix="px" />
+              </div>
               <TextField label="Tagline" value={ft.tagline} onChange={(v) => onChange({ tagline: v })} placeholder="First-of-its-kind virtual certification program…" />
               <div>
-                <Label className="mb-1 block text-[11.5px] text-ink-soft">Logos under tagline</Label>
+                <div className="mb-1 flex items-center justify-between">
+                  <Label className="text-[11.5px] text-ink-soft">Logos under tagline</Label>
+                  <NumberField label="Size" compact value={ft.tagline_logos_size} onChange={(v) => onChange({ tagline_logos_size: v })} min={12} max={100} suffix="px" />
+                </div>
                 <RepeatingList
                   items={ft.tagline_logos} empty={{ alt: "" }} addLabel="Add logo"
                   onChange={(tagline_logos) => onChange({ tagline_logos })}
@@ -948,7 +972,10 @@ function SectionFields({ type, data, onChange }: {
                 />
               </div>
               <div>
-                <Label className="mb-1 block text-[11.5px] text-ink-soft">Columns</Label>
+                <div className="mb-1 flex items-center justify-between">
+                  <Label className="text-[11.5px] text-ink-soft">Columns</Label>
+                  <NumberField label="Logo-column size" compact value={ft.column_logo_size} onChange={(v) => onChange({ column_logo_size: v })} min={12} max={120} suffix="px" />
+                </div>
                 <RepeatingList
                   items={ft.columns} empty={{ heading: "", kind: "links", links: [] }} addLabel="Add column"
                   onChange={(columns) => onChange({ columns })}
@@ -997,9 +1024,10 @@ function SectionFields({ type, data, onChange }: {
             <div className="flex flex-col gap-2 rounded-md border border-line-soft p-3">
               <Label className="text-[11.5px] text-ink-soft">Bottom bar</Label>
               <TextField label="Copyright" value={ft.copyright} onChange={(v) => onChange({ copyright: v })} placeholder="© 2026 Acme Academy. All rights reserved." />
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <TextField label="Sponsor badge label (optional)" value={ft.sponsor_label} onChange={(v) => onChange({ sponsor_label: v })} placeholder="Supported by" />
                 <ImageField label="Sponsor badge logo (optional)" imageKey={ft.sponsor_logo_key ?? ""} imageUrl={ft.sponsor_logo_url} onChange={(k, url) => onChange({ sponsor_logo_key: k, sponsor_logo_url: url })} />
+                <NumberField label="Logo size" compact value={ft.sponsor_logo_size} onChange={(v) => onChange({ sponsor_logo_size: v })} min={10} max={80} suffix="px" />
               </div>
             </div>
           )}
