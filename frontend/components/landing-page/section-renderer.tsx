@@ -141,7 +141,7 @@ export const LAYOUT_DEFAULTS: Record<string, { paddingY: number; paddingX: numbe
   faq: { paddingY: 64, paddingX: 24, maxWidth: 672 },
   gallery: { paddingY: 64, paddingX: 24, maxWidth: 1024 },
   video: { paddingY: 64, paddingX: 24, maxWidth: 768 },
-  team: { paddingY: 64, paddingX: 24, maxWidth: 896 },
+  team: { paddingY: 64, paddingX: 24, maxWidth: 1120 },
   footer: { paddingY: 40, paddingX: 24 },
 };
 
@@ -198,7 +198,7 @@ export type NormalizedImageBox = Required<ImageBox>;
  * used by the builder to decide whether to show the "Image spacing &
  * size" panel at all. */
 export const IMAGE_SECTION_TYPES = new Set([
-  "navbar", "hero", "feature", "gallery", "team", "testimonials", "logo_cloud",
+  "navbar", "hero", "feature", "gallery", "testimonials", "logo_cloud",
 ]);
 
 export function normalizeImageBox(raw: unknown): NormalizedImageBox {
@@ -1600,6 +1600,117 @@ function TestimonialsCarousel({ items, imgBox, cardBg, quoteStyle, nameStyle, ro
   );
 }
 
+/** A member's own accent color drives both halves of the card look at
+ * once — a light tinted card background AND a solid, full-strength ring
+ * behind their photo — rather than asking an Org Admin to pick two
+ * colors that have to be kept in visual sync by hand. `hex` must be a
+ * plain "#rrggbb" (what ColorField's swatch input produces); anything
+ * else (not set, or an already-short/invalid value) falls back to the
+ * un-tinted/neutral defaults. */
+function teamAccentShades(hex: string | undefined): { tint: string; ring: string } {
+  if (hex && /^#[0-9a-fA-F]{6}$/.test(hex)) return { tint: `${hex}22`, ring: hex };
+  return { tint: "#F2F2F7", ring: "#D3D5DC" };
+}
+
+const TEAM_DEFAULT_ACCENTS = ["#E8669E", "#4C7EF3", "#1FBE8C", "#F3A23E", "#8A8FA3"];
+
+export interface TeamMember {
+  photo_key?: string;
+  photo_url?: string;
+  name: string;
+  role: string;
+  accent_color?: string;
+}
+
+export interface TeamData {
+  heading: TextStyle;
+  subheading: TextStyle;
+  members: TeamMember[];
+  name_style: NormalizedMiniTextStyle;
+  role_style: NormalizedMiniTextStyle;
+  avatar_size: number;
+  card_padding: number;
+  card_min_width: number;
+  background_color?: string;
+}
+
+export function normalizeTeamData(data: Record<string, unknown>): TeamData {
+  const rawMembers = Array.isArray(data.members) ? (data.members as Record<string, unknown>[]) : [];
+  return {
+    heading: normalizeTextStyle(data.heading, 32, "#14142B"),
+    subheading: normalizeTextStyle(data.subheading, 15, "#6E7191"),
+    members: rawMembers.map((m, i) => ({
+      photo_key: typeof m.photo_key === "string" ? m.photo_key : undefined,
+      // Legacy data only ever had "photo_url" (no upload, just a URL) —
+      // still read directly here since there's no "photo_key" sibling
+      // to resolve it from.
+      photo_url: typeof m.photo_url === "string" ? m.photo_url : undefined,
+      name: typeof m.name === "string" ? m.name : "",
+      role: typeof m.role === "string" ? m.role : "",
+      accent_color: typeof m.accent_color === "string" ? m.accent_color : TEAM_DEFAULT_ACCENTS[i % TEAM_DEFAULT_ACCENTS.length],
+    })),
+    name_style: normalizeMiniTextStyle(data.name_style, 15, "#14142B", true),
+    role_style: normalizeMiniTextStyle(data.role_style, 12.5, "#6E7191"),
+    avatar_size: typeof data.avatar_size === "number" ? data.avatar_size : 80,
+    card_padding: typeof data.card_padding === "number" ? data.card_padding : 24,
+    card_min_width: typeof data.card_min_width === "number" ? data.card_min_width : 180,
+    background_color: typeof data.background_color === "string" ? data.background_color : undefined,
+  };
+}
+
+function TeamCard({ m, nameStyle, roleStyle, avatarSize, cardPadding, cardMinWidth }: {
+  m: TeamMember; nameStyle: NormalizedMiniTextStyle; roleStyle: NormalizedMiniTextStyle;
+  avatarSize: number; cardPadding: number; cardMinWidth: number;
+}) {
+  const { tint, ring } = teamAccentShades(m.accent_color);
+  const ringSize = avatarSize + 16;
+  return (
+    <div
+      className="flex flex-1 flex-col items-center rounded-2xl text-center"
+      style={{ backgroundColor: tint, minWidth: cardMinWidth, paddingLeft: cardPadding, paddingRight: cardPadding, paddingBottom: cardPadding, paddingTop: ringSize / 2 + 12 }}
+    >
+      <div
+        className="mb-3 flex shrink-0 items-center justify-center rounded-full"
+        style={{ width: ringSize, height: ringSize, backgroundColor: ring, marginTop: -(ringSize / 2 + 12) }}
+      >
+        <div className="flex items-center justify-center rounded-full bg-white p-1">
+          {m.photo_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={m.photo_url} alt="" className="rounded-full object-cover" style={{ width: avatarSize, height: avatarSize }} />
+          ) : (
+            <div className="rounded-full bg-paper" style={{ width: avatarSize, height: avatarSize }} />
+          )}
+        </div>
+      </div>
+      <div style={miniTextStyleCss(nameStyle)}>{m.name}</div>
+      <div style={miniTextStyleCss(roleStyle)}>{m.role}</div>
+    </div>
+  );
+}
+
+function TeamSection({ data }: { data: Record<string, unknown> }) {
+  const t = normalizeTeamData(data);
+  const hasHeader = (t.heading.enabled !== false && (t.heading.text || t.heading.html)) || (t.subheading.enabled !== false && t.subheading.text);
+  const validMembers = t.members.filter((m) => m.name || m.photo_url);
+  return (
+    <div className="flex flex-col items-center gap-10">
+      {hasHeader && (
+        <div className="flex max-w-2xl flex-col items-center gap-3 text-center">
+          <TextEl el={t.heading} as="h2" className="font-head" />
+          <TextEl el={t.subheading} as="p" />
+        </div>
+      )}
+      {validMembers.length > 0 && (
+        <div className="flex flex-wrap justify-center gap-6">
+          {validMembers.map((m, i) => (
+            <TeamCard key={i} m={m} nameStyle={t.name_style} roleStyle={t.role_style} avatarSize={t.avatar_size} cardPadding={t.card_padding} cardMinWidth={t.card_min_width} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export type VideoSourceType = "mp4" | "hls" | "youtube" | "embed";
 const VIDEO_SOURCE_TYPES = new Set<VideoSourceType>(["mp4", "hls", "youtube", "embed"]);
 // "video-left"/"video-right" put the video and the text side by side,
@@ -1896,22 +2007,11 @@ export function SectionRenderer({ section }: { section: LandingPageSection }) {
     }
 
     case "team": {
-      const members = (d.members as { name: string; role: string; bio?: string; photo_url?: string }[]) ?? [];
+      const t = normalizeTeamData(d);
       const box = normalizeLayout(d._layout, LAYOUT_DEFAULTS.team);
-      const imgBox = normalizeImageBox(d._image_layout);
       return (
-        <Shell as="section" layout={box} outerClassName="text-center">
-          {str(d, "heading") && <h2 className="mb-8 font-head text-2xl text-ink">{str(d, "heading")}</h2>}
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
-            {members.map((m, i) => (
-              <div key={i}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {m.photo_url && <img src={m.photo_url} alt="" className="mx-auto mb-2 h-20 w-20 rounded-full object-cover" style={imageBoxStyle(imgBox)} />}
-                <div className="text-[13px] font-medium text-ink">{m.name}</div>
-                <div className="text-[11.5px] text-ink-faint">{m.role}</div>
-              </div>
-            ))}
-          </div>
+        <Shell as="section" layout={box} backgroundColor={t.background_color}>
+          <TeamSection data={d} />
         </Shell>
       );
     }

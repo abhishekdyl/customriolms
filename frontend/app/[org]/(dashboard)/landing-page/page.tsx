@@ -35,7 +35,7 @@ import { ApiError } from "@/lib/api-client";
 import {
   SectionRenderer, normalizeHeroData, normalizeNavbarData, normalizeFeatureData, normalizeCtaData, normalizeTestimonialsData, normalizeStatsData, normalizeLayout, LAYOUT_DEFAULTS,
   normalizeImageBox, IMAGE_SECTION_TYPES, sectionDomId, normalizeButtonStyle, STATS_MAX_BUTTONS, STATS_MAX_ITEMS,
-  normalizeLogoCloudData, LOGO_CLOUD_CAROUSEL_THRESHOLD, normalizeFaqData, normalizeGalleryData, GALLERY_TEMPLATES, normalizeVideoData,
+  normalizeLogoCloudData, LOGO_CLOUD_CAROUSEL_THRESHOLD, normalizeFaqData, normalizeGalleryData, GALLERY_TEMPLATES, normalizeVideoData, normalizeTeamData,
 } from "@/components/landing-page/section-renderer";
 import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout, ImageBox } from "@/components/landing-page/section-renderer";
 import { RichTextField } from "@/components/landing-page/rich-text-field";
@@ -1230,28 +1230,40 @@ function SectionFields({ type, data, onChange }: {
       );
     }
 
-    case "team":
+    case "team": {
+      const tm = normalizeTeamData(data);
       return (
         <div className="flex flex-col gap-3">
-          <TextField label="Heading" value={field(data, "heading")} onChange={(v) => onChange({ heading: v })} placeholder="Meet the team" />
-          <RepeatingList
-            items={(data.members as { name: string; role: string; bio?: string; photo_key?: string; photo_url?: string }[]) ?? []}
-            empty={{ name: "", role: "" }}
-            addLabel="Add member"
-            onChange={(members) => onChange({ members })}
-            renderRow={(item, setItem) => (
-              <div className="flex flex-col gap-2">
-                <ImageField label="Photo" imageKey={item.photo_key ?? ""} imageUrl={item.photo_url} onChange={(k, url) => setItem({ photo_key: k, photo_url: url })} />
-                <div className="grid grid-cols-2 gap-2">
-                  <Input value={item.name} onChange={(e) => setItem({ name: e.target.value })} placeholder="Name" />
-                  <Input value={item.role} onChange={(e) => setItem({ role: e.target.value })} placeholder="Role" />
+          <TextStyleFields label="Heading (optional)" value={tm.heading} onChange={(patch) => onChange({ heading: { ...tm.heading, ...patch } })} />
+          <TextStyleFields label="Subheading (optional)" value={tm.subheading} onChange={(patch) => onChange({ subheading: { ...tm.subheading, ...patch } })} />
+          <MiniStyleRow title="Name" value={tm.name_style} onChange={(patch) => onChange({ name_style: { ...tm.name_style, ...patch } })} />
+          <MiniStyleRow title="Role" value={tm.role_style} onChange={(patch) => onChange({ role_style: { ...tm.role_style, ...patch } })} />
+          <div className="grid grid-cols-3 gap-2">
+            <NumberField label="Photo size" compact value={tm.avatar_size} onChange={(v) => onChange({ avatar_size: v })} min={40} max={200} suffix="px" />
+            <NumberField label="Card padding" compact value={tm.card_padding} onChange={(v) => onChange({ card_padding: v })} min={0} max={64} suffix="px" />
+            <NumberField label="Card min width" compact value={tm.card_min_width} onChange={(v) => onChange({ card_min_width: v })} min={100} max={400} suffix="px" />
+          </div>
+          <ColorField label="Section background" value={tm.background_color ?? "#FFFFFF"} onChange={(v) => onChange({ background_color: v })} />
+          <div>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">Members</Label>
+            <RepeatingList
+              items={tm.members} empty={{ name: "", role: "" }} addLabel="Add member"
+              onChange={(members) => onChange({ members })}
+              renderRow={(item, setItem) => (
+                <div className="flex flex-col gap-2">
+                  <ImageField label="Photo" imageKey={item.photo_key ?? ""} imageUrl={item.photo_url} onChange={(k, url) => setItem({ photo_key: k, photo_url: url })} />
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input value={item.name} onChange={(e) => setItem({ name: e.target.value })} placeholder="Name" />
+                    <Input value={item.role} onChange={(e) => setItem({ role: e.target.value })} placeholder="Role" />
+                  </div>
+                  <ColorField label="Card accent color" value={item.accent_color ?? "#E8669E"} onChange={(v) => setItem({ accent_color: v })} />
                 </div>
-                <Input value={item.bio ?? ""} onChange={(e) => setItem({ bio: e.target.value })} placeholder="Short bio (optional)" />
-              </div>
-            )}
-          />
+              )}
+            />
+          </div>
         </div>
       );
+    }
   }
 }
 
