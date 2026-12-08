@@ -24,7 +24,7 @@
  * a small change instead of a new system each time.
  */
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, SyntheticEvent } from "react";
 import dynamic from "next/dynamic";
 import { Mail, Phone, ChevronDown, Menu, X } from "lucide-react";
 import type { LandingPageSection } from "@/lib/types";
@@ -1032,6 +1032,25 @@ function HeroCarousel({ images, minHeight, imageBox, autoslide, slideSeconds }: 
     return () => clearInterval(id);
   }, [images.length, autoslide, slideSeconds]);
 
+  // Natural aspect ratio (naturalWidth / naturalHeight) of every loaded
+  // image, keyed by its own URL — measured once via each <img>'s onLoad.
+  // A desktop banner and its dedicated mobile crop are very often a
+  // completely different shape on purpose (a wide landscape graphic vs a
+  // tall portrait one composed specifically for phones), so a single
+  // shared height for both — the old flat min-height clamp — forced
+  // whichever shape didn't match that height into a badly zoomed,
+  // cropped-from-the-sides `object-fit: cover`. Sizing each layer from
+  // its own real ratio instead means the box always matches the image
+  // it's actually showing, so nothing needs to crop.
+  const [aspectByUrl, setAspectByUrl] = useState<Record<string, number>>({});
+  const handleImgLoad = (url: string | undefined) => (e: SyntheticEvent<HTMLImageElement>) => {
+    if (!url) return;
+    const el = e.currentTarget;
+    if (!el.naturalWidth || !el.naturalHeight) return;
+    const ratio = el.naturalWidth / el.naturalHeight;
+    setAspectByUrl((prev) => (prev[url] === ratio ? prev : { ...prev, [url]: ratio }));
+  };
+
   const hasCustomSize = !!(
     imageBox.width || imageBox.min_width || imageBox.max_width ||
     imageBox.height || imageBox.min_height || imageBox.max_height
@@ -1066,16 +1085,29 @@ function HeroCarousel({ images, minHeight, imageBox, autoslide, slideSeconds }: 
       ? { position: "relative", overflow: "hidden", width: "100%", height: "100%", ...radiusStyle }
       : { position: "absolute", inset: 0 };
 
+  // Aspect-ratio-driven sizing only applies to the plain full-bleed case
+  // (no admin-set custom image box, no corner radius) — those are
+  // explicit admin overrides with their own fixed dimensions and should
+  // keep behaving exactly as before. `top/left/right` (no `bottom`) lets
+  // the browser's `aspect-ratio` resolve the height from the box's own
+  // (fully stretched) width instead of the flat clamp forcing a fixed
+  // height regardless of what shape the image actually is. Until a
+  // ratio is measured (or when it falls outside the full-bleed case), it
+  // falls back to the previous `inset: 0` + flat min-height behavior so
+  // there's no layout flash before the image has loaded.
+  const canUseAspect = !hasCustomSize && !hasRadius;
+  function layerPositionStyle(ratio: number | undefined): CSSProperties {
+    if (canUseAspect && ratio) {
+      return { position: "absolute", top: 0, left: 0, right: 0, aspectRatio: ratio };
+    }
+    return { position: "absolute", inset: 0, minHeight: hasCustomSize ? undefined : minHeight };
+  }
+
   return (
     <>
       <div style={frameStyle}>
         <div style={boxStyle}>
           {images.map((img, i) => {
-            const layerWrapStyle: CSSProperties = {
-              opacity: i === active ? 1 : 0,
-              pointerEvents: i === active ? "auto" : "none",
-              minHeight: hasCustomSize ? undefined : minHeight,
-            };
             // Two stacked layers, toggled purely by CSS (min-[...]:
             // breakpoint classes — no JS/matchMedia, so there's no
             // hydration flicker): the mobile crop only actually differs
@@ -1083,32 +1115,51 @@ function HeroCarousel({ images, minHeight, imageBox, autoslide, slideSeconds }: 
             // "Mobile image" field below; otherwise mobileUrl falls back
             // to the same desktop image_url and nothing changes.
             //
-            // Real <img> tags (not CSS background-image), matching the
-            // known-working banner pattern elsewhere in the LMS theme
-            // (`.bannerImage img { height:100%; width:100%; object-fit:
-            // cover }`): the wrapper div is the absolutely-positioned,
-            // overflow-hidden "frame" (same role as `.bannerImage`
-            // there), and the <img> inside just fills it at h-full/w-full
-            // with object-cover doing the same crop-to-fill job
-            // `background-size: cover` did before. An <img> also gets a
-            // real decode/paint lifecycle and natural intrinsic size, so
-            // it behaves more predictably across browsers than a
-            // background-image on an absolutely-positioned div with no
-            // intrinsic size of its own.
+            // NOTE: no "absolute inset-0" utility classes on these two
+            // divs any more — layerPositionStyle() supplies `position`
+            // inline instead (sometimes `inset:0`, sometimes just
+            // `top/left/right` so `aspect-ratio` can set the height). An
+            // inline style only overrides the exact longhand it sets, so
+            // a Tailwind `inset-0` class left in className would still
+            // leave `bottom:0` in effect and silently defeat
+            // aspect-ratio (both top and bottom definite = height
+            // definite = aspect-ratio ignored) — hence inline-only here.
             const mobileUrl = img.mobile_image_url || img.image_url;
+            const desktopRatio = img.image_url ? aspectByUrl[img.image_url] : undefined;
+            const mobileRatio = mobileUrl ? aspectByUrl[mobileUrl] : undefined;
             const layer = (
               <>
                 <div
-                  className="absolute inset-0 hidden overflow-hidden min-[620px]:block transition-opacity duration-700"
-                  style={{ ...layerWrapStyle, backgroundColor: img.image_url ? undefined : "#E4E4F0" }}
+                  className="hidden overflow-hidden min-[620px]:block transition-opacity duration-700"
+                  style={{
+                    ...layerPositionStyle(desktopRatio),
+                    opacity: i === active ? 1 : 0,
+                    pointerEvents: i === active ? "auto" : "none",
+                    backgroundColor: img.image_url ? undefined : "#E4E4F0",
+                  }}
                 >
-                  {img.image_url && <img src={img.image_url} alt="" className="h-full w-full object-cover object-center" />}
+                  {img.image_url && (
+                    <img
+                      src={img.image_url} alt="" className="h-full w-full object-cover object-center"
+                      onLoad={handleImgLoad(img.image_url)}
+                    />
+                  )}
                 </div>
                 <div
-                  className="absolute inset-0 block overflow-hidden min-[620px]:hidden transition-opacity duration-700"
-                  style={{ ...layerWrapStyle, backgroundColor: mobileUrl ? undefined : "#E4E4F0" }}
+                  className="block overflow-hidden min-[620px]:hidden transition-opacity duration-700"
+                  style={{
+                    ...layerPositionStyle(mobileRatio),
+                    opacity: i === active ? 1 : 0,
+                    pointerEvents: i === active ? "auto" : "none",
+                    backgroundColor: mobileUrl ? undefined : "#E4E4F0",
+                  }}
                 >
-                  {mobileUrl && <img src={mobileUrl} alt="" className="h-full w-full object-cover object-center" />}
+                  {mobileUrl && (
+                    <img
+                      src={mobileUrl} alt="" className="h-full w-full object-cover object-center"
+                      onLoad={handleImgLoad(mobileUrl)}
+                    />
+                  )}
                 </div>
               </>
             );
