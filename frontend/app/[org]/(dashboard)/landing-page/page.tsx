@@ -1660,20 +1660,17 @@ function SectionCard({ section, domId, isFirst, isLast, onMove }: {
            * above/below the section previews the same white gap it'll
            * actually have — not this admin panel's own grayish bg-paper.
            *
-           * This whole builder page sits inside a `max-w-3xl` column (see
-           * the page's own outer div below), so without the breakout
-           * below, every section's preview — a full-bleed Hero banner
-           * especially — would always render capped at ~720px wide,
-           * never reaching the real screen width however wide the Org
-           * Admin's own browser window is. That made responsive testing
-           * *in the builder* misleading: resizing the real window did
-           * nothing once past ~720px, unlike the actual public page
-           * which has no such wrapper. `w-screen` + negative margins
-           * breaks the WHOLE card (not just the inner renderer) out of
-           * that column — breaking out of just the inner div would still
-           * get clipped by this card's own `overflow-hidden` border —
-           * so it always spans the true viewport width, matching exactly
-           * what a visitor on the public page sees. */}
+           * The page's own outer div (and this card's own `p-4`/border)
+           * still adds side padding around everything, so without the
+           * breakout below a full-bleed Hero banner's preview would
+           * render a bit narrower than the real screen width — unlike
+           * the actual public page, which has no such padding. `w-screen`
+           * + negative margins breaks the WHOLE card (not just the inner
+           * renderer) out of all of that — breaking out of just the
+           * inner div would still get clipped by this card's own
+           * `overflow-hidden` border — so it always spans the true
+           * viewport width, matching exactly what a visitor on the
+           * public page sees. */}
           <div
             className="mb-4 w-screen overflow-hidden rounded-md border border-line-soft"
             style={{ marginLeft: "calc(50% - 50vw)", marginRight: "calc(50% - 50vw)" }}
@@ -1732,7 +1729,7 @@ export default function LandingPageBuilderPage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl p-6">
+    <div className="p-6">
       <div className="mb-5 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Globe className="h-5 w-5 text-ink-soft" />
