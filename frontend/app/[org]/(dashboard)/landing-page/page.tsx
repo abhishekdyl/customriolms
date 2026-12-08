@@ -882,6 +882,11 @@ function SectionFields({ type, data, onChange }: {
               renderRow={(item, setItem) => (
                 <div className="flex flex-col gap-2">
                   <ImageField label="Image" imageKey={item.image_key ?? ""} imageUrl={item.image_url} onChange={(k, url) => setItem({ image_key: k, image_url: url })} />
+                  <ImageField
+                    label="Mobile image (optional — shown below ~620px wide instead of the image above)"
+                    imageKey={item.mobile_image_key ?? ""} imageUrl={item.mobile_image_url}
+                    onChange={(k, url) => setItem({ mobile_image_key: k, mobile_image_url: url })}
+                  />
                   <Input
                     value={item.link_url ?? ""} onChange={(e) => setItem({ link_url: e.target.value })}
                     placeholder="Link when this image is clicked (optional) — e.g. /login"

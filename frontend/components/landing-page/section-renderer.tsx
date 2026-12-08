@@ -524,6 +524,15 @@ export interface HeroImage {
   image_key?: string;
   image_url?: string;
   link_url?: string;
+  // Optional dedicated crop for narrow screens — when set, this replaces
+  // `image_url` below the HERO_MIN_VW breakpoint (see HeroCarousel)
+  // instead of the browser just squeezing/cropping the desktop image
+  // down. Resolved from mobile_image_key to a fresh mobile_image_url on
+  // every read the same generic way every other "<field>_key" is (see
+  // the backend's resolve_image_urls) — no backend change needed for
+  // this field specifically.
+  mobile_image_key?: string;
+  mobile_image_url?: string;
 }
 
 export interface NavbarLink {
@@ -978,6 +987,35 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
   );
 }
 
+// Hero-specific fluid scaling — same clamp() idea as responsivePx/
+// fluidFontSize above, but anchored at 620px (not 360px): the ask here
+// is specifically that the banner (min-height, and the heading/
+// subheading/button block's own position nudge) finishes shrinking to
+// its floor by a ~620px-wide screen — the same width where, just below
+// in HeroCarousel, a dedicated mobile image (if the admin uploaded one)
+// takes over — rather than continuing to shrink further on an even
+// narrower phone. Font size itself still uses the shared fluidFontSize
+// (360-1280), which already shrinks smoothly through this same range.
+const HERO_MIN_VW = 620;
+const HERO_MAX_VW = 1280;
+function heroResponsivePx(desktopPx: number, floorPx: number): string {
+  if (desktopPx <= floorPx) return `${desktopPx}px`;
+  const slope = (desktopPx - floorPx) / (HERO_MAX_VW - HERO_MIN_VW);
+  const intercept = floorPx - slope * HERO_MIN_VW;
+  return `clamp(${floorPx}px, calc(${intercept.toFixed(3)}px + ${(slope * 100).toFixed(4)}vw), ${desktopPx}px)`;
+}
+/** Scales a position nudge (offset_x/offset_y — can be negative) toward
+ * a smaller magnitude of the same sign as the viewport narrows, instead
+ * of applying the full desktop-tuned px nudge at every width — a nudge
+ * that pulls a button rightward on a wide banner would otherwise push
+ * it half off a narrow one. Floors at 35% of the original nudge. */
+function heroResponsiveOffset(px: number): string {
+  if (!px) return "0px";
+  const abs = Math.abs(px);
+  const scaled = heroResponsivePx(abs, abs * 0.35);
+  return px < 0 ? `calc(-1 * ${scaled})` : scaled;
+}
+
 /** A single image acts as a static banner; two or more auto-rotate as a
  * carousel with dot navigation — the Org Admin doesn't pick a mode, it
  * just follows from how many images they uploaded. */
@@ -987,7 +1025,7 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
  * other image-bearing section. When no width/height is set, behaves
  * exactly as before (full-bleed, cropped to cover). */
 function HeroCarousel({ images, minHeight, imageBox, autoslide, slideSeconds }: {
-  images: HeroImage[]; minHeight: number; imageBox: NormalizedImageBox; autoslide: boolean; slideSeconds: number;
+  images: HeroImage[]; minHeight: string; imageBox: NormalizedImageBox; autoslide: boolean; slideSeconds: number;
 }) {
   const [active, setActive] = useState(0);
 
@@ -1036,19 +1074,39 @@ function HeroCarousel({ images, minHeight, imageBox, autoslide, slideSeconds }: 
       <div style={frameStyle}>
         <div style={boxStyle}>
           {images.map((img, i) => {
+            const commonLayerStyle: CSSProperties = {
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+              opacity: i === active ? 1 : 0,
+              pointerEvents: i === active ? "auto" : "none",
+              minHeight: hasCustomSize ? undefined : minHeight,
+            };
+            // Two stacked layers, toggled purely by CSS (min-[...]: /
+            // max-[...]: breakpoint classes — no JS/matchMedia, so there's
+            // no hydration flicker): the mobile crop only actually differs
+            // from the desktop one when the admin uploaded one via the
+            // "Mobile image" field below; otherwise mobileUrl falls back
+            // to the same desktop image_url and nothing changes.
+            const mobileUrl = img.mobile_image_url || img.image_url;
             const layer = (
-              <div
-                className="absolute inset-0 transition-opacity duration-700"
-                style={{
-                  backgroundImage: img.image_url ? `url(${img.image_url})` : undefined,
-                  backgroundColor: img.image_url ? undefined : "#E4E4F0",
-                  backgroundSize: "cover",
-                  backgroundPosition: "center",
-                  opacity: i === active ? 1 : 0,
-                  pointerEvents: i === active ? "auto" : "none",
-                  minHeight: hasCustomSize ? undefined : minHeight,
-                }}
-              />
+              <>
+                <div
+                  className="absolute inset-0 hidden min-[620px]:block transition-opacity duration-700"
+                  style={{
+                    ...commonLayerStyle,
+                    backgroundImage: img.image_url ? `url(${img.image_url})` : undefined,
+                    backgroundColor: img.image_url ? undefined : "#E4E4F0",
+                  }}
+                />
+                <div
+                  className="absolute inset-0 block min-[620px]:hidden transition-opacity duration-700"
+                  style={{
+                    ...commonLayerStyle,
+                    backgroundImage: mobileUrl ? `url(${mobileUrl})` : undefined,
+                    backgroundColor: mobileUrl ? undefined : "#E4E4F0",
+                  }}
+                />
+              </>
             );
             return img.link_url ? (
               <a key={i} href={img.link_url} className="contents" aria-label="Banner link">{layer}</a>
@@ -1120,7 +1178,11 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
     maxWidth: box.max_width || undefined,
     marginLeft: box.max_width ? "auto" : undefined, marginRight: box.max_width ? "auto" : undefined,
   };
-  const minHeight = box.min_height ?? 420;
+  // Floors at 260px (or the admin's own min_height, if that's already
+  // smaller) rather than a flat min_height that renders identically on
+  // every screen — a tall desktop-tuned banner (420px+) was otherwise
+  // forcing the same height on a 620px-wide phone, wasting scroll space.
+  const minHeight = heroResponsivePx(box.min_height ?? 420, Math.min(260, box.min_height ?? 420));
   const imageBox = normalizeImageBox(data._image_layout);
 
   const buttonVisible = button.enabled !== false && !!button.text;
@@ -1151,10 +1213,13 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
       )}
       {(hasAnyText || (buttonVisible && !followText)) && overlay > 0 && <div className="absolute inset-0 bg-black" style={{ opacity: overlay / 100 }} />}
       {hasAnyText && (
-        <div className={`absolute inset-0 z-[1] flex flex-col gap-4 p-10 ${POSITION_CLASSES[preset] ?? POSITION_CLASSES["center-center"]}`}>
+        <div
+          className={`absolute inset-0 z-[1] flex flex-col gap-4 ${POSITION_CLASSES[preset] ?? POSITION_CLASSES["center-center"]}`}
+          style={{ padding: responsivePx(40, 16) }}
+        >
           <div
             className={`flex max-w-xl flex-col gap-4 ${H_ALIGN[hKey] ?? H_ALIGN.center}`}
-            style={{ transform: `translate(${position.offset_x ?? 0}px, ${position.offset_y ?? 0}px)` }}
+            style={{ transform: `translate(${heroResponsiveOffset(position.offset_x ?? 0)}, ${heroResponsiveOffset(position.offset_y ?? 0)})` }}
           >
             <TextEl el={heading} as="h1" className="font-head" />
             <TextEl el={subheading} as="p" />
@@ -1163,8 +1228,11 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
         </div>
       )}
       {buttonVisible && !followText && (
-        <div className={`absolute inset-0 z-[2] flex p-10 ${POSITION_CLASSES[btnPreset] ?? POSITION_CLASSES["bottom-center"]}`}>
-          <div style={{ transform: `translate(${button.position?.offset_x ?? 0}px, ${button.position?.offset_y ?? 0}px)` }}>
+        <div
+          className={`absolute inset-0 z-[2] flex ${POSITION_CLASSES[btnPreset] ?? POSITION_CLASSES["bottom-center"]}`}
+          style={{ padding: responsivePx(40, 16) }}
+        >
+          <div style={{ transform: `translate(${heroResponsiveOffset(button.position?.offset_x ?? 0)}, ${heroResponsiveOffset(button.position?.offset_y ?? 0)})` }}>
             <ButtonEl btn={button} />
           </div>
         </div>
