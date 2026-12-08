@@ -26,7 +26,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { Mail, Phone, ChevronDown } from "lucide-react";
+import { Mail, Phone, ChevronDown, Menu, X } from "lucide-react";
 import type { LandingPageSection } from "@/lib/types";
 // Same video player the course module player uses (app/[org]/(learner)/
 // learn/courses/[id]/page.tsx) — one consistent playback experience/UI
@@ -798,30 +798,42 @@ function HoverPill({ href, onClick, color, fontSize, hoverBg, hoverColor, radius
  * same text_color as everything else). Click (not hover) so it works
  * the same on touch as with a mouse, same as every other interactive
  * bit in this file. */
-function NavLinkItem({ link, textColor, fontSize, dropdownBg, hoverBg, hoverColor, hoverRadius }: {
+function NavLinkItem({ link, textColor, fontSize, dropdownBg, hoverBg, hoverColor, hoverRadius, stacked = false }: {
   link: NavbarLink; textColor: string; fontSize: number;
   dropdownBg: string; hoverBg: string; hoverColor: string; hoverRadius: number;
+  // Set inside the mobile hamburger panel: every link/trigger becomes
+  // full-width + left-aligned (a bigger, easier touch target than the
+  // small centered desktop pill), and a dropdown expands inline —
+  // pushing the links below it down, accordion-style — instead of
+  // floating as an absolute panel that would otherwise sit on top of
+  // (and hide) the rest of the stacked list.
+  stacked?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const hasChildren = !!link.children?.length;
+  const fullWidth = stacked ? { className: "!justify-start", style: { display: "flex", width: "100%" } as CSSProperties } : {};
 
   if (!hasChildren) {
     return (
-      <HoverPill href={link.url} color={textColor} fontSize={fontSize} hoverBg={hoverBg} hoverColor={hoverColor} radius={hoverRadius}>
+      <HoverPill href={link.url} color={textColor} fontSize={fontSize} hoverBg={hoverBg} hoverColor={hoverColor} radius={hoverRadius} {...fullWidth}>
         {link.label}
       </HoverPill>
     );
   }
 
   return (
-    <div className="relative">
-      <HoverPill onClick={() => setOpen((v) => !v)} color={textColor} fontSize={fontSize} hoverBg={hoverBg} hoverColor={hoverColor} radius={hoverRadius}>
+    <div className={stacked ? "w-full" : "relative"}>
+      <HoverPill onClick={() => setOpen((v) => !v)} color={textColor} fontSize={fontSize} hoverBg={hoverBg} hoverColor={hoverColor} radius={hoverRadius} {...fullWidth}>
         {link.label}
-        <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""} ${stacked ? "ml-auto" : ""}`} />
       </HoverPill>
       {open && (
         <div
-          className="absolute left-0 top-full z-20 mt-2 min-w-[180px] rounded-lg border border-line-soft p-1.5 shadow-lg"
+          className={
+            stacked
+              ? "mt-1 flex flex-col gap-0.5 rounded-lg border border-line-soft p-1.5"
+              : "absolute left-0 top-full z-20 mt-2 min-w-[180px] rounded-lg border border-line-soft p-1.5 shadow-lg"
+          }
           style={{ backgroundColor: dropdownBg }}
         >
           {link.children!.map((c, i) => (
@@ -851,6 +863,10 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
     maxWidth: box.max_width || undefined,
     marginLeft: box.max_width ? "auto" : undefined, marginRight: box.max_width ? "auto" : undefined,
   };
+  // Below `md` (768px), the full link row (and corner buttons) collapses
+  // behind this hamburger toggle instead of wrapping onto several lines
+  // (what `flex-wrap` alone used to do) — nothing above `md` changes.
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const imgBox = normalizeImageBox(data._image_layout);
   // `object-contain` (not the browser's default `fill`) so the logo keeps
@@ -877,7 +893,7 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
   ) : <span />;
 
   const linkRow = (
-    <div className="flex flex-wrap items-center gap-6">
+    <>
       {links.map((l, i) => (
         <NavLinkItem
           key={i} link={l} textColor={text_color} fontSize={link_size}
@@ -890,25 +906,74 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
           {buttons.map((b, i) => <ButtonEl key={i} btn={b} />)}
         </div>
       )}
+    </>
+  );
+
+  const hamburger = (
+    <button
+      type="button"
+      className="inline-flex shrink-0 items-center justify-center rounded-md p-2 md:hidden"
+      style={{ color: text_color }}
+      onClick={() => setMobileOpen((v) => !v)}
+      aria-label={mobileOpen ? "Close menu" : "Open menu"}
+      aria-expanded={mobileOpen}
+    >
+      {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+    </button>
+  );
+
+  // The hamburger panel itself — every link full-width/left-aligned
+  // (`stacked`) and a dropdown that expands inline rather than floating.
+  // Closing on any link click (but not a dropdown trigger, which is a
+  // <button> not an <a>) is done with one delegated listener instead of
+  // threading an onNavigate callback through every NavLinkItem/HoverPill.
+  const mobilePanel = mobileOpen && (
+    <div
+      className="flex flex-col gap-1 md:hidden"
+      style={{ borderTop: `1px solid ${text_color}26`, marginTop: 12, paddingTop: 12 }}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest("a")) setMobileOpen(false);
+      }}
+    >
+      {links.map((l, i) => (
+        <NavLinkItem
+          key={i} link={l} textColor={text_color} fontSize={link_size}
+          dropdownBg={dropdown_background_color} hoverBg={link_hover_background_color} hoverColor={link_hover_text_color}
+          hoverRadius={link_hover_radius} stacked
+        />
+      ))}
+      {buttons.length > 0 && (
+        <div className="flex flex-col items-stretch gap-2 pt-2">
+          {buttons.map((b, i) => <ButtonEl key={i} btn={b} className="flex w-full justify-center" />)}
+        </div>
+      )}
     </div>
   );
 
   if (layout === "logo-center") {
     return (
-      <nav className="flex flex-col items-center gap-3 border-b border-line-soft" style={style}>
-        {logo}
-        {linkRow}
+      <nav className="border-b border-line-soft" style={style}>
+        <div className="flex items-center justify-between gap-3 md:hidden">
+          {logo}
+          {hamburger}
+        </div>
+        <div className="hidden md:flex md:flex-col md:items-center md:gap-3">
+          {logo}
+          <div className="flex flex-wrap items-center gap-6">{linkRow}</div>
+        </div>
+        {mobilePanel}
       </nav>
     );
   }
 
   return (
-    <nav
-      className={`flex items-center justify-between border-b border-line-soft ${layout === "logo-right" ? "flex-row-reverse" : ""}`}
-      style={style}
-    >
-      {logo}
-      {linkRow}
+    <nav className="border-b border-line-soft" style={style}>
+      <div className={`flex items-center justify-between gap-4 ${layout === "logo-right" ? "flex-row-reverse" : ""}`}>
+        {logo}
+        <div className="hidden flex-wrap items-center gap-6 md:flex">{linkRow}</div>
+        {hamburger}
+      </div>
+      {mobilePanel}
     </nav>
   );
 }
