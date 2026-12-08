@@ -1166,48 +1166,48 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
   // cropping just shows less of each); padding/margin add space around
   // the whole banner, outside the image.
   const box = normalizeLayout(data._layout, LAYOUT_DEFAULTS.hero);
-  // Floors at 280px (or the admin's own min_height, if that's already
-  // smaller) rather than a flat min_height that renders identically on
-  // every screen. Anchored on the SAME 360-1280 range as fluidFontSize
-  // (via the shared responsivePx) — not a separate, narrower range —
-  // because a mismatched range was the actual bug behind "banner zooms
-  // and clips content around 750px": font size (360-1280) was already
-  // ~80% of its desktop size there while height (previously anchored
-  // 620-1280) was barely past its own floor, so the text block needed
-  // more room than the still-small box had. Scaling both on the same
-  // range keeps them in proportion the whole way down, and the taller
-  // 280px floor (was 260px) also gives a dedicated mobile image more
-  // room to not look as zoomed/over-cropped at the narrowest widths.
-  const minHeight = responsivePx(box.min_height ?? 420, Math.min(280, box.min_height ?? 420));
+  const desktopMinHeight = box.min_height ?? 420;
+  // The banner's height now comes from `aspectRatio` below, not an
+  // independently-scaled min-height — that was the actual cause of
+  // "image looks over-zoomed/cropped differently at different widths":
+  // width always = 100% of the section (shrinking continuously with
+  // the viewport), but height was following its OWN separate clamp
+  // curve, so the box's own proportions (and therefore how much of a
+  // `background-size: cover` image gets cropped) changed inconsistently
+  // from one width to the next. aspectRatio ties height to width at a
+  // FIXED ratio (FLUID_MAX_VW : the admin's own desktop min_height) —
+  // the same crop/zoom level the admin sees on desktop, preserved at
+  // every width, for both the main image and a dedicated mobile image
+  // alike. minHeight is now just a rarely-triggered safety floor (not a
+  // scaling curve) for an extreme narrow+short combination; maxHeight
+  // keeps the ratio from making the banner taller than its desktop
+  // height on an ultra-wide monitor, unless the admin explicitly set
+  // their own (smaller) max_height to deliberately crop it shorter.
+  const minHeight = `${Math.min(120, desktopMinHeight)}px`;
   const style = {
     ...outerLayoutStyle(box), position: "relative" as const,
     maxWidth: box.max_width || undefined,
     marginLeft: box.max_width ? "auto" : undefined, marginRight: box.max_width ? "auto" : undefined,
     // outerLayoutStyle(box) above already set minHeight to box.min_height
-    // — a flat, unscaled number (420 by default) — which is what was
-    // actually keeping the whole <section> (and everything absolutely
-    // positioned inside it, including the carousel's own background
-    // layers) from ever shrinking: that flat value wins over anything
-    // the carousel's own layers do internally, since they're
-    // absolutely-positioned with inset:0 and just stretch to match
-    // whatever height the <section> itself ends up with. Overriding it
-    // here with the fluid value is what actually makes the banner
-    // shrink, not just the text/button inside it.
-    //
+    // (a flat, unscaled number) and maxHeight to box.max_height (usually
+    // undefined) — both overridden below with the actual values this
+    // section needs, now that height comes from aspectRatio rather than
+    // mirroring min_height directly.
+    minHeight,
+    maxHeight: box.max_height || desktopMinHeight,
+    aspectRatio: `${FLUID_MAX_VW} / ${desktopMinHeight}`,
     // No unconditional `overflow: hidden` here any more, deliberately —
     // that's what was silently clipping the heading/subheading/button
     // whenever their natural height (at a given font size) ended up
-    // taller than this min-height (which, being a MINIMUM, doesn't grow
-    // to fit absolutely-positioned content the way normal-flow content
-    // would). outerLayoutStyle(box) above already does the right thing
-    // here on its own: hidden only when the admin explicitly set a
-    // max_height (an intentional "crop the banner" choice, left as-is),
-    // undefined (visible) otherwise. The image's own clipping is scoped
-    // to just its layer below, so a banner's image still crops/covers
-    // cleanly either way, but text is never invisibly cut off in the
-    // common (no max_height) case — worst case with an unusually long
-    // heading, it peeks slightly past the image's own edge instead of
-    // disappearing.
+    // taller than the image's own box. outerLayoutStyle(box) above
+    // already does the right thing on its own: hidden only when the
+    // admin explicitly set a max_height (an intentional "crop the
+    // banner" choice, left as-is), undefined (visible) otherwise. The
+    // image's own clipping is scoped to just its layer below, so a
+    // banner's image still crops/covers cleanly either way, but text is
+    // never invisibly cut off in the common (no max_height) case —
+    // worst case with an unusually long heading, it peeks slightly past
+    // the image's own edge instead of disappearing.
   };
   const imageBox = normalizeImageBox(data._image_layout);
 
