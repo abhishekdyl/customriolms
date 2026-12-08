@@ -1173,16 +1173,27 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
   // cropping just shows less of each); padding/margin add space around
   // the whole banner, outside the image.
   const box = normalizeLayout(data._layout, LAYOUT_DEFAULTS.hero);
-  const style = {
-    ...outerLayoutStyle(box), position: "relative" as const, overflow: "hidden" as const,
-    maxWidth: box.max_width || undefined,
-    marginLeft: box.max_width ? "auto" : undefined, marginRight: box.max_width ? "auto" : undefined,
-  };
   // Floors at 260px (or the admin's own min_height, if that's already
   // smaller) rather than a flat min_height that renders identically on
   // every screen — a tall desktop-tuned banner (420px+) was otherwise
   // forcing the same height on a 620px-wide phone, wasting scroll space.
   const minHeight = heroResponsivePx(box.min_height ?? 420, Math.min(260, box.min_height ?? 420));
+  const style = {
+    ...outerLayoutStyle(box), position: "relative" as const, overflow: "hidden" as const,
+    maxWidth: box.max_width || undefined,
+    marginLeft: box.max_width ? "auto" : undefined, marginRight: box.max_width ? "auto" : undefined,
+    // outerLayoutStyle(box) above already set minHeight to box.min_height
+    // — a flat, unscaled number (420 by default) — which is what was
+    // actually keeping the whole <section> (and everything absolutely
+    // positioned inside it, including the carousel's own background
+    // layers) from ever shrinking: that flat value wins over anything
+    // the carousel's own layers do internally, since they're
+    // absolutely-positioned with inset:0 and just stretch to match
+    // whatever height the <section> itself ends up with. Overriding it
+    // here with the fluid value is what actually makes the banner
+    // shrink, not just the text/button inside it.
+    minHeight,
+  };
   const imageBox = normalizeImageBox(data._image_layout);
 
   const buttonVisible = button.enabled !== false && !!button.text;
