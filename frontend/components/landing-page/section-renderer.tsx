@@ -289,6 +289,26 @@ export function fluidFontSize(desktopPx: number): string {
   return responsivePx(desktopPx, floor);
 }
 
+/** A position nudge (offset_x/offset_y — can be negative, and can be any
+ * magnitude an admin dragged a slider to) needs different treatment
+ * than padding/font size above: those want a sensible non-zero floor
+ * (padding should never hit 0, text should stay legible), but a nudge
+ * is a desktop-layout micro-adjustment that should shrink toward
+ * nothing as the screen narrows, not plateau at some fixed fraction of
+ * itself — a 35%-of-original floor is still "105px" for a 300px nudge,
+ * which is most of a 360px phone's entire width and can push a button
+ * straight off screen. `min(abs px, vw-equivalent)` scales continuously
+ * all the way down (no floor to get stuck at) while never exceeding the
+ * original value on anything FLUID_MAX_VW-wide or wider. Used by every
+ * section's button nudge (ButtonEl) and Hero's own block-position nudge. */
+export function fluidOffset(px: number): string {
+  if (!px) return "0px";
+  const abs = Math.abs(px);
+  const vwFactor = (abs / FLUID_MAX_VW) * 100;
+  const scaled = `min(${abs}px, ${vwFactor.toFixed(4)}vw)`;
+  return px < 0 ? `calc(-1 * ${scaled})` : scaled;
+}
+
 function outerLayoutStyle(layout: NormalizedLayout, backgroundColor?: string): CSSProperties {
   return {
     paddingTop: responsivePx(layout.padding_top, 16), paddingRight: responsivePx(layout.padding_right, 16),
@@ -512,10 +532,12 @@ export function ButtonEl({ btn, className }: { btn: ButtonStyle; className?: str
   );
   // The nudge is its own inline style (not part of the flex/justify
   // choice above) so it works the same way regardless of whether align
-  // is set — a plain px offset from wherever the button would otherwise
-  // land, same idea as the hero's own position nudge.
+  // is set. Scaled via fluidOffset (not a flat px translate) so a nudge
+  // tuned on a wide desktop banner doesn't keep pushing the button by
+  // the same amount on a narrow phone — where it can shove it half (or
+  // fully) off screen.
   const nudgeStyle: CSSProperties | undefined =
-    btn.offset_x || btn.offset_y ? { transform: `translate(${btn.offset_x ?? 0}px, ${btn.offset_y ?? 0}px)` } : undefined;
+    btn.offset_x || btn.offset_y ? { transform: `translate(${fluidOffset(btn.offset_x ?? 0)}, ${fluidOffset(btn.offset_y ?? 0)})` } : undefined;
   if (!btn.align) return <div className={className} style={nudgeStyle}>{anchor}</div>;
   return <div className={`flex ${JUSTIFY[btn.align]} ${className ?? ""}`} style={nudgeStyle}>{anchor}</div>;
 }
@@ -525,9 +547,9 @@ export interface HeroImage {
   image_url?: string;
   link_url?: string;
   // Optional dedicated crop for narrow screens — when set, this replaces
-  // `image_url` below the HERO_MIN_VW breakpoint (see HeroCarousel)
-  // instead of the browser just squeezing/cropping the desktop image
-  // down. Resolved from mobile_image_key to a fresh mobile_image_url on
+  // `image_url` below the 620px breakpoint (see HeroCarousel) instead
+  // of the browser just squeezing/cropping the desktop image down.
+  // Resolved from mobile_image_key to a fresh mobile_image_url on
   // every read the same generic way every other "<field>_key" is (see
   // the backend's resolve_image_urls) — no backend change needed for
   // this field specifically.
@@ -987,35 +1009,6 @@ function NavbarSection({ data }: { data: Record<string, unknown> }) {
   );
 }
 
-// Hero-specific fluid scaling — same clamp() idea as responsivePx/
-// fluidFontSize above, but anchored at 620px (not 360px): the ask here
-// is specifically that the banner (min-height, and the heading/
-// subheading/button block's own position nudge) finishes shrinking to
-// its floor by a ~620px-wide screen — the same width where, just below
-// in HeroCarousel, a dedicated mobile image (if the admin uploaded one)
-// takes over — rather than continuing to shrink further on an even
-// narrower phone. Font size itself still uses the shared fluidFontSize
-// (360-1280), which already shrinks smoothly through this same range.
-const HERO_MIN_VW = 620;
-const HERO_MAX_VW = 1280;
-function heroResponsivePx(desktopPx: number, floorPx: number): string {
-  if (desktopPx <= floorPx) return `${desktopPx}px`;
-  const slope = (desktopPx - floorPx) / (HERO_MAX_VW - HERO_MIN_VW);
-  const intercept = floorPx - slope * HERO_MIN_VW;
-  return `clamp(${floorPx}px, calc(${intercept.toFixed(3)}px + ${(slope * 100).toFixed(4)}vw), ${desktopPx}px)`;
-}
-/** Scales a position nudge (offset_x/offset_y — can be negative) toward
- * a smaller magnitude of the same sign as the viewport narrows, instead
- * of applying the full desktop-tuned px nudge at every width — a nudge
- * that pulls a button rightward on a wide banner would otherwise push
- * it half off a narrow one. Floors at 35% of the original nudge. */
-function heroResponsiveOffset(px: number): string {
-  if (!px) return "0px";
-  const abs = Math.abs(px);
-  const scaled = heroResponsivePx(abs, abs * 0.35);
-  return px < 0 ? `calc(-1 * ${scaled})` : scaled;
-}
-
 /** A single image acts as a static banner; two or more auto-rotate as a
  * carousel with dot navigation — the Org Admin doesn't pick a mode, it
  * just follows from how many images they uploaded. */
@@ -1173,13 +1166,21 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
   // cropping just shows less of each); padding/margin add space around
   // the whole banner, outside the image.
   const box = normalizeLayout(data._layout, LAYOUT_DEFAULTS.hero);
-  // Floors at 260px (or the admin's own min_height, if that's already
+  // Floors at 280px (or the admin's own min_height, if that's already
   // smaller) rather than a flat min_height that renders identically on
-  // every screen — a tall desktop-tuned banner (420px+) was otherwise
-  // forcing the same height on a 620px-wide phone, wasting scroll space.
-  const minHeight = heroResponsivePx(box.min_height ?? 420, Math.min(260, box.min_height ?? 420));
+  // every screen. Anchored on the SAME 360-1280 range as fluidFontSize
+  // (via the shared responsivePx) — not a separate, narrower range —
+  // because a mismatched range was the actual bug behind "banner zooms
+  // and clips content around 750px": font size (360-1280) was already
+  // ~80% of its desktop size there while height (previously anchored
+  // 620-1280) was barely past its own floor, so the text block needed
+  // more room than the still-small box had. Scaling both on the same
+  // range keeps them in proportion the whole way down, and the taller
+  // 280px floor (was 260px) also gives a dedicated mobile image more
+  // room to not look as zoomed/over-cropped at the narrowest widths.
+  const minHeight = responsivePx(box.min_height ?? 420, Math.min(280, box.min_height ?? 420));
   const style = {
-    ...outerLayoutStyle(box), position: "relative" as const, overflow: "hidden" as const,
+    ...outerLayoutStyle(box), position: "relative" as const,
     maxWidth: box.max_width || undefined,
     marginLeft: box.max_width ? "auto" : undefined, marginRight: box.max_width ? "auto" : undefined,
     // outerLayoutStyle(box) above already set minHeight to box.min_height
@@ -1192,7 +1193,21 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
     // whatever height the <section> itself ends up with. Overriding it
     // here with the fluid value is what actually makes the banner
     // shrink, not just the text/button inside it.
-    minHeight,
+    //
+    // No unconditional `overflow: hidden` here any more, deliberately —
+    // that's what was silently clipping the heading/subheading/button
+    // whenever their natural height (at a given font size) ended up
+    // taller than this min-height (which, being a MINIMUM, doesn't grow
+    // to fit absolutely-positioned content the way normal-flow content
+    // would). outerLayoutStyle(box) above already does the right thing
+    // here on its own: hidden only when the admin explicitly set a
+    // max_height (an intentional "crop the banner" choice, left as-is),
+    // undefined (visible) otherwise. The image's own clipping is scoped
+    // to just its layer below, so a banner's image still crops/covers
+    // cleanly either way, but text is never invisibly cut off in the
+    // common (no max_height) case — worst case with an unusually long
+    // heading, it peeks slightly past the image's own edge instead of
+    // disappearing.
   };
   const imageBox = normalizeImageBox(data._image_layout);
 
@@ -1217,11 +1232,17 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
 
   return (
     <section style={style}>
-      {images.length > 0 ? (
-        <HeroCarousel images={images} minHeight={minHeight} imageBox={imageBox} autoslide={autoslide} slideSeconds={slideSeconds} />
-      ) : (
-        <div className="absolute inset-0 bg-line-soft" style={{ minHeight }} />
-      )}
+      {/* Image/carousel's own clipping box — overflow:hidden lives HERE
+         (scoped to just the image), not on the <section> itself, so a
+         cover-cropped image still looks clean without risking the text
+         overlay below ever getting invisibly cut off. */}
+      <div className="absolute inset-0 overflow-hidden">
+        {images.length > 0 ? (
+          <HeroCarousel images={images} minHeight={minHeight} imageBox={imageBox} autoslide={autoslide} slideSeconds={slideSeconds} />
+        ) : (
+          <div className="absolute inset-0 bg-line-soft" style={{ minHeight }} />
+        )}
+      </div>
       {(hasAnyText || (buttonVisible && !followText)) && overlay > 0 && <div className="absolute inset-0 bg-black" style={{ opacity: overlay / 100 }} />}
       {hasAnyText && (
         <div
@@ -1230,7 +1251,7 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
         >
           <div
             className={`flex max-w-xl flex-col gap-4 ${H_ALIGN[hKey] ?? H_ALIGN.center}`}
-            style={{ transform: `translate(${heroResponsiveOffset(position.offset_x ?? 0)}, ${heroResponsiveOffset(position.offset_y ?? 0)})` }}
+            style={{ transform: `translate(${fluidOffset(position.offset_x ?? 0)}, ${fluidOffset(position.offset_y ?? 0)})` }}
           >
             <TextEl el={heading} as="h1" className="font-head" />
             <TextEl el={subheading} as="p" />
@@ -1243,7 +1264,7 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
           className={`absolute inset-0 z-[2] flex ${POSITION_CLASSES[btnPreset] ?? POSITION_CLASSES["bottom-center"]}`}
           style={{ padding: responsivePx(40, 16) }}
         >
-          <div style={{ transform: `translate(${heroResponsiveOffset(button.position?.offset_x ?? 0)}, ${heroResponsiveOffset(button.position?.offset_y ?? 0)})` }}>
+          <div style={{ transform: `translate(${fluidOffset(button.position?.offset_x ?? 0)}, ${fluidOffset(button.position?.offset_y ?? 0)})` }}>
             <ButtonEl btn={button} />
           </div>
         </div>
