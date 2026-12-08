@@ -867,7 +867,18 @@ function SectionFields({ type, data, onChange }: {
       // heading/subheading/button_text strings, a single
       // background_image_key) still shows its real current content here
       // instead of a blank form — see normalizeHeroData's own comment.
-      const { images, heading, subheading, button, position, overlay, autoslide, slideSeconds } = normalizeHeroData(data);
+      //
+      // Heading/Subheading/Button/Text-position/Darken-image fields are
+      // removed here for now — the banner's own image already carries
+      // whatever text/CTA it needs baked in, and a click-through is
+      // handled by each image's own "Link when this image is clicked"
+      // field above instead. SectionRenderer's HeroSection hard-disables
+      // rendering them too, so a section saved with an old config from
+      // before this change doesn't keep showing a heading/subheading/
+      // button with no way to turn it off now that this UI is gone.
+      // Reverting is a matter of restoring both: the data shape and
+      // normalizeHeroData itself are untouched.
+      const { images, autoslide, slideSeconds } = normalizeHeroData(data);
       return (
         <div className="flex flex-col gap-4">
           <div>
@@ -910,21 +921,6 @@ function SectionFields({ type, data, onChange }: {
               )}
             </div>
           )}
-
-          <PositionField value={position} onChange={(patch) => onChange({ position: { ...position, ...patch } })} />
-
-          <div>
-            <Label className="mb-1 block text-[11.5px] text-ink-soft">Darken image (for text readability)</Label>
-            <input
-              type="range" min={0} max={80} value={overlay}
-              onChange={(e) => onChange({ overlay: Number(e.target.value) })}
-              className="w-full"
-            />
-          </div>
-
-          <TextStyleFields label="Heading" value={heading} onChange={(patch) => onChange({ heading: { ...heading, ...patch } })} />
-          <TextStyleFields label="Subheading" value={subheading} onChange={(patch) => onChange({ subheading: { ...subheading, ...patch } })} />
-          <ButtonStyleFields value={button} onChange={(patch) => onChange({ button: { ...button, ...patch } })} allowIndependentPosition />
         </div>
       );
     }

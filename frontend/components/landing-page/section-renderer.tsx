@@ -1340,19 +1340,21 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
     imageBox.radius_tl || imageBox.radius_tr || imageBox.radius_br || imageBox.radius_bl
   );
 
-  const buttonVisible = button.enabled !== false && !!button.text;
-  // When off, the button leaves the heading/subheading's column entirely
-  // and gets its own independent anchor (button.position, same 9-grid +
-  // nudge shape as the text block's own `position`) — the only way to put
-  // it somewhere the text isn't (bottom-right while the heading sits
-  // top-left, say), since a small nudge relative to its in-flow spot
-  // right after the subheading can't reach that far.
+  // Heading/subheading/button overlay turned off for Hero for now (per
+  // request): the banner's own image already carries whatever text/CTA
+  // it needs baked in, and a click-through is handled by each image's
+  // own `link_url` instead — see the "Banner image" field in the
+  // builder (SectionFields, case "hero"), which no longer exposes these
+  // fields either. Hard-disabled here (not just left unrendered because
+  // the data happens to be off) so a section saved with an old
+  // heading/subheading/button config from before this change doesn't
+  // keep showing it with no way to turn it off, now that the builder UI
+  // for it is gone. Reverting is a matter of restoring both this and the
+  // matching builder fields — the data shape and normalizeHeroData
+  // itself are untouched.
+  const buttonVisible = false;
   const followText = button.follow_text !== false;
-
-  const hasAnyText =
-    (heading.enabled !== false && heading.text) ||
-    (subheading.enabled !== false && subheading.text) ||
-    (buttonVisible && followText);
+  const hasAnyText = false;
 
   const preset = position.preset ?? "center-center";
   const hKey = preset.split("-")[1] ?? "center";
