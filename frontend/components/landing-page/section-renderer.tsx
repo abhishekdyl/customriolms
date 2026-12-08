@@ -280,12 +280,16 @@ function responsivePx(desktopPx: number, floorPx: number): string {
   return `clamp(${floorPx}px, calc(${intercept.toFixed(3)}px + ${(slope * 100).toFixed(4)}vw), ${desktopPx}px)`;
 }
 
-/** Fluid font size — floors at 68% of the admin-set desktop size (never
+/** Fluid font size — floors at 58% of the admin-set desktop size (never
  * below 13px, so body/button text stays legible) instead of a flat px
- * number that can overflow or crowd a narrow phone. Used by every
- * TextStyle/MiniTextStyle/ButtonStyle render site. */
+ * number that can overflow or crowd a narrow phone. Lowered from 68% —
+ * on a small phone a 68%-floor heading was still too large relative to
+ * the viewport (the main reason long Hero headings needed so much
+ * vertical room), so text now shrinks noticeably more by the time the
+ * screen reaches FLUID_MIN_VW. Used by every TextStyle/MiniTextStyle/
+ * ButtonStyle render site. */
 export function fluidFontSize(desktopPx: number): string {
-  const floor = Math.max(Math.round(desktopPx * 0.68), 13);
+  const floor = Math.max(Math.round(desktopPx * 0.58), 13);
   return responsivePx(desktopPx, floor);
 }
 
@@ -1250,9 +1254,24 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
       </div>
       {(hasAnyText || (buttonVisible && !followText)) && overlay > 0 && <div className="absolute inset-0 bg-black" style={{ opacity: overlay / 100 }} />}
       {hasAnyText && (
+        // IMPORTANT: this wrapper is `relative` (normal document flow), NOT
+        // `absolute inset-0` like the image layer above. An absolutely
+        // positioned box can never make its own ancestor grow — so when a
+        // long heading (or a narrow phone's shrunk-but-still-wrapped text)
+        // needed more height than the section's own min-height, it used to
+        // just spill silently above/below the section's visible box
+        // instead of pushing it taller (the "text goes above the banner"
+        // bug). Being in normal flow, this wrapper's own rendered height
+        // (floored at `minHeight` via the style below, same as the
+        // section's, so short content still looks identical to before)
+        // becomes part of the section's natural height — so the section
+        // itself grows to fit whatever text actually needs, and the image
+        // layer behind it (still `absolute inset-0`, unaffected) simply
+        // stretches to cover however tall that ends up being. No more
+        // generic floor can ever be "too short" for the real content.
         <div
-          className={`absolute inset-0 z-[1] flex flex-col gap-4 ${POSITION_CLASSES[preset] ?? POSITION_CLASSES["center-center"]}`}
-          style={{ padding: responsivePx(40, 16) }}
+          className={`relative z-[1] flex w-full flex-col gap-4 ${POSITION_CLASSES[preset] ?? POSITION_CLASSES["center-center"]}`}
+          style={{ padding: responsivePx(40, 16), minHeight }}
         >
           <div
             className={`flex max-w-xl flex-col gap-4 ${H_ALIGN[hKey] ?? H_ALIGN.center}`}
