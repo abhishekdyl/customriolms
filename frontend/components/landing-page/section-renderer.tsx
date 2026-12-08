@@ -1071,38 +1071,45 @@ function HeroCarousel({ images, minHeight, imageBox, autoslide, slideSeconds }: 
       <div style={frameStyle}>
         <div style={boxStyle}>
           {images.map((img, i) => {
-            const commonLayerStyle: CSSProperties = {
-              backgroundSize: "cover",
-              backgroundPosition: "center",
+            const layerWrapStyle: CSSProperties = {
               opacity: i === active ? 1 : 0,
               pointerEvents: i === active ? "auto" : "none",
               minHeight: hasCustomSize ? undefined : minHeight,
             };
-            // Two stacked layers, toggled purely by CSS (min-[...]: /
-            // max-[...]: breakpoint classes — no JS/matchMedia, so there's
-            // no hydration flicker): the mobile crop only actually differs
+            // Two stacked layers, toggled purely by CSS (min-[...]:
+            // breakpoint classes — no JS/matchMedia, so there's no
+            // hydration flicker): the mobile crop only actually differs
             // from the desktop one when the admin uploaded one via the
             // "Mobile image" field below; otherwise mobileUrl falls back
             // to the same desktop image_url and nothing changes.
+            //
+            // Real <img> tags (not CSS background-image), matching the
+            // known-working banner pattern elsewhere in the LMS theme
+            // (`.bannerImage img { height:100%; width:100%; object-fit:
+            // cover }`): the wrapper div is the absolutely-positioned,
+            // overflow-hidden "frame" (same role as `.bannerImage`
+            // there), and the <img> inside just fills it at h-full/w-full
+            // with object-cover doing the same crop-to-fill job
+            // `background-size: cover` did before. An <img> also gets a
+            // real decode/paint lifecycle and natural intrinsic size, so
+            // it behaves more predictably across browsers than a
+            // background-image on an absolutely-positioned div with no
+            // intrinsic size of its own.
             const mobileUrl = img.mobile_image_url || img.image_url;
             const layer = (
               <>
                 <div
-                  className="absolute inset-0 hidden min-[620px]:block transition-opacity duration-700"
-                  style={{
-                    ...commonLayerStyle,
-                    backgroundImage: img.image_url ? `url(${img.image_url})` : undefined,
-                    backgroundColor: img.image_url ? undefined : "#E4E4F0",
-                  }}
-                />
+                  className="absolute inset-0 hidden overflow-hidden min-[620px]:block transition-opacity duration-700"
+                  style={{ ...layerWrapStyle, backgroundColor: img.image_url ? undefined : "#E4E4F0" }}
+                >
+                  {img.image_url && <img src={img.image_url} alt="" className="h-full w-full object-cover object-center" />}
+                </div>
                 <div
-                  className="absolute inset-0 block min-[620px]:hidden transition-opacity duration-700"
-                  style={{
-                    ...commonLayerStyle,
-                    backgroundImage: mobileUrl ? `url(${mobileUrl})` : undefined,
-                    backgroundColor: mobileUrl ? undefined : "#E4E4F0",
-                  }}
-                />
+                  className="absolute inset-0 block overflow-hidden min-[620px]:hidden transition-opacity duration-700"
+                  style={{ ...layerWrapStyle, backgroundColor: mobileUrl ? undefined : "#E4E4F0" }}
+                >
+                  {mobileUrl && <img src={mobileUrl} alt="" className="h-full w-full object-cover object-center" />}
+                </div>
               </>
             );
             return img.link_url ? (
