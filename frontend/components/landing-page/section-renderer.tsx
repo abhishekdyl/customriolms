@@ -23,7 +23,7 @@
  * new one-off shape — that's what makes "add a button to this section"
  * a small change instead of a new system each time.
  */
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, SyntheticEvent } from "react";
 import dynamic from "next/dynamic";
 import { Mail, Phone, ChevronDown, Menu, X } from "lucide-react";
@@ -1055,51 +1055,92 @@ function HeroCarousel({ images, minHeight, imageBox, autoslide, slideSeconds }: 
     imageBox.width || imageBox.min_width || imageBox.max_width ||
     imageBox.height || imageBox.min_height || imageBox.max_height
   );
-  const frameStyle: CSSProperties = {
-    position: "absolute",
-    top: imageBox.margin_top || 0, right: imageBox.margin_right || 0,
-    bottom: imageBox.margin_bottom || 0, left: imageBox.margin_left || 0,
-    paddingTop: imageBox.padding_top || undefined, paddingRight: imageBox.padding_right || undefined,
-    paddingBottom: imageBox.padding_bottom || undefined, paddingLeft: imageBox.padding_left || undefined,
-    display: hasCustomSize ? "flex" : undefined,
-    justifyContent: hasCustomSize ? "center" : undefined,
-    alignItems: hasCustomSize ? "center" : undefined,
-  };
+  const hasMargins = !!(imageBox.margin_top || imageBox.margin_right || imageBox.margin_bottom || imageBox.margin_left);
   const radiusStyle: CSSProperties = {
     borderTopLeftRadius: imageBox.radius_tl || undefined, borderTopRightRadius: imageBox.radius_tr || undefined,
     borderBottomRightRadius: imageBox.radius_br || undefined, borderBottomLeftRadius: imageBox.radius_bl || undefined,
   };
   const hasRadius = Object.values(radiusStyle).some(Boolean);
-  const boxStyle: CSSProperties = hasCustomSize
-    ? {
-        position: "relative", overflow: "hidden",
-        width: imageBox.width || "100%", minWidth: imageBox.min_width || undefined, maxWidth: imageBox.max_width || undefined,
-        height: imageBox.height || "100%", minHeight: imageBox.min_height || undefined, maxHeight: imageBox.max_height || undefined,
-        ...radiusStyle,
-      }
-    // A corner radius needs its own clipping box too (it rounds nothing
-    // if the background-image layer inside still covers the full area
-    // unclipped), so force the same relative+overflow:hidden frame as the
-    // custom-size case even when nothing else calls for it.
-    : hasRadius
-      ? { position: "relative", overflow: "hidden", width: "100%", height: "100%", ...radiusStyle }
-      : { position: "absolute", inset: 0 };
 
-  // Aspect-ratio-driven sizing only applies to the plain full-bleed case
-  // (no admin-set custom image box, no corner radius) — those are
-  // explicit admin overrides with their own fixed dimensions and should
-  // keep behaving exactly as before. `top/left/right` (no `bottom`) lets
-  // the browser's `aspect-ratio` resolve the height from the box's own
-  // (fully stretched) width instead of the flat clamp forcing a fixed
-  // height regardless of what shape the image actually is. Until a
-  // ratio is measured (or when it falls outside the full-bleed case), it
-  // falls back to the previous `inset: 0` + flat min-height behavior so
-  // there's no layout flash before the image has loaded.
-  const canUseAspect = !hasCustomSize && !hasRadius;
-  function layerPositionStyle(ratio: number | undefined): CSSProperties {
-    if (canUseAspect && ratio) {
-      return { position: "absolute", top: 0, left: 0, right: 0, aspectRatio: ratio };
+  // The common case — no admin-set custom image size, offset margin, or
+  // corner radius — lets the banner's own height come from whichever
+  // image is actually on screen at the CURRENT breakpoint, not one flat
+  // number shared by both. A desktop banner and its dedicated mobile crop
+  // are very often a deliberately different shape (wide landscape vs
+  // tall portrait), so forcing them both into the same height — the old
+  // min-height clamp, built only from the admin's desktop number — badly
+  // cropped whichever one didn't match it (this is what was cropping the
+  // mobile image top/bottom: its own natural height needed more room
+  // than that desktop-derived clamp was giving it).
+  //
+  // To let the *currently visible* image's aspect ratio drive real
+  // layout height all the way up to the Hero section itself (see
+  // HeroSection below, which does the matching half of this), every
+  // wrapper between the image and the section has to stop being
+  // `position: absolute` (which pins both the top and bottom, making
+  // height definite and overriding aspect-ratio) and instead sit in
+  // normal flow, sized via CSS Grid's single-cell "stack" trick: every
+  // candidate layer occupies the same grid cell (gridColumn/gridRow: 1),
+  // so they still render stacked on top of each other, but the cell's
+  // own height is the max of whichever of them actually contributes a
+  // real size — and an element with `display: none` (the breakpoint
+  // that ISN'T currently showing) or `position: absolute` (every
+  // crossfading-out slide except the active one, kept full-bleed purely
+  // so the fade still looks like one box) contributes nothing, leaving
+  // only the one real, currently-visible, active image in control.
+  //
+  // Any of the three explicit overrides above is a deliberate fixed-size
+  // admin choice, so that case keeps the old, fully-pinned full-bleed
+  // behavor untouched.
+  const naturalFlow = !hasCustomSize && !hasMargins && !hasRadius;
+
+  const frameStyle: CSSProperties = naturalFlow
+    ? { position: "relative", width: "100%" }
+    : {
+        position: "absolute",
+        top: imageBox.margin_top || 0, right: imageBox.margin_right || 0,
+        bottom: imageBox.margin_bottom || 0, left: imageBox.margin_left || 0,
+        paddingTop: imageBox.padding_top || undefined, paddingRight: imageBox.padding_right || undefined,
+        paddingBottom: imageBox.padding_bottom || undefined, paddingLeft: imageBox.padding_left || undefined,
+        display: hasCustomSize ? "flex" : undefined,
+        justifyContent: hasCustomSize ? "center" : undefined,
+        alignItems: hasCustomSize ? "center" : undefined,
+      };
+  const boxStyle: CSSProperties = naturalFlow
+    ? { position: "relative", display: "grid", width: "100%" }
+    : hasCustomSize
+      ? {
+          position: "relative", overflow: "hidden",
+          width: imageBox.width || "100%", minWidth: imageBox.min_width || undefined, maxWidth: imageBox.max_width || undefined,
+          height: imageBox.height || "100%", minHeight: imageBox.min_height || undefined, maxHeight: imageBox.max_height || undefined,
+          ...radiusStyle,
+        }
+      // A corner radius needs its own clipping box too (it rounds nothing
+      // if the background-image layer inside still covers the full area
+      // unclipped), so force the same relative+overflow:hidden frame as
+      // the custom-size case even when nothing else calls for it.
+      : hasRadius
+        ? { position: "relative", overflow: "hidden", width: "100%", height: "100%", ...radiusStyle }
+        : { position: "absolute", inset: 0 };
+
+  function layerPositionStyle(ratio: number | undefined, isActive: boolean): CSSProperties {
+    if (naturalFlow) {
+      // The active slide's currently-visible breakpoint layer is the
+      // one real in-flow grid item — its own aspect-ratio height (once
+      // measured) is what the grid cell actually sizes to. Every other
+      // layer (an inactive/crossfading-out slide) stays absolutely
+      // stacked on top purely for the opacity fade; absolutely
+      // positioned grid items are excluded from grid sizing entirely
+      // per spec, so they can never be what decides the height.
+      return isActive
+        ? ratio
+          ? { position: "relative", width: "100%", aspectRatio: ratio, gridColumn: 1, gridRow: 1 }
+          : { position: "relative", width: "100%", minHeight, gridColumn: 1, gridRow: 1 }
+        : { position: "absolute", inset: 0, gridColumn: 1, gridRow: 1 };
     }
+    // Outside the full-bleed case (admin set a custom size/margin/radius)
+    // keep the previous always-pinned behavior unchanged.
+    if (ratio) return { position: "absolute", top: 0, left: 0, right: 0, aspectRatio: ratio };
     return { position: "absolute", inset: 0, minHeight: hasCustomSize ? undefined : minHeight };
   }
 
@@ -1117,13 +1158,22 @@ function HeroCarousel({ images, minHeight, imageBox, autoslide, slideSeconds }: 
             //
             // NOTE: no "absolute inset-0" utility classes on these two
             // divs any more — layerPositionStyle() supplies `position`
-            // inline instead (sometimes `inset:0`, sometimes just
-            // `top/left/right` so `aspect-ratio` can set the height). An
-            // inline style only overrides the exact longhand it sets, so
-            // a Tailwind `inset-0` class left in className would still
-            // leave `bottom:0` in effect and silently defeat
-            // aspect-ratio (both top and bottom definite = height
-            // definite = aspect-ratio ignored) — hence inline-only here.
+            // inline instead. An inline style only overrides the exact
+            // longhand it sets, so a Tailwind `inset-0` class left in
+            // className would still leave `bottom:0` in effect and
+            // silently defeat aspect-ratio (both top and bottom definite
+            // = height definite = aspect-ratio ignored) — hence
+            // inline-only here.
+            //
+            // Each slide is a Fragment, not a real wrapping <div> (except
+            // when it needs an <a>, which uses `display: contents` for
+            // the same reason) — in `naturalFlow`'s CSS Grid, only DIRECT
+            // children get gridColumn/gridRow placement; a real wrapping
+            // box here would itself become an unplaced grid item (one
+            // per slide, stacking into separate rows instead of
+            // overlapping) and bury the actual placement one level too
+            // deep to have any effect.
+            const isActive = i === active;
             const mobileUrl = img.mobile_image_url || img.image_url;
             const desktopRatio = img.image_url ? aspectByUrl[img.image_url] : undefined;
             const mobileRatio = mobileUrl ? aspectByUrl[mobileUrl] : undefined;
@@ -1132,9 +1182,9 @@ function HeroCarousel({ images, minHeight, imageBox, autoslide, slideSeconds }: 
                 <div
                   className="hidden overflow-hidden min-[620px]:block transition-opacity duration-700"
                   style={{
-                    ...layerPositionStyle(desktopRatio),
-                    opacity: i === active ? 1 : 0,
-                    pointerEvents: i === active ? "auto" : "none",
+                    ...layerPositionStyle(desktopRatio, isActive),
+                    opacity: isActive ? 1 : 0,
+                    pointerEvents: isActive ? "auto" : "none",
                     backgroundColor: img.image_url ? undefined : "#E4E4F0",
                   }}
                 >
@@ -1148,9 +1198,9 @@ function HeroCarousel({ images, minHeight, imageBox, autoslide, slideSeconds }: 
                 <div
                   className="block overflow-hidden min-[620px]:hidden transition-opacity duration-700"
                   style={{
-                    ...layerPositionStyle(mobileRatio),
-                    opacity: i === active ? 1 : 0,
-                    pointerEvents: i === active ? "auto" : "none",
+                    ...layerPositionStyle(mobileRatio, isActive),
+                    opacity: isActive ? 1 : 0,
+                    pointerEvents: isActive ? "auto" : "none",
                     backgroundColor: mobileUrl ? undefined : "#E4E4F0",
                   }}
                 >
@@ -1166,7 +1216,7 @@ function HeroCarousel({ images, minHeight, imageBox, autoslide, slideSeconds }: 
             return img.link_url ? (
               <a key={i} href={img.link_url} className="contents" aria-label="Banner link">{layer}</a>
             ) : (
-              <div key={i}>{layer}</div>
+              <Fragment key={i}>{layer}</Fragment>
             );
           })}
         </div>
@@ -1252,31 +1302,43 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
     width: "100%" as const,
     maxWidth: box.max_width || undefined,
     marginLeft: box.max_width ? "auto" : undefined, marginRight: box.max_width ? "auto" : undefined,
+    // `display: grid` with every stacked layer below placed in the same
+    // single cell (gridColumn/gridRow: 1) is what lets the section grow
+    // to fit whichever of them actually needs more room — the currently
+    // visible image (sized from its own real aspect ratio, see
+    // HeroCarousel) and/or the text block (sized from its own content) —
+    // instead of a flat minHeight silently cropping whichever one didn't
+    // fit it. A plain `position: absolute` layer (the overlay tint, and
+    // the independent button-only overlay) is excluded from grid sizing
+    // automatically and keeps behaving exactly as before.
+    display: "grid" as const,
     // outerLayoutStyle(box) above already set minHeight to box.min_height
-    // — a flat, unscaled number (420 by default) — which is what was
-    // actually keeping the whole <section> (and everything absolutely
-    // positioned inside it, including the carousel's own background
-    // layers) from ever shrinking: that flat value wins over anything
-    // the carousel's own layers do internally, since they're
-    // absolutely-positioned with inset:0 and just stretch to match
-    // whatever height the <section> itself ends up with. Overriding it
-    // here with the fluid value is what actually makes the banner
-    // shrink, not just the text/button inside it.
+    // — a flat, unscaled number (420 by default) — kept here as the
+    // section's own overall floor: the final height is
+    // max(this minHeight, the image layer's real height, the text
+    // layer's real height), resolved by the grid itself.
     minHeight,
     // No unconditional `overflow: hidden` here any more, deliberately —
     // that's what was silently clipping the heading/subheading/button
     // whenever their natural height (at a given font size) ended up
-    // taller than this min-height (which, being a MINIMUM, doesn't grow
-    // to fit absolutely-positioned content the way normal-flow content
-    // would). outerLayoutStyle(box) above already does the right thing
-    // here on its own: hidden only when the admin explicitly set a
-    // max_height (an intentional "crop the banner" choice, left as-is),
-    // undefined (visible) otherwise. The image's own clipping is scoped
-    // to just its layer below, so a banner's image still crops/covers
-    // cleanly either way, but text is never invisibly cut off in the
-    // common (no max_height) case.
+    // taller than this min-height. outerLayoutStyle(box) above already
+    // does the right thing here on its own: hidden only when the admin
+    // explicitly set a max_height (an intentional "crop the banner"
+    // choice, left as-is), undefined (visible) otherwise.
   };
   const imageBox = normalizeImageBox(data._image_layout);
+  // Same "no custom size/margin/radius" test HeroCarousel uses — kept in
+  // sync with it there, since this decides how the image wrapper below
+  // is allowed to size itself (see that component for the full
+  // reasoning): naturally, from whichever image is actually showing, in
+  // the common case; or old-style fully pinned to the section's own
+  // height, when the admin set an explicit override.
+  const imageNaturalFlow = images.length > 0 && !(
+    imageBox.width || imageBox.min_width || imageBox.max_width ||
+    imageBox.height || imageBox.min_height || imageBox.max_height ||
+    imageBox.margin_top || imageBox.margin_right || imageBox.margin_bottom || imageBox.margin_left ||
+    imageBox.radius_tl || imageBox.radius_tr || imageBox.radius_br || imageBox.radius_bl
+  );
 
   const buttonVisible = button.enabled !== false && !!button.text;
   // When off, the button leaves the heading/subheading's column entirely
@@ -1302,8 +1364,17 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
       {/* Image/carousel's own clipping box — overflow:hidden lives HERE
          (scoped to just the image), not on the <section> itself, so a
          cover-cropped image still looks clean without risking the text
-         overlay below ever getting invisibly cut off. */}
-      <div className="absolute inset-0 overflow-hidden">
+         overlay below ever getting invisibly cut off.
+         In the common case (imageNaturalFlow) this is a normal-flow grid
+         item, `alignSelf: "start"` so its own (aspect-ratio-driven)
+         height — not a stretched one — is what the section's grid cell
+         actually sizes around; otherwise it's pinned exactly as before. */}
+      <div
+        className="overflow-hidden"
+        style={imageNaturalFlow
+          ? { position: "relative", width: "100%", gridColumn: 1, gridRow: 1, alignSelf: "start" }
+          : { position: "absolute", inset: 0 }}
+      >
         {images.length > 0 ? (
           <HeroCarousel images={images} minHeight={minHeight} imageBox={imageBox} autoslide={autoslide} slideSeconds={slideSeconds} />
         ) : (
@@ -1323,13 +1394,14 @@ function HeroSection({ data }: { data: Record<string, unknown> }) {
         // (floored at `minHeight` via the style below, same as the
         // section's, so short content still looks identical to before)
         // becomes part of the section's natural height — so the section
-        // itself grows to fit whatever text actually needs, and the image
-        // layer behind it (still `absolute inset-0`, unaffected) simply
-        // stretches to cover however tall that ends up being. No more
-        // generic floor can ever be "too short" for the real content.
+        // itself grows to fit whatever text actually needs, right
+        // alongside the image layer's own (now also real, aspect-ratio-
+        // driven) height — the grid cell both sit in resolves to
+        // whichever of the two actually needs more room. No more generic
+        // floor can ever be "too short" for the real content.
         <div
           className={`relative z-[1] flex w-full flex-col gap-4 ${POSITION_CLASSES[preset] ?? POSITION_CLASSES["center-center"]}`}
-          style={{ padding: responsivePx(40, 16), minHeight }}
+          style={{ padding: responsivePx(40, 16), minHeight, gridColumn: 1, gridRow: 1 }}
         >
           <div
             className={`flex max-w-xl flex-col gap-4 ${H_ALIGN[hKey] ?? H_ALIGN.center}`}
