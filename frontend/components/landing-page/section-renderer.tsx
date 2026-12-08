@@ -239,17 +239,60 @@ export function imageBoxStyle(box: NormalizedImageBox): CSSProperties {
     paddingBottom: box.padding_bottom || undefined, paddingLeft: box.padding_left || undefined,
     marginTop: box.margin_top || undefined, marginRight: box.margin_right || undefined,
     marginBottom: box.margin_bottom || undefined, marginLeft: box.margin_left || undefined,
-    width: box.width || undefined, minWidth: box.min_width || undefined, maxWidth: box.max_width || undefined,
+    width: box.width || undefined, minWidth: box.min_width || undefined,
+    // Defaults to 100% (not undefined) so an explicit `width` above still
+    // can't force the element wider than its container on a narrow
+    // screen — without this, a 500px image the admin sized for desktop
+    // renders at exactly 500px on a 360px phone too, causing horizontal
+    // scroll. box.max_width, when the admin actually set one, still wins.
+    maxWidth: box.max_width || "100%",
     height: box.height || undefined, minHeight: box.min_height || undefined, maxHeight: box.max_height || undefined,
     borderTopLeftRadius: box.radius_tl || undefined, borderTopRightRadius: box.radius_tr || undefined,
     borderBottomRightRadius: box.radius_br || undefined, borderBottomLeftRadius: box.radius_bl || undefined,
   };
 }
 
+// Fluid-scaling helpers — shared by every section's padding and text size
+// below, so one fix here benefits navbar/hero/footer/feature/stats/team/
+// faq/curriculum/gallery/video/testimonials all at once instead of
+// needing a per-section pass. Every section currently stores one fixed
+// admin-set px number (e.g. "heading = 36px", "padding = 64px") that
+// renders IDENTICALLY on a 1920px monitor and a 360px phone — the
+// biggest cause of oversized text/padding and horizontal overflow on
+// small screens. These wrap that fixed number in a CSS `clamp()` that
+// scales it down smoothly as the viewport narrows (between
+// FLUID_MIN_VW and FLUID_MAX_VW) and renders it exactly as set on
+// anything wider — so nothing changes on desktop, where this was
+// already tuned and looking right.
+const FLUID_MIN_VW = 360;
+const FLUID_MAX_VW = 1280;
+
+/** `desktopPx` on a FLUID_MAX_VW+-wide screen, scaling linearly down to
+ * `floorPx` at FLUID_MIN_VW, and staying at `floorPx` below that. Never
+ * increases a value that's already small — when `desktopPx <= floorPx`
+ * there's nothing to scale, so it returns a plain px string (e.g. a
+ * hero section saved with padding_top: 0 still renders at a flat 0px,
+ * not clamped up to the floor). */
+function responsivePx(desktopPx: number, floorPx: number): string {
+  if (desktopPx <= floorPx) return `${desktopPx}px`;
+  const slope = (desktopPx - floorPx) / (FLUID_MAX_VW - FLUID_MIN_VW);
+  const intercept = floorPx - slope * FLUID_MIN_VW;
+  return `clamp(${floorPx}px, calc(${intercept.toFixed(3)}px + ${(slope * 100).toFixed(4)}vw), ${desktopPx}px)`;
+}
+
+/** Fluid font size — floors at 68% of the admin-set desktop size (never
+ * below 13px, so body/button text stays legible) instead of a flat px
+ * number that can overflow or crowd a narrow phone. Used by every
+ * TextStyle/MiniTextStyle/ButtonStyle render site. */
+export function fluidFontSize(desktopPx: number): string {
+  const floor = Math.max(Math.round(desktopPx * 0.68), 13);
+  return responsivePx(desktopPx, floor);
+}
+
 function outerLayoutStyle(layout: NormalizedLayout, backgroundColor?: string): CSSProperties {
   return {
-    paddingTop: layout.padding_top, paddingRight: layout.padding_right,
-    paddingBottom: layout.padding_bottom, paddingLeft: layout.padding_left,
+    paddingTop: responsivePx(layout.padding_top, 16), paddingRight: responsivePx(layout.padding_right, 16),
+    paddingBottom: responsivePx(layout.padding_bottom, 16), paddingLeft: responsivePx(layout.padding_left, 16),
     marginTop: layout.margin_top || undefined, marginRight: layout.margin_right || undefined,
     marginBottom: layout.margin_bottom || undefined, marginLeft: layout.margin_left || undefined,
     minHeight: layout.min_height || undefined, maxHeight: layout.max_height || undefined,
@@ -382,7 +425,7 @@ export function normalizePosition(raw: unknown): BlockPosition {
 
 function textElStyle(el: TextStyle): CSSProperties {
   return {
-    fontSize: el.font_size ? `${el.font_size}px` : undefined,
+    fontSize: el.font_size ? fluidFontSize(el.font_size) : undefined,
     color: el.color || undefined,
     textAlign: el.align,
     fontWeight: el.bold ? 700 : undefined,
@@ -459,7 +502,7 @@ export function ButtonEl({ btn, className }: { btn: ButtonStyle; className?: str
         borderWidth: btn.border_width ? `${btn.border_width}px` : undefined,
         borderStyle: btn.border_width ? "solid" : undefined,
         borderColor: btn.border_color || undefined,
-        fontSize: btn.font_size ? `${btn.font_size}px` : undefined,
+        fontSize: btn.font_size ? fluidFontSize(btn.font_size) : undefined,
         fontWeight: btn.bold ? 700 : 500,
         fontStyle: btn.italic ? "italic" : undefined,
       }}
@@ -598,7 +641,7 @@ export function normalizeMiniTextStyle(raw: unknown, defaultSize: number, defaul
  * (fontWeight left undefined rather than "normal" when not bold, so it
  * doesn't fight a className that already sets a weight, e.g. font-medium). */
 export function miniTextStyleCss(s: NormalizedMiniTextStyle): CSSProperties {
-  return { fontSize: s.font_size, color: s.color, fontWeight: s.bold ? 700 : undefined };
+  return { fontSize: fluidFontSize(s.font_size), color: s.color, fontWeight: s.bold ? 700 : undefined };
 }
 
 export interface FeatureData {
@@ -736,7 +779,9 @@ function HoverPill({ href, onClick, color, fontSize, hoverBg, hoverColor, radius
   const common = {
     className: `inline-flex items-center gap-1 px-3 py-1.5 transition-colors ${className ?? ""}`,
     style: {
-      color: active && hoverColor ? hoverColor : color, fontSize, borderRadius: `${radius ?? 999}px`,
+      color: active && hoverColor ? hoverColor : color,
+      fontSize: fontSize !== undefined ? fluidFontSize(fontSize) : undefined,
+      borderRadius: `${radius ?? 999}px`,
       backgroundColor: active ? hoverBg : undefined, ...style,
     } as CSSProperties,
     onMouseEnter: () => setHovered(true),
@@ -1429,7 +1474,7 @@ function CurriculumSection({ data }: { data: Record<string, unknown> }) {
                       color: isActive ? c.toggle_active_text_color : c.toggle_inactive_text_color,
                       borderRadius: `${c.toggle_radius}px`,
                       border: `1.5px solid ${isActive ? c.toggle_active_bg_color : c.toggle_border_color}`,
-                      fontSize: c.toggle_font_size,
+                      fontSize: fluidFontSize(c.toggle_font_size),
                       padding: "10px 20px",
                     }}
                   >
