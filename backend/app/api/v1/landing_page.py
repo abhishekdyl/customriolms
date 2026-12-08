@@ -5,6 +5,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, require_capability
+from app.core import tenancy
 from app.core.database import get_db
 from app.models.landing_page import LandingPageSection
 from app.models.org import Org
@@ -198,6 +199,11 @@ async def get_public_landing_page(org_slug: str, db: AsyncSession = Depends(get_
     org = (await db.execute(select(Org).where(Org.slug == org_slug))).scalar_one_or_none()
     if org is None or not org.landing_page_enabled:
         raise HTTPException(status_code=404, detail="No landing page here")
+    # Schema-per-tenant: this is the one authenticated-free entry point
+    # that reaches a per-tenant table (landing_page_sections) — every
+    # other route gets this via app.api.deps._validate_token, which this
+    # route never goes through (there's no logged-in user here at all).
+    await tenancy.set_tenant_schema_for_org(db, org)
     sections = await _ordered_sections(db, org.id)
     return PublicLandingPageOut(
         org_name=org.name,

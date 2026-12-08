@@ -29,6 +29,32 @@ class OrgStatus(str, enum.Enum):
     SUSPENDED = "suspended"
 
 
+class SchemaProvisionStatus(str, enum.Enum):
+    """Schema-per-tenant migration (see the "Schema-per-Tenant Migration
+    Plan" doc): tracks whether this org's own Postgres schema
+    (schema_name) exists and is safe to route traffic to.
+
+    - PENDING: no tenant schema yet (or it's being built) — every org
+      created before this migration starts out here and is routed on the
+      OLD shared-table/public-schema path (deps.py's _validate_token
+      only switches search_path for READY orgs), so nothing breaks for
+      an org sitting at PENDING indefinitely.
+    - READY: schema_name's schema exists, has every per-tenant table at
+      the current migration head, and (for a pre-existing org) its data
+      has been copied and verified — deps.py switches this org's
+      requests to it.
+    - FAILED: schema creation/migration/copy was attempted and didn't
+      finish cleanly — treated exactly like PENDING for routing
+      (fail safe to the old shared path, never route to a half-built
+      schema), but surfaced separately so Super Admin tooling can flag
+      it for a retry instead of it looking like it was simply never
+      started.
+    """
+    PENDING = "pending"
+    READY = "ready"
+    FAILED = "failed"
+
+
 PLAN_USER_LIMITS = {OrgPlan.FREE: 10, OrgPlan.STARTER: 20, OrgPlan.GROWTH: 100, OrgPlan.ENTERPRISE: 500}
 
 # Default storage quota per plan, in MB — same per-plan-default-but-
@@ -49,6 +75,17 @@ class Org(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     slug: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    # Schema-per-tenant (see the migration plan doc): this org's own
+    # Postgres schema, e.g. "org_acme" for slug "acme" — derived from
+    # slug at creation (org_service), stored rather than recomputed so a
+    # later slug rename (if ever allowed) can never silently orphan an
+    # already-provisioned schema. schema_status governs whether deps.py
+    # actually routes this org's requests to it yet — see
+    # SchemaProvisionStatus's own docstring.
+    schema_name: Mapped[str | None] = mapped_column(String(100), unique=True, nullable=True)
+    schema_status: Mapped[SchemaProvisionStatus] = mapped_column(
+        Enum(SchemaProvisionStatus, name="schemaprovisionstatus"), default=SchemaProvisionStatus.PENDING, nullable=False,
+    )
     plan: Mapped[OrgPlan] = mapped_column(Enum(OrgPlan, name="orgplan"), default=OrgPlan.STARTER, nullable=False)
     status: Mapped[OrgStatus] = mapped_column(Enum(OrgStatus, name="orgstatus"), default=OrgStatus.TRIAL, nullable=False)
     user_limit: Mapped[int] = mapped_column(Integer, default=20, nullable=False)

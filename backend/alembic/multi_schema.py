@@ -1,0 +1,98 @@
+"""Helpers for schema-per-tenant migrations (see the "Schema-per-Tenant
+Migration Plan" doc's "Alembic migration strategy" section). This module
+exists because of a real constraint that section had to work around:
+the ~70 migration files already in this repo were all written assuming
+one schema, with no idea some of their tables (the per-tenant ones)
+will eventually live in N copies. Naively replaying that whole history
+once per schema would recreate EVERY table — including shared ones like
+`orgs` and `platform_settings` — inside every tenant schema too, which
+is wrong; a per-tenant table's own CREATE TABLE is also not something
+any single migration file knows how to run "into a new schema only,"
+since none of them were written with that in mind.
+
+So, going forward:
+
+- A brand-new tenant schema is never built by replaying migration
+  history. It's built once, directly from the CURRENT SQLAlchemy model
+  definitions for whichever tables app.core.tenancy doesn't call shared
+  (create_tenant_schema_tables below) — a snapshot of what the
+  per-tenant tables look like today, not a replay of how they got that
+  way. The provisioning script that calls this then stamps that
+  schema's own alembic_version row at today's migration head (using
+  Alembic's `version_table_schema` for that one stamp operation) and
+  only then flips Org.schema_status to READY — meaning "this schema is
+  caught up as of right now, and ready to receive the next migration
+  like any other."
+- Every migration written FROM THIS POINT ON that changes a per-tenant
+  table must loop over every existing tenant schema itself, inside its
+  own upgrade()/downgrade(), using run_in_tenant_schemas below, and
+  apply its DDL to each one in turn. The public alembic_version table
+  (the only one that exists today, unchanged) is still what records
+  that the migration ran — once, for all schemas together, as one step
+  — so there's nothing new to track per schema after provisioning. A
+  migration that only touches a shared table needs no change at all: it
+  keeps running exactly once, against public, exactly as every
+  migration does today.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from sqlalchemy import text
+from sqlalchemy.engine import Connection
+
+
+def list_tenant_schemas(connection: Connection) -> list[str]:
+    """Every org's own schema provisioned so far — READY or not (a
+    FAILED or still-provisioning org's schema should still be kept up
+    to date by future migrations, so it's actually usable once
+    provisioning is retried or fixed). Queries `public.orgs` explicitly
+    (not a bare `orgs`) so this is correct no matter what search_path
+    the connection happens to have when it's called.
+    """
+    rows = connection.execute(
+        text("SELECT schema_name FROM public.orgs WHERE schema_name IS NOT NULL ORDER BY schema_name")
+    ).fetchall()
+    return [r[0] for r in rows]
+
+
+def run_in_tenant_schemas(connection: Connection, fn: Callable[[], None]) -> None:
+    """Runs fn() once per tenant schema, with search_path pointed at
+    that schema (+ public, so the migration's DDL can still reference a
+    shared table's column, e.g. a FK) for the duration of each call —
+    meant to be called from inside a migration's upgrade()/downgrade()
+    around its op.* calls. Always leaves search_path back on plain
+    public afterwards, even if fn raises, so a failed migration doesn't
+    leave a later, unrelated query running against the wrong schema."""
+    try:
+        for schema in list_tenant_schemas(connection):
+            connection.execute(text(f'SET search_path TO "{schema}", public'))
+            fn()
+    finally:
+        connection.execute(text("SET search_path TO public"))
+
+
+def create_tenant_schema_tables(connection: Connection, schema_name: str) -> None:
+    """One-time provisioning step: creates every per-tenant table (see
+    app.core.tenancy.SHARED_TABLES — everything in Base.metadata that
+    ISN'T in that set) inside schema_name, from the CURRENT SQLAlchemy
+    model definitions — not by replaying migration history (see this
+    module's docstring for why). Assumes schema_name's own `CREATE
+    SCHEMA` has already run and it's empty. Doesn't touch
+    alembic_version or Org.schema_status — stamping the version table
+    and flipping schema_status are the provisioning script's job, done
+    only after this returns successfully.
+    """
+    # Local imports — this module is imported from alembic/env.py-adjacent
+    # migration files, and app.core.database/app.core.tenancy pull in the
+    # full app.models package; importing them at module scope here would
+    # make every migration pay that cost even when it never calls this.
+    from app.core.database import Base
+    from app.core.tenancy import is_shared_table
+
+    connection.execute(text(f'SET search_path TO "{schema_name}", public'))
+    try:
+        tenant_tables = [table for name, table in Base.metadata.tables.items() if not is_shared_table(name)]
+        Base.metadata.create_all(bind=connection, tables=tenant_tables)
+    finally:
+        connection.execute(text("SET search_path TO public"))

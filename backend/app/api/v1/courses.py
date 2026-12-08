@@ -10,6 +10,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_optional_user_via_header_or_query, require_capability
+from app.core import tenancy
 from app.core.database import get_db
 from app.models.category import Category
 from app.models.course import Course
@@ -220,6 +221,11 @@ async def course_enrol_razorpay_webhook(org_id: uuid.UUID, request: Request, db:
     org = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one_or_none()
     if org is None or not org.razorpay_webhook_secret:
         raise HTTPException(status_code=503, detail="Webhook isn't configured.")
+    # Schema-per-tenant: no user auth on this route (see the docstring
+    # above), so it never passes through app.api.deps._validate_token —
+    # course_enrolment_payments is per-tenant, so this needs the same
+    # switch that dependency does for every normal request.
+    await tenancy.set_tenant_schema_for_org(db, org)
 
     body_bytes = await request.body()
     signature = request.headers.get("X-Razorpay-Signature", "")

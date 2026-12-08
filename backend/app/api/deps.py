@@ -6,6 +6,7 @@ from jose import JWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import tenancy
 from app.core.database import get_db
 from app.core.security import decode_token
 from app.core.session import is_session_active
@@ -107,6 +108,8 @@ async def _validate_token(token: str, db: AsyncSession, allow_trial_suspended: b
         payload = decode_token(token)
         user_id = payload.get("sub")
         jti = payload.get("jti")
+        org_id = payload.get("org_id")
+        token_role = payload.get("role")
         if user_id is None or jti is None or payload.get("type") != "access":
             raise credentials_error
     except JWTError:
@@ -123,6 +126,31 @@ async def _validate_token(token: str, db: AsyncSession, allow_trial_suspended: b
             detail="Session expired or logged out elsewhere. Please log in again.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    # Schema-per-tenant (see the migration plan doc): point this session
+    # at the right org's schema BEFORE querying User below — once an org
+    # is migrated (schema_status READY), `users` only exists in its own
+    # schema, not in `public` any more. org_id/role come straight off the
+    # token's own claims (set at login time, see create_access_token) so
+    # this needs no query beyond the one Org lookup already below, which
+    # stays reachable regardless of search_path since `orgs` is a shared/
+    # public table. Skipped for SUPER_ADMIN, same as every other
+    # org-scoped check in this function — platform staff stay on
+    # `public` and are never routed into one tenant's schema.
+    #
+    # Trade-off, accepted deliberately: this uses the token's org_id, not
+    # a fresh DB lookup, so a user moved to a different org without
+    # re-authenticating keeps resolving against their OLD org's schema
+    # until they log in again and get a token with the new org_id. An
+    # org reassignment is a rare, administrative action; the fix there is
+    # to force that specific user's session(s) to re-login (revoke via
+    # Redis, same mechanism the suspend/logout path already uses), not to
+    # add a second, fresher org lookup to every single request.
+    org_for_schema: Org | None = None
+    if org_id and token_role != RoleName.SUPER_ADMIN.value:
+        org_for_schema = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one_or_none()
+        if org_for_schema is not None:
+            await tenancy.set_tenant_schema_for_org(db, org_for_schema)
 
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
@@ -146,15 +174,22 @@ async def _validate_token(token: str, db: AsyncSession, allow_trial_suspended: b
     # (SUPER_ADMIN) are parked in an internal org that customers never see
     # and is never suspended, but they're excluded here too, defensively.
     if user.role != RoleName.SUPER_ADMIN:
-        org_result = await db.execute(
-            select(
-                Org.status, Org.trial_ends_at, Org.suspension_reason,
-                Org.team_lead_capabilities, Org.learner_capabilities,
-            ).where(Org.id == user.org_id)
-        )
-        org_row = org_result.first()
-        if org_row is not None:
-            org_status, trial_ends_at, suspension_reason, team_lead_caps, learner_caps = org_row
+        # Reuse the Org row the schema-switch step above already fetched
+        # when it's for this same org (the normal case) — only falls
+        # back to a fresh query for the rare org-reassignment-without-
+        # relogin edge case the comment above explains, where the
+        # token's org_id and the freshly-loaded user's org_id disagree.
+        if org_for_schema is not None and org_for_schema.id == user.org_id:
+            org_obj = org_for_schema
+        else:
+            org_obj = (await db.execute(select(Org).where(Org.id == user.org_id))).scalar_one_or_none()
+        if org_obj is not None:
+            (
+                org_status, trial_ends_at, suspension_reason, team_lead_caps, learner_caps,
+            ) = (
+                org_obj.status, org_obj.trial_ends_at, org_obj.suspension_reason,
+                org_obj.team_lead_capabilities, org_obj.learner_capabilities,
+            )
             # Transient (not a mapped column) — read via getattr(user,
             # "_team_lead_capabilities", None) by anything that computes
             # this user's effective capabilities later in the same
@@ -173,9 +208,8 @@ async def _validate_token(token: str, db: AsyncSession, allow_trial_suspended: b
             # here, same spirit as the maintenance-mode check below. See
             # Org.trial_ends_at / suspension_reason's docstrings.
             if org_status == OrgStatus.TRIAL and trial_ends_at is not None and trial_ends_at < datetime.now(timezone.utc):
-                org_row_obj = (await db.execute(select(Org).where(Org.id == user.org_id))).scalar_one()
-                org_row_obj.status = OrgStatus.SUSPENDED
-                org_row_obj.suspension_reason = "trial_expired"
+                org_obj.status = OrgStatus.SUSPENDED
+                org_obj.suspension_reason = "trial_expired"
                 await db.commit()
                 org_status, suspension_reason = OrgStatus.SUSPENDED, "trial_expired"
 
