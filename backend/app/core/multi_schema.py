@@ -133,6 +133,19 @@ def create_tenant_schema_tables(connection: Connection, schema_name: str) -> Non
     connection.execute(text(f'SET search_path TO "{schema_name}", public'))
     try:
         tenant_tables = [table for name, table in Base.metadata.tables.items() if not is_shared_table(name)]
-        Base.metadata.create_all(bind=connection, tables=tenant_tables)
+        # checkfirst=False is load-bearing, not an optimization: every
+        # Table object here has schema=None (none of these models set an
+        # explicit schema — they rely entirely on search_path), so with
+        # the default checkfirst=True, SQLAlchemy's has_table(schema=None)
+        # check resolves against Postgres's current_schemas(), which at
+        # this point is ("schema_name", "public") — and since every one
+        # of these tables ALREADY exists in public (that's the whole
+        # system today), checkfirst reports "already exists" for all of
+        # them and create_all silently creates NOTHING in schema_name.
+        # Safe to skip the check entirely here: schema_name is guaranteed
+        # freshly created and empty by the caller (either just CREATEd,
+        # or this function would only be reached for an org still at
+        # PENDING, never re-run against an already-provisioned schema).
+        Base.metadata.create_all(bind=connection, tables=tenant_tables, checkfirst=False)
     finally:
         connection.execute(text("SET search_path TO public"))
