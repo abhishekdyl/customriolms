@@ -129,7 +129,7 @@ def create_tenant_schema_tables(connection: Connection, schema_name: str) -> Non
     from app.core.database import Base
     from app.core.tenancy import is_shared_table
 
-    import sqlalchemy as sa
+    from sqlalchemy.dialects.postgresql import ENUM as PGEnum
 
     ensure_all_models_imported()
     connection.execute(text(f'SET search_path TO "{schema_name}", public'))
@@ -138,38 +138,47 @@ def create_tenant_schema_tables(connection: Connection, schema_name: str) -> Non
 
         # Every custom Postgres ENUM type (OrgStatus, BadgeCriteria, ...)
         # already exists in public — created there by this app's normal
-        # migration history, same as every table. Left to its default
-        # behavior, create_all() tries to CREATE TYPE each one again for
-        # this schema regardless, and since search_path puts schema_name
-        # first, Postgres creates a SECOND, schema-scoped type with the
-        # same labels but a different identity — "org_test2.badgecriteria"
-        # is not the same type as "badgecriteria" (= public.badgecriteria)
-        # as far as Postgres is concerned, so a column typed with the new
-        # one rejects a value coming from the public one on copy
-        # (DatatypeMismatchError), even though the labels are identical.
-        # create_type=False stops that CREATE TYPE from being emitted at
-        # all, so the column instead resolves the bare type name through
-        # search_path at CREATE TABLE time and correctly binds to the one
-        # type that already exists, in public — exactly what every
-        # existing row's data already is.
-        for table in tenant_tables:
-            for column in table.columns:
-                if isinstance(column.type, sa.Enum):
-                    column.type.create_type = False
-
-        # checkfirst=False is load-bearing, not an optimization: every
-        # Table object here has schema=None (none of these models set an
-        # explicit schema — they rely entirely on search_path), so with
-        # the default checkfirst=True, SQLAlchemy's has_table(schema=None)
-        # check resolves against Postgres's current_schemas(), which at
-        # this point is ("schema_name", "public") — and since every one
-        # of these tables ALREADY exists in public (that's the whole
-        # system today), checkfirst reports "already exists" for all of
-        # them and create_all silently creates NOTHING in schema_name.
-        # Safe to skip the check entirely here: schema_name is guaranteed
-        # freshly created and empty by the caller (either just CREATEd,
-        # or this function would only be reached for an org still at
-        # PENDING, never re-run against an already-provisioned schema).
-        Base.metadata.create_all(bind=connection, tables=tenant_tables, checkfirst=False)
+        # migration history, same as every table. Left alone, create_all()
+        # tries to CREATE TYPE each one again for this schema regardless,
+        # and since search_path puts schema_name first, Postgres creates a
+        # SECOND, schema-scoped type with the same labels but a different
+        # identity — "org_test2.badgecriteria" is not the same type as
+        # "badgecriteria" (= public.badgecriteria) as far as Postgres is
+        # concerned, so a column typed with the new one rejects a value
+        # copied in from public's (DatatypeMismatchError), even though the
+        # labels are identical.
+        #
+        # Setting create_type=False on each column's own Enum instance
+        # (tried first) does NOT reliably stop this: the generic
+        # sqlalchemy.Enum columns declared throughout app/models/ get
+        # adapted into a dialect-specific postgresql.ENUM via
+        # dialect_impl(), and that adapted copy doesn't necessarily carry
+        # forward an attribute mutated on the original object afterward.
+        # Patching the CREATE-issuing method directly, on the class every
+        # one of those adapted copies shares, is what actually guarantees
+        # no CREATE TYPE is ever emitted here — so the column instead
+        # resolves the bare type name through search_path at CREATE TABLE
+        # time and binds to the one type that already exists, in public.
+        original_enum_create = PGEnum.create
+        PGEnum.create = lambda self, bind=None, checkfirst=True: None
+        try:
+            # checkfirst=False is load-bearing, not an optimization: every
+            # Table object here has schema=None (none of these models set
+            # an explicit schema — they rely entirely on search_path), so
+            # with the default checkfirst=True, SQLAlchemy's
+            # has_table(schema=None) check resolves against Postgres's
+            # current_schemas(), which at this point is
+            # ("schema_name", "public") — and since every one of these
+            # tables ALREADY exists in public (that's the whole system
+            # today), checkfirst reports "already exists" for all of them
+            # and create_all silently creates NOTHING in schema_name. Safe
+            # to skip the check entirely here: schema_name is guaranteed
+            # freshly created and empty by the caller (either just
+            # CREATEd, or this function would only be reached for an org
+            # still at PENDING, never re-run against an already-
+            # provisioned schema).
+            Base.metadata.create_all(bind=connection, tables=tenant_tables, checkfirst=False)
+        finally:
+            PGEnum.create = original_enum_create
     finally:
         connection.execute(text("SET search_path TO public"))
