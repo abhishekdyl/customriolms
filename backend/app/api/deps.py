@@ -13,7 +13,7 @@ from app.core.session import is_session_active
 from app.models.org import Org, OrgStatus
 from app.models.platform_settings import SINGLETON_ID, PlatformSettings
 from app.models.user import RoleName, User, UserStatus
-from app.services import permission_service
+from app.services import org_access_service, permission_service
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
@@ -216,11 +216,7 @@ async def _validate_token(token: str, db: AsyncSession, allow_trial_suspended: b
             if org_status == OrgStatus.SUSPENDED and not (allow_trial_suspended and suspension_reason == "trial_expired"):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail=(
-                        "Your 15-day free trial has ended. Upgrade to a paid plan to keep using Riosmart LMS."
-                        if suspension_reason == "trial_expired"
-                        else "Your organization has been suspended. Contact your Riosmart representative."
-                    ),
+                    detail=org_access_service.suspension_detail_message(suspension_reason),
                 )
 
     # Platform-wide maintenance mode (see PlatformSettings.maintenance_mode)

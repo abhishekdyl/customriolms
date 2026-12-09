@@ -9,12 +9,12 @@ from app.core.countries import ALL_COUNTRIES
 from app.core.database import get_db
 from app.core.security import hash_password
 from app.core.session import revoke_all_sessions
-from app.models.org import PLAN_STORAGE_LIMITS_MB, PLAN_USER_LIMITS, Org, OrgStatus
+from app.models.org import PLAN_STORAGE_LIMITS_MB, PLAN_USER_LIMITS, Org, OrgStatus, SchemaProvisionStatus
 from app.models.org_payment import OrgPayment
 from app.models.platform_settings import SINGLETON_ID, PlatformSettings
 from app.models.user import RoleName, User, split_full_name
 from app.schemas.billing import OrgPaymentOut
-from app.services import org_deletion_service, profile_field_service, storage_service
+from app.services import org_deletion_service, profile_field_service, storage_service, tenant_schema_service
 from app.schemas.org import (
     ActivateLicenseRequest,
     BrandingOut,
@@ -29,7 +29,9 @@ from app.schemas.org import (
     PlatformSettingsOut,
     PlatformSettingsUpdateRequest,
     PlatformStatusOut,
+    SchemaProvisionResultOut,
     SuperAdminOut,
+    TableCopyReportOut,
 )
 
 # How long an approved deletion request stays merely SUSPENDED before the
@@ -657,6 +659,56 @@ async def list_org_payments(org_id: str, db: AsyncSession = Depends(get_db)):
         select(OrgPayment).where(OrgPayment.org_id == org_id).order_by(OrgPayment.created_at.desc())
     )
     return result.scalars().all()
+
+
+@router.post("/{org_id}/provision-schema", response_model=SchemaProvisionResultOut, dependencies=super_admin_only)
+async def provision_org_schema(org_id: str, db: AsyncSession = Depends(get_db)):
+    """Organizations page's one-click "Create schema" button — runs the
+    full schema-per-tenant rollout for ONE org in a single call: creates
+    its own Postgres schema + every per-tenant table, copies its
+    existing rows over from `public`, verifies every table's row count
+    matches, and (only if every table matched) flips schema_status to
+    READY so its requests start routing there.
+
+    The org is put into maintenance (suspended, with a dedicated
+    "being upgraded" message — see org_access_service) for however long
+    this takes, and restored to its exact previous status/suspension
+    reason afterward whether this succeeds or fails — see
+    tenant_schema_service.provision_org_schema's own docstring for the
+    full guarantee (nothing in `public` is ever touched, so a failure is
+    always safe to retry from this same button).
+
+    Runs synchronously in this one request — fine for the org sizes this
+    has been used on so far (sub-second to a few seconds); an org with a
+    very large existing dataset may want this moved to a background job
+    instead, see the migration plan doc."""
+    result = await db.execute(select(Org).where(Org.id == org_id))
+    org = result.scalar_one_or_none()
+    if org is None:
+        raise HTTPException(status_code=404, detail="Org not found")
+
+    if org.schema_status == SchemaProvisionStatus.READY:
+        raise HTTPException(status_code=400, detail="This org already has a dedicated schema.")
+    if org.schema_status == SchemaProvisionStatus.PROVISIONING:
+        raise HTTPException(status_code=400, detail="Schema provisioning is already running for this org.")
+
+    try:
+        outcome = await tenant_schema_service.provision_org_schema(db, org)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    await db.refresh(org)
+    count_result = await db.execute(select(func.count(User.id)).where(User.org_id == org.id))
+    org_out = OrgOut.model_validate({**org.__dict__, "user_count": count_result.scalar_one()})
+    return SchemaProvisionResultOut(
+        ok=outcome.ok,
+        org=org_out,
+        tables=[
+            TableCopyReportOut(table_name=r.table_name, source_count=r.source_count, target_count=r.target_count, ok=r.ok)
+            for r in outcome.table_results
+        ],
+        error=outcome.error,
+    )
 
 
 @router.post("/{org_id}/activate-license", response_model=OrgOut, dependencies=super_admin_only)

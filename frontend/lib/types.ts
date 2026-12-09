@@ -668,6 +668,13 @@ export interface Reports {
 // an org created directly.
 export type OrgPlan = "free" | "starter" | "growth" | "enterprise";
 export type OrgStatus = "active" | "trial" | "suspended";
+// Schema-per-tenant rollout (Organizations page's "Create schema"
+// button) — see backend's SchemaProvisionStatus docstring. "pending" =
+// never provisioned (old shared-table path, same as every org before
+// this feature existed); "provisioning" = the button's action is
+// running right now; "ready" = has its own schema, routing to it;
+// "failed" = a previous attempt didn't finish cleanly, safe to retry.
+export type SchemaProvisionStatus = "pending" | "provisioning" | "ready" | "failed";
 
 export interface Org {
   id: string;
@@ -699,6 +706,8 @@ export interface Org {
   // client-side rather than the backend precomputing it.
   trial_ends_at: string | null;
   suspension_reason: string | null;
+  schema_status: SchemaProvisionStatus;
+  schema_name: string | null;
   // This org's own Razorpay account — for paid course enrolment (the org
   // selling to its own learners), separate from the platform's own
   // Razorpay account used for subscription billing. Secrets never
@@ -922,6 +931,21 @@ export type OrgPaymentStatus = "created" | "paid" | "failed";
  * either it's still on its original free trial, or a Super Admin
  * activated it manually (activate-license writes no row here on
  * purpose — see the backend's OrgPayment model docstring). */
+/** POST /orgs/{id}/provision-schema's response — see use-orgs.ts's
+ * useProvisionOrgSchema and Organizations page's "Create schema" button. */
+export interface TableCopyReport {
+  table_name: string;
+  source_count: number;
+  target_count: number;
+  ok: boolean;
+}
+export interface SchemaProvisionResult {
+  ok: boolean;
+  org: Org;
+  tables: TableCopyReport[];
+  error: string | null;
+}
+
 export interface OrgPayment {
   id: string;
   plan: OrgPlan;

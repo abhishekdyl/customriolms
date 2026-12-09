@@ -8,21 +8,11 @@ Org.schema_status to READY itself — that's a separate, explicit
 --mark-ready flag, so a human reviews the per-table counts this prints
 before traffic actually cuts over to the new schema.
 
-Why this isn't a blind "INSERT ... SELECT * WHERE org_id = :org_id" for
-every table: 6 per-tenant tables have no org_id column of their own
-(see TABLE_SCOPING below) — each is only reachable by joining back to
-whichever ancestor table actually carries org_id. Getting one of those
-joins wrong would silently copy zero rows (or the wrong org's rows) for
-that table while looking like success everywhere else, which is exactly
-the kind of mistake that matters on real, currently-running data — so
-every table's copy is paired with an independent row-count check against
-the same join, and the whole copy runs in ONE transaction: if any
-table's counts don't match, nothing commits.
-
-Table order comes from Base.metadata.sorted_tables (SQLAlchemy's own
-FK-topological order), not a hand-written list — e.g. this guarantees
-courses are inserted before modules, which have a course_id FK, without
-anyone having to track that by hand as new per-tenant tables are added.
+The actual copy/verify logic (including the 6-table org-scoping audit
+for tables with no org_id column of their own) lives in
+app/services/tenant_schema_service.py, shared with the Super Admin
+"Create schema" one-click endpoint (orgs.py's provision_org_schema) —
+this script is now just a thin CLI wrapper around it.
 
 Usage (run from the backend/ folder, with the venv active):
     python scripts/migrate_tenant_data.py --org-slug test2            # copy + verify, no cutover
@@ -37,105 +27,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy import select
 
-from app.core.database import AsyncSessionLocal, Base, engine
+from app.core.database import AsyncSessionLocal, engine
 from app.core.multi_schema import ensure_all_models_imported
-from app.core.tenancy import is_shared_table
 from app.models.org import Org, SchemaProvisionStatus
+from app.services.tenant_schema_service import copy_all_tenant_data, dry_run_counts, tenant_tables
 
-# Needed for Base.metadata to know every table (see
-# app.core.multi_schema.ensure_all_models_imported's own docstring for
-# why this isn't a hand-written module list) and for Org's string-based
+# Needed for Base.metadata to know every table and for Org's string-based
 # relationships (e.g. "Team") to resolve.
 ensure_all_models_imported()
-
-# The 6 per-tenant tables with no org_id column of their own (see this
-# module's docstring) — each entry is (FROM-clause joining back to an
-# org_id-bearing ancestor, WHERE clause). table_alias is always the
-# table's own first letter(s); kept short since it's only used inside
-# this one query string.
-TABLE_SCOPING: dict[str, tuple[str, str]] = {
-    "activity_days": (
-        'public.activity_days ad JOIN public.users u ON ad.user_id = u.id',
-        'u.org_id = :org_id',
-    ),
-    "modules": (
-        'public.modules m JOIN public.courses c ON m.course_id = c.id',
-        'c.org_id = :org_id',
-    ),
-    "module_quiz_questions": (
-        'public.module_quiz_questions q JOIN public.modules m ON q.module_id = m.id '
-        'JOIN public.courses c ON m.course_id = c.id',
-        'c.org_id = :org_id',
-    ),
-    "bank_questions": (
-        'public.bank_questions bq JOIN public.question_banks qb ON bq.bank_id = qb.id',
-        'qb.org_id = :org_id',
-    ),
-    "team_memberships": (
-        'public.team_memberships tm JOIN public.teams t ON tm.team_id = t.id',
-        't.org_id = :org_id',
-    ),
-    "user_info_data": (
-        'public.user_info_data uid JOIN public.users u ON uid.user_id = u.id',
-        'u.org_id = :org_id',
-    ),
-}
-# First identifier in each FROM-clause above — i.e. the alias the SELECT
-# list ("<alias>.*") and the plain table name (for the public-side count
-# query, which doesn't need the join aliasing) both key off.
-_ALIASES = {"activity_days": "ad", "modules": "m", "module_quiz_questions": "q", "bank_questions": "bq", "team_memberships": "tm", "user_info_data": "uid"}
-
-
-async def count_source_rows(conn: AsyncConnection, table_name: str, org_id) -> int:
-    if table_name in TABLE_SCOPING:
-        from_clause, where_clause = TABLE_SCOPING[table_name]
-        # Plain COUNT(*), not COUNT(alias.*) — every join in TABLE_SCOPING
-        # is an INNER JOIN, so there's no composite-type-NULL subtlety to
-        # worry about and this stays unambiguous across the joined tables.
-        result = await conn.execute(text(f"SELECT COUNT(*) FROM {from_clause} WHERE {where_clause}"), {"org_id": org_id})
-    else:
-        result = await conn.execute(text(f'SELECT COUNT(*) FROM public."{table_name}" WHERE org_id = :org_id'), {"org_id": org_id})
-    return result.scalar_one()
-
-
-async def copy_table(conn: AsyncConnection, schema_name: str, table, org_id) -> None:
-    table_name = table.name
-    # Explicit column list on BOTH sides — not "SELECT *" / a bare
-    # INSERT with no column list. public.<table> was built up over ~70
-    # incremental migrations (ADD COLUMN, in whatever order each
-    # migration happened to add them), while "{schema_name}".<table> was
-    # just CREATEd fresh straight from today's model class — Postgres
-    # gives both tables the same COLUMN SET but NOT necessarily the same
-    # physical column ORDER, and a positional "INSERT ... SELECT *"
-    # trusts that order to match. It doesn't have to, and on audit_logs
-    # it didn't (DatatypeMismatchError on a later-added column) — found
-    # exactly this way, on real data. Column names are the one thing
-    # guaranteed to mean the same thing on both sides, so insert by name.
-    columns = [c.name for c in table.columns]
-    column_list = ", ".join(f'"{c}"' for c in columns)
-    if table_name in TABLE_SCOPING:
-        from_clause, where_clause = TABLE_SCOPING[table_name]
-        alias = _ALIASES[table_name]
-        select_list = ", ".join(f'{alias}."{c}"' for c in columns)
-        await conn.execute(
-            text(f'INSERT INTO "{schema_name}"."{table_name}" ({column_list}) '
-                 f'SELECT {select_list} FROM {from_clause} WHERE {where_clause} ON CONFLICT DO NOTHING'),
-            {"org_id": org_id},
-        )
-    else:
-        await conn.execute(
-            text(f'INSERT INTO "{schema_name}"."{table_name}" ({column_list}) '
-                 f'SELECT {column_list} FROM public."{table_name}" WHERE org_id = :org_id ON CONFLICT DO NOTHING'),
-            {"org_id": org_id},
-        )
-
-
-async def count_target_rows(conn: AsyncConnection, schema_name: str, table_name: str) -> int:
-    result = await conn.execute(text(f'SELECT COUNT(*) FROM "{schema_name}"."{table_name}"'))
-    return result.scalar_one()
 
 
 async def migrate(org_slug: str, dry_run: bool, mark_ready: bool) -> None:
@@ -156,29 +57,23 @@ async def migrate(org_slug: str, dry_run: bool, mark_ready: bool) -> None:
 
         schema_name = org_obj.schema_name
         org_id = org_obj.id
-        tenant_tables = [t for t in Base.metadata.sorted_tables if not is_shared_table(t.name)]
+        table_count = len(tenant_tables())
 
-        print(f"Org {org_slug!r} (id={org_id}) -> schema {schema_name!r}, {len(tenant_tables)} per-tenant tables.\n")
-
-        mismatches: list[str] = []
+        print(f"Org {org_slug!r} (id={org_id}) -> schema {schema_name!r}, {table_count} per-tenant tables.\n")
 
         if dry_run:
             async with engine.connect() as conn:
-                for table in tenant_tables:
-                    source_count = await count_source_rows(conn, table.name, org_id)
-                    print(f"  {table.name:35s} would copy {source_count:6d} rows")
+                for table_name, source_count in await dry_run_counts(conn, org_id):
+                    print(f"  {table_name:35s} would copy {source_count:6d} rows")
             print("\n--dry-run: nothing written.")
             return
 
         async with engine.begin() as conn:
-            for table in tenant_tables:
-                source_count = await count_source_rows(conn, table.name, org_id)
-                await copy_table(conn, schema_name, table, org_id)
-                target_count = await count_target_rows(conn, schema_name, table.name)
-                status = "OK" if target_count == source_count else "MISMATCH"
-                if status == "MISMATCH":
-                    mismatches.append(table.name)
-                print(f"  {table.name:35s} source={source_count:6d}  target={target_count:6d}  {status}")
+            results = await copy_all_tenant_data(conn, schema_name, org_id)
+            mismatches = [r.table_name for r in results if not r.ok]
+            for r in results:
+                status = "OK" if r.ok else "MISMATCH"
+                print(f"  {r.table_name:35s} source={r.source_count:6d}  target={r.target_count:6d}  {status}")
 
             if mismatches:
                 print(f"\n{len(mismatches)} table(s) mismatched: {mismatches} — rolling back, nothing committed.")
@@ -188,7 +83,7 @@ async def migrate(org_slug: str, dry_run: bool, mark_ready: bool) -> None:
             # for clarity, and because mark_ready's own commit (below, on a
             # different session) must not race a still-open transaction here.
 
-        print(f"\nAll {len(tenant_tables)} tables copied and verified for {org_slug!r}.")
+        print(f"\nAll {table_count} tables copied and verified for {org_slug!r}.")
 
         if mark_ready:
             org_obj.schema_status = SchemaProvisionStatus.READY

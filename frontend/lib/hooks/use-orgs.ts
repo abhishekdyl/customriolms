@@ -1,7 +1,7 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
-import type { Org, OrgPayment, OrgPlan, OrgStatus, PlatformSettings, PlatformStatus, SuperAdmin } from "@/lib/types";
+import type { Org, OrgPayment, OrgPlan, OrgStatus, PlatformSettings, PlatformStatus, SchemaProvisionResult, SuperAdmin } from "@/lib/types";
 
 export function useOrgs() {
   return useQuery({ queryKey: ["orgs"], queryFn: () => api.get<Org[]>("/api/v1/orgs") });
@@ -102,6 +102,22 @@ export function useUpdateOrgStatus() {
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: OrgStatus }) =>
       api.patch<Org>(`/api/v1/orgs/${id}/status`, { status }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["orgs"] }),
+  });
+}
+
+/** Organizations page's one-click "Create schema" button — runs the
+ * full schema-per-tenant rollout (create schema + tables, copy &
+ * verify this org's data, flip to READY) for one org in a single call.
+ * The org is suspended (with a dedicated "being upgraded" message) for
+ * however long this takes and restored after, success or failure —
+ * see the backend's tenant_schema_service.provision_org_schema. Result
+ * carries a per-table report; a failed attempt is always safe to retry
+ * with this same mutation. */
+export function useProvisionOrgSchema() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post<SchemaProvisionResult>(`/api/v1/orgs/${id}/provision-schema`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["orgs"] }),
   });
 }

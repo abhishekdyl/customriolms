@@ -3,7 +3,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
-from app.models.org import OrgPlan, OrgStatus
+from app.models.org import OrgPlan, OrgStatus, SchemaProvisionStatus
 from app.schemas.profile_field import ProfileFieldOut
 from app.services import storage_service
 
@@ -63,6 +63,14 @@ class OrgOut(BaseModel):
     # it, so it stays accurate to the second without another round trip.
     trial_ends_at: datetime | None = None
     suspension_reason: str | None = None
+    # Schema-per-tenant (see the migration plan doc) — read-only here,
+    # purely informational for the Organizations page's "Create schema"
+    # button/badge (see provision_org_schema below). schema_name is only
+    # ever meaningful once schema_status is READY or PROVISIONING/FAILED
+    # from a previous attempt; null means this org has never been
+    # provisioned at all.
+    schema_status: SchemaProvisionStatus = SchemaProvisionStatus.PENDING
+    schema_name: str | None = None
     # This org's own Razorpay account (for paid course enrolment) — see
     # Org model's docstring on these three. Same never-round-trip-the-
     # secret convention as PlatformSettingsOut below: key_id is plain
@@ -429,3 +437,28 @@ class SuperAdminOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class TableCopyReportOut(BaseModel):
+    """One row of the Super Admin "Create schema" action's per-table
+    report — see tenant_schema_service.SchemaProvisionOutcome. Mirrors
+    exactly what the CLI scripts print to the terminal (table name,
+    source/target row counts, OK/MISMATCH), just structured for the UI
+    instead of plain text."""
+    table_name: str
+    source_count: int
+    target_count: int
+    ok: bool
+
+
+class SchemaProvisionResultOut(BaseModel):
+    """Response of POST /orgs/{org_id}/provision-schema. `org` reflects
+    the org's state AFTER the action (schema_status READY on success,
+    FAILED on failure, status/suspension_reason restored either way —
+    see tenant_schema_service.provision_org_schema). `tables` is empty
+    when the failure happened before phase 2 ever ran (e.g. the Alembic
+    head couldn't be resolved) — check `error` for that case."""
+    ok: bool
+    org: OrgOut
+    tables: list[TableCopyReportOut] = []
+    error: str | None = None

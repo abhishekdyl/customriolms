@@ -49,10 +49,22 @@ class SchemaProvisionStatus(str, enum.Enum):
       schema), but surfaced separately so Super Admin tooling can flag
       it for a retry instead of it looking like it was simply never
       started.
+    - PROVISIONING: the one-click Super Admin "Create schema" action
+      (orgs.py's provision_org_schema / tenant_schema_service) is
+      actively running for this org right now. Treated exactly like
+      PENDING/FAILED for routing (still on the old shared path — this
+      org's OWN schema isn't safe to route to until the copy is verified
+      and this flips to READY), but is its own value so the
+      Organizations page can show "Provisioning…" instead of the button
+      looking clickable again mid-run. The org is also put into
+      OrgStatus.SUSPENDED (suspension_reason="schema_provisioning") for
+      the duration — see Org.schema_provisioning_prior_status's
+      docstring — so no request lands on an in-progress schema.
     """
     PENDING = "pending"
     READY = "ready"
     FAILED = "failed"
+    PROVISIONING = "provisioning"
 
 
 PLAN_USER_LIMITS = {OrgPlan.FREE: 10, OrgPlan.STARTER: 20, OrgPlan.GROWTH: 100, OrgPlan.ENTERPRISE: 500}
@@ -117,6 +129,22 @@ class Org(Base):
     # reactivated (cleared on both manual un-suspend and on license
     # activation).
     suspension_reason: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # Set ONLY while schema_status == PROVISIONING (see
+    # tenant_schema_service.provision_org_schema), to what `status` /
+    # `suspension_reason` were the instant before the one-click
+    # "Create schema" action put this org into
+    # SUSPENDED/"schema_provisioning" for the duration — so that action
+    # can restore EXACTLY what was there before (an org that was already
+    # on a trial, or already manually suspended for some other reason,
+    # must come back out the same way it went in, not default to
+    # ACTIVE). Both cleared back to None the moment provisioning ends
+    # (success or failure) — if either is non-None outside of an
+    # in-flight PROVISIONING run, that's a bug (a previous run crashed
+    # before it could restore), not a normal state.
+    schema_provisioning_prior_status: Mapped[OrgStatus | None] = mapped_column(
+        Enum(OrgStatus, name="orgstatus"), nullable=True,
+    )
+    schema_provisioning_prior_suspension_reason: Mapped[str | None] = mapped_column(String(30), nullable=True)
     # Empty = any email domain can join/be invited. Non-empty = invites,
     # bulk-CSV rows, and the public QR/link join flow all reject any email
     # whose domain isn't in this list. Enforced in invite_service, not here.

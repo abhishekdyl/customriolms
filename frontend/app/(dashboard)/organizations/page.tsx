@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Plus, Building2, Users as UsersIcon, Search, Bell, Pencil, Lock, Unlock, Eye, CalendarClock } from "lucide-react";
+import { Plus, Building2, Users as UsersIcon, Search, Bell, Pencil, Lock, Unlock, Eye, CalendarClock, Database, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,9 +8,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { OrgDetailDrawer } from "@/components/shell/org-detail-drawer";
 import {
   useOrgs, useCreateOrg, useUpdateOrg, useUpdateOrgAdmin, useUpdateOrgStatus,
-  useApproveOrgDeletion, useRejectOrgDeletion, useUrgentDeleteOrg,
+  useApproveOrgDeletion, useRejectOrgDeletion, useUrgentDeleteOrg, useProvisionOrgSchema,
 } from "@/lib/hooks/use-orgs";
 import { ApiError } from "@/lib/api-client";
+import { toastError, toastErrorMessage, toastSuccess } from "@/lib/toast";
 import { planLabel, statusStyle, formatDate, daysLeft } from "@/lib/org-display";
 import type { Org, OrgPlan, OrgStatus } from "@/lib/types";
 
@@ -402,11 +403,40 @@ function StatCard({ label, value }: { label: string; value: number }) {
 export default function OrganizationsPage() {
   const { data: orgs, isLoading, isError } = useOrgs();
   const updateStatus = useUpdateOrgStatus();
+  const provisionSchema = useProvisionOrgSchema();
+  const [provisioningId, setProvisioningId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [editingOrg, setEditingOrg] = useState<Org | null>(null);
   const [viewingOrg, setViewingOrg] = useState<Org | null>(null);
   const [filter, setFilter] = useState<"all" | OrgStatus>("all");
   const [search, setSearch] = useState("");
+
+  const handleProvisionSchema = (org: Org) => {
+    const warning = org.schema_status === "failed"
+      ? `Retry schema creation for "${org.name}"? It'll be briefly put into maintenance mode (its users see a short "being upgraded" message) while this runs, then come back to exactly how it is now.`
+      : `Create a dedicated database schema for "${org.name}"? It'll be briefly put into maintenance mode (its users see a short "being upgraded" message) while this runs — usually a few seconds — then come back to exactly how it is now.`;
+    if (!confirm(warning)) return;
+    setProvisioningId(org.id);
+    provisionSchema.mutate(org.id, {
+      onSuccess: (result) => {
+        setProvisioningId(null);
+        if (result.ok) {
+          toastSuccess(`Schema created for "${org.name}" — all ${result.tables.length} tables copied and verified.`);
+        } else {
+          const mismatched = result.tables.filter((t) => !t.ok).length;
+          toastErrorMessage(
+            mismatched > 0
+              ? `${mismatched} table(s) didn't match after copy — nothing was committed, "${org.name}" is unchanged and safe to retry.`
+              : result.error ?? "Schema provisioning failed — safe to retry.",
+          );
+        }
+      },
+      onError: (e) => {
+        setProvisioningId(null);
+        toastError(e, "Couldn't create the schema — try again.");
+      },
+    });
+  };
 
   const counts = useMemo(
     () => ({
@@ -525,6 +555,38 @@ export default function OrganizationsPage() {
                 <option value="trial">Trial</option>
                 <option value="suspended">Suspended</option>
               </select>
+
+              {org.schema_status === "ready" && (
+                <span
+                  title={`Dedicated schema: ${org.schema_name}`}
+                  className="flex items-center gap-1 rounded-full bg-success-soft px-2.5 py-1.5 text-[11px] font-medium text-success"
+                >
+                  <Database className="h-3 w-3" /> Schema ready
+                </span>
+              )}
+              {org.schema_status === "provisioning" && (
+                <span className="flex items-center gap-1 rounded-full bg-line-soft px-2.5 py-1.5 text-[11px] font-medium text-ink-soft">
+                  <Loader2 className="h-3 w-3 animate-spin" /> Provisioning…
+                </span>
+              )}
+              {(org.schema_status === "pending" || org.schema_status === "failed") && (
+                <Button
+                  size="sm"
+                  variant={org.schema_status === "failed" ? "destructive" : "secondary"}
+                  title={org.schema_status === "failed" ? "A previous attempt didn't finish — retry" : "Create a dedicated database schema for this org"}
+                  disabled={provisioningId === org.id}
+                  onClick={(e) => { e.stopPropagation(); handleProvisionSchema(org); }}
+                >
+                  {provisioningId === org.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : org.schema_status === "failed" ? (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  ) : (
+                    <Database className="h-3.5 w-3.5" />
+                  )}
+                  {org.schema_status === "failed" ? "Retry schema" : "Create schema"}
+                </Button>
+              )}
 
               <Button size="icon" variant="ghost" title="View details" onClick={(e) => { e.stopPropagation(); setViewingOrg(org); }}>
                 <Eye className="h-3.5 w-3.5 text-ink-soft" />

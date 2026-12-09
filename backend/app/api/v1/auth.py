@@ -25,6 +25,7 @@ from app.services import notification_service as notification_svc
 from app.services import storage_service
 from app.services import profile_field_service
 from app.services import permission_service
+from app.services import org_access_service
 from app.schemas.auth import (
     ChangePasswordRequest, ForgotPasswordRequest, GoogleJoinRequest, GoogleLoginRequest, GoogleRegisterRequest, LoginRequest,
     RegisterRequest, ResetPasswordRequest, TokenResponse, UpdateProfileRequest, UserOut, UserRegisterRequest,
@@ -402,7 +403,7 @@ async def google_login(body: GoogleLoginRequest, db: AsyncSession = Depends(get_
         if org_row is not None and org_row[0] == OrgStatus.SUSPENDED and org_row[1] != "trial_expired":
             raise HTTPException(
                 status_code=403,
-                detail="Your organization has been suspended. Contact your Riosmart representative.",
+                detail=org_access_service.suspension_detail_message(org_row[1]),
             )
 
     if user.google_sub is None:
@@ -477,7 +478,7 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
             if org_status == OrgStatus.SUSPENDED and suspension_reason != "trial_expired":
                 raise HTTPException(
                     status_code=403,
-                    detail="Your organization has been suspended. Contact your Riosmart representative.",
+                    detail=org_access_service.suspension_detail_message(suspension_reason),
                 )
 
     access_token, jti, ttl_seconds = create_access_token(str(user.id), str(user.org_id), user.role.value)
