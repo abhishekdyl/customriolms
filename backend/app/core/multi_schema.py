@@ -10,6 +10,17 @@ is wrong; a per-tenant table's own CREATE TABLE is also not something
 any single migration file knows how to run "into a new schema only,"
 since none of them were written with that in mind.
 
+Lives under app/core/, NOT alembic/, even though it's only ever used
+from migrations and provisioning scripts — this repo's `alembic/`
+directory has no __init__.py (it's the plain folder `alembic init`
+generates), so it's never a real Python package of its own: any
+`import alembic.something` anywhere in this codebase resolves to the
+actually-installed `alembic` pip library, not this project's own
+alembic/ folder, regardless of sys.path order (a regular installed
+package always wins over a bare, __init__-less directory in CPython's
+import resolution). A module meant to be imported as `project code`
+has to live under `app/`, which has no such collision.
+
 So, going forward:
 
 - A brand-new tenant schema is never built by replaying migration
@@ -18,21 +29,22 @@ So, going forward:
   (create_tenant_schema_tables below) — a snapshot of what the
   per-tenant tables look like today, not a replay of how they got that
   way. The provisioning script that calls this then stamps that
-  schema's own alembic_version row at today's migration head (using
-  Alembic's `version_table_schema` for that one stamp operation) and
-  only then flips Org.schema_status to READY — meaning "this schema is
+  schema's own alembic_version row at today's migration head and only
+  then flips Org.schema_status to READY — meaning "this schema is
   caught up as of right now, and ready to receive the next migration
   like any other."
 - Every migration written FROM THIS POINT ON that changes a per-tenant
   table must loop over every existing tenant schema itself, inside its
-  own upgrade()/downgrade(), using run_in_tenant_schemas below, and
-  apply its DDL to each one in turn. The public alembic_version table
-  (the only one that exists today, unchanged) is still what records
-  that the migration ran — once, for all schemas together, as one step
-  — so there's nothing new to track per schema after provisioning. A
-  migration that only touches a shared table needs no change at all: it
-  keeps running exactly once, against public, exactly as every
-  migration does today.
+  own upgrade()/downgrade(), using run_in_tenant_schemas below (import
+  it as `from app.core.multi_schema import run_in_tenant_schemas` —
+  works fine from a migration file, same as any other app.* import),
+  and apply its DDL to each one in turn. The public alembic_version
+  table (the only one that exists today, unchanged) is still what
+  records that the migration ran — once, for all schemas together, as
+  one step — so there's nothing new to track per schema after
+  provisioning. A migration that only touches a shared table needs no
+  change at all: it keeps running exactly once, against public, exactly
+  as every migration does today.
 """
 from __future__ import annotations
 
@@ -83,10 +95,10 @@ def create_tenant_schema_tables(connection: Connection, schema_name: str) -> Non
     and flipping schema_status are the provisioning script's job, done
     only after this returns successfully.
     """
-    # Local imports — this module is imported from alembic/env.py-adjacent
-    # migration files, and app.core.database/app.core.tenancy pull in the
-    # full app.models package; importing them at module scope here would
-    # make every migration pay that cost even when it never calls this.
+    # Local imports — app.core.database/app.core.tenancy pull in the full
+    # app.models package; importing them at module scope here would make
+    # every caller of this module pay that cost even when it never calls
+    # this particular function.
     from app.core.database import Base
     from app.core.tenancy import is_shared_table
 

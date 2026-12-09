@@ -33,7 +33,7 @@ from alembic.config import Config as AlembicConfig
 from alembic.script import ScriptDirectory
 from sqlalchemy import select, text
 
-from alembic.multi_schema import create_tenant_schema_tables
+from app.core.multi_schema import create_tenant_schema_tables
 from app.core.database import AsyncSessionLocal, engine
 from app.models.org import Org, SchemaProvisionStatus
 

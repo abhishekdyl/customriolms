@@ -27,8 +27,8 @@ if TYPE_CHECKING:
 # a Super Admin legitimately needs to see every org's rows at once
 # (support_tickets, by design — see its own docstring). Every other
 # table in Base.metadata is a per-tenant table, created once inside
-# every org's own schema by the Alembic multi-schema loop (see
-# alembic/multi_schema.py) — there's deliberately no separate "allow
+# every org's own schema by the provisioning step (see
+# app/core/multi_schema.py) — there's deliberately no separate "allow
 # list" to maintain for those; a new per-tenant table just needs to NOT
 # be added here.
 SHARED_TABLES: frozenset[str] = frozenset({
@@ -65,10 +65,11 @@ SHARED_TABLES: frozenset[str] = frozenset({
     # an org designs) is NOT this table and stays per-tenant as planned
     # — only the issued `certificates` themselves are shared.
     "certificates",
-    # Alembic's own per-schema version-tracking table (see
-    # alembic/multi_schema.py) lives in every schema including public —
-    # excluded from the per-tenant table set the same way, so the loop
-    # never tries to "move" it anywhere.
+    # Alembic's own per-schema version-tracking table — lives in every
+    # schema including public, stamped separately by the provisioning
+    # script (see app/core/multi_schema.py) — excluded from the
+    # per-tenant table set the same way, so it's never treated as
+    # something to "move" into a tenant schema.
     "alembic_version",
 })
 
