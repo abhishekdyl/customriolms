@@ -129,10 +129,34 @@ def create_tenant_schema_tables(connection: Connection, schema_name: str) -> Non
     from app.core.database import Base
     from app.core.tenancy import is_shared_table
 
+    import sqlalchemy as sa
+
     ensure_all_models_imported()
     connection.execute(text(f'SET search_path TO "{schema_name}", public'))
     try:
         tenant_tables = [table for name, table in Base.metadata.tables.items() if not is_shared_table(name)]
+
+        # Every custom Postgres ENUM type (OrgStatus, BadgeCriteria, ...)
+        # already exists in public — created there by this app's normal
+        # migration history, same as every table. Left to its default
+        # behavior, create_all() tries to CREATE TYPE each one again for
+        # this schema regardless, and since search_path puts schema_name
+        # first, Postgres creates a SECOND, schema-scoped type with the
+        # same labels but a different identity — "org_test2.badgecriteria"
+        # is not the same type as "badgecriteria" (= public.badgecriteria)
+        # as far as Postgres is concerned, so a column typed with the new
+        # one rejects a value coming from the public one on copy
+        # (DatatypeMismatchError), even though the labels are identical.
+        # create_type=False stops that CREATE TYPE from being emitted at
+        # all, so the column instead resolves the bare type name through
+        # search_path at CREATE TABLE time and correctly binds to the one
+        # type that already exists, in public — exactly what every
+        # existing row's data already is.
+        for table in tenant_tables:
+            for column in table.columns:
+                if isinstance(column.type, sa.Enum):
+                    column.type.create_type = False
+
         # checkfirst=False is load-bearing, not an optimization: every
         # Table object here has schema=None (none of these models set an
         # explicit schema — they rely entirely on search_path), so with
