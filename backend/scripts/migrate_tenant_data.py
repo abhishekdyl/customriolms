@@ -41,15 +41,15 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core.database import AsyncSessionLocal, Base, engine
+from app.core.multi_schema import ensure_all_models_imported
 from app.core.tenancy import is_shared_table
 from app.models.org import Org, SchemaProvisionStatus
-from app.models import (  # noqa: F401 — see alembic/env.py, same reasoning: needed for Base.metadata to know every table
-    org, team, team_membership, user, category, course, module, skill, badge, certificate,
-    platform_settings, notification, module_progress, quiz_attempt, activity, question_bank,
-    attempt_override, watch_progress, scorm_progress, audit_log, course_due_override, course_group,
-    custom_role, org_payment, point_rule, point_level, course_enrolment_payment, course_announcement,
-    support_ticket, org_request_stat, app_activity_day, landing_page, profile_field,
-)
+
+# Needed for Base.metadata to know every table (see
+# app.core.multi_schema.ensure_all_models_imported's own docstring for
+# why this isn't a hand-written module list) and for Org's string-based
+# relationships (e.g. "Team") to resolve.
+ensure_all_models_imported()
 
 # The 6 per-tenant tables with no org_id column of their own (see this
 # module's docstring) — each entry is (FROM-clause joining back to an

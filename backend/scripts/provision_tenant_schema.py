@@ -33,9 +33,17 @@ from alembic.config import Config as AlembicConfig
 from alembic.script import ScriptDirectory
 from sqlalchemy import select, text
 
-from app.core.multi_schema import create_tenant_schema_tables
+from app.core.multi_schema import create_tenant_schema_tables, ensure_all_models_imported
 from app.core.database import AsyncSessionLocal, engine
 from app.models.org import Org, SchemaProvisionStatus
+
+# Every model module must be imported before Org's string-based
+# relationships (e.g. "Team") can resolve, AND before
+# create_tenant_schema_tables can see every per-tenant table on
+# Base.metadata (create_tenant_schema_tables also calls this itself, but
+# it's needed here too, earlier, for the select(Org) query below to not
+# blow up resolving Org's own relationships first).
+ensure_all_models_imported()
 
 # Keeps every org's schema name predictable and grep-able in the
 # database (org_test2, org_acme, ...) instead of something derived from

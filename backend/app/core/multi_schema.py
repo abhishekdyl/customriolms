@@ -48,10 +48,37 @@ So, going forward:
 """
 from __future__ import annotations
 
+import importlib
+import pkgutil
 from collections.abc import Callable
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
+
+_models_imported = False
+
+
+def ensure_all_models_imported() -> None:
+    """Imports every module under app/models/ — needed before touching
+    Base.metadata (it only knows about a table once that table's model
+    module has actually been imported somewhere) or resolving a
+    string-based relationship() argument (e.g. Org's relationship to
+    "Team" — SQLAlchemy's class registry only has a name once that
+    class's module has been imported). A hand-written list of module
+    names here was tried first and is exactly the kind of thing that
+    silently drifts the moment a new model file is added — this instead
+    always matches whatever's actually in app/models/, including a
+    future addition no one remembers to list anywhere. Safe to call more
+    than once (each module only actually re-executes on its first
+    import)."""
+    global _models_imported
+    if _models_imported:
+        return
+    import app.models as _models_pkg
+
+    for _, module_name, _ in pkgutil.iter_modules(_models_pkg.__path__):
+        importlib.import_module(f"app.models.{module_name}")
+    _models_imported = True
 
 
 def list_tenant_schemas(connection: Connection) -> list[str]:
@@ -102,6 +129,7 @@ def create_tenant_schema_tables(connection: Connection, schema_name: str) -> Non
     from app.core.database import Base
     from app.core.tenancy import is_shared_table
 
+    ensure_all_models_imported()
     connection.execute(text(f'SET search_path TO "{schema_name}", public'))
     try:
         tenant_tables = [table for name, table in Base.metadata.tables.items() if not is_shared_table(name)]
