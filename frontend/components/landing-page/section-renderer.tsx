@@ -1973,12 +1973,18 @@ function GalleryCaption({ im, className, style }: { im: GalleryImage; className?
  * distance from center, and which photo sits in which slot cycles with
  * `index` — the slots themselves never move, only what's showing in them,
  * which reads as a slide. */
-// Always 5 slots (−2..2) regardless of template — card size and the gap
-// between slots both scale off the container's own measured width (see
-// useContainerWidth) instead of fixed px, so the spread fills however
-// wide the section actually is rather than sitting in a narrow column
-// with empty space on both sides.
-const GALLERY_SLOTS = [-2, -1, 0, 1, 2];
+// 5 slots (−2..2) on a wide screen, same as before — but narrowing that
+// down below 2 fixed breakpoints (3 slots under 850px, 1 slot under
+// 480px) instead of always keeping all 5. Card size already scaled off
+// the container's own measured width (see useContainerWidth), but on a
+// narrow phone that still meant 5 overlapping cards squeezed into a
+// couple hundred px, each shrunk down to barely-legible — fewer, bigger
+// slots reads much better at that width than more, smaller ones.
+function gallerySlotsForWidth(width: number): number[] {
+  if (width < 480) return [0];
+  if (width < 850) return [-1, 0, 1];
+  return [-2, -1, 0, 1, 2];
+}
 
 /** Per-template card-width/step formulas, all driven by the section's own
  * measured width (see useContainerWidth in GallerySection, which owns the
@@ -1995,7 +2001,12 @@ function scatteredSizing(width: number) {
   return { cardWidth: Math.min(220, Math.max(120, width / 5.5)), step: Math.min(220, Math.max(90, width / 6)) };
 }
 function simpleSizing(width: number, imageCount: number) {
-  const visible = Math.max(1, Math.min(5, imageCount));
+  // Same breakpoints as gallerySlotsForWidth above — below 850px/480px
+  // the cap drops to 3/1 so each visible card stays a sane size instead
+  // of forcing 5 (or however many images exist) into a narrow screen and
+  // shrinking every one of them down to near-illegible.
+  const maxVisible = width < 480 ? 1 : width < 850 ? 3 : 5;
+  const visible = Math.max(1, Math.min(maxVisible, imageCount));
   const gap = 16;
   const cardWidth = width / visible - gap;
   return { cardWidth, step: cardWidth + gap, visible };
@@ -2017,7 +2028,7 @@ function GalleryFanned({ images, index, dragX, isDragging, selectOffset, dragHan
   const { cardWidth, step } = fannedSizing(width);
   return (
     <div className="relative flex h-[300px] items-center justify-center overflow-hidden" {...dragHandlers} style={{ ...GALLERY_TEMPLATE_STYLE, cursor: images.length > 1 ? "grab" : undefined }}>
-      {GALLERY_SLOTS.map((p) => {
+      {gallerySlotsForWidth(width).map((p) => {
         const im = images[(((index + p) % images.length) + images.length) % images.length];
         if (!im?.image_url) return null;
         const x = p * step + dragX;
@@ -2058,7 +2069,7 @@ function GalleryArc({ images, index, dragX, isDragging, selectOffset, dragHandle
       className="relative flex h-[280px] items-center justify-center overflow-hidden"
       {...dragHandlers} style={{ ...GALLERY_TEMPLATE_STYLE, perspective: "1200px", cursor: images.length > 1 ? "grab" : undefined }}
     >
-      {GALLERY_SLOTS.map((p) => {
+      {gallerySlotsForWidth(width).map((p) => {
         const im = images[(((index + p) % images.length) + images.length) % images.length];
         if (!im?.image_url) return null;
         const x = p * step + dragX;
@@ -2095,7 +2106,7 @@ function GalleryScattered({ images, index, dragX, isDragging, selectOffset, drag
   images: GalleryImage[]; index: number; dragX: number; isDragging: boolean; selectOffset: (p: number) => void; width: number;
 } & Pick<ReturnType<typeof useGallerySlide>, "dragHandlers">) {
   const { cardWidth, step } = scatteredSizing(width);
-  const slots = GALLERY_SLOTS.map((p) => ({ p, x: p * step, y: Math.abs(p) % 2 === 0 ? 40 : -25, rot: p * -5 }));
+  const slots = gallerySlotsForWidth(width).map((p) => ({ p, x: p * step, y: Math.abs(p) % 2 === 0 ? 40 : -25, rot: p * -5 }));
   return (
     <div className="relative flex h-[320px] items-center justify-center overflow-hidden" {...dragHandlers} style={{ ...GALLERY_TEMPLATE_STYLE, cursor: images.length > 1 ? "grab" : undefined }}>
       {slots.map(({ p, x, y, rot }) => {
