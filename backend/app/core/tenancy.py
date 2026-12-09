@@ -13,13 +13,54 @@ session from `search_path` — see `set_tenant_schema` below.
 """
 from __future__ import annotations
 
+import contextvars
 from typing import TYPE_CHECKING
 
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session as SyncSession
 
 if TYPE_CHECKING:
     from app.models.org import Org
+
+# Request-scoped (actually Task-scoped — every incoming request runs in
+# its own asyncio Task, so this never leaks between concurrent requests)
+# record of which tenant schema the CURRENT request should be using, if
+# any. This exists for one reason: `SET search_path` (below) only takes
+# effect on the ONE physical DBAPI connection it runs on, but an
+# AsyncSession returns its connection to the pool on every commit() —
+# the NEXT statement, even within the same request/Session, may check
+# out a DIFFERENT physical connection, which starts back at Postgres's
+# own default search_path ('public'). Any request handler that calls
+# db.commit() more than once (there are several) would silently drop
+# back to `public` for everything after its first commit without this.
+# See _reapply_tenant_schema_on_begin below, which is what actually
+# fixes that using this contextvar.
+_tenant_schema_ctx: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "tenant_schema_ctx", default=None
+)
+
+
+@event.listens_for(SyncSession, "after_begin")
+def _reapply_tenant_schema_on_begin(session, transaction, connection) -> None:
+    """Fires every time ANY Session (including the sync Session an
+    AsyncSession wraps internally) begins a new transaction on a
+    connection — which happens not just once per request, but again
+    after every commit()/rollback() an endpoint makes, each time
+    possibly on a freshly checked-out pool connection. Re-issuing `SET
+    search_path` here, from the current request's contextvar rather than
+    from session state, is what keeps a multi-commit request pinned to
+    the right tenant schema throughout — set_tenant_schema's own
+    `db.execute` only ever covers the transaction active at the moment
+    it's called.
+
+    Schema name is trusted the same way set_tenant_schema below trusts
+    it (comes only from our own Org.schema_name, never request input).
+    """
+    schema_name = _tenant_schema_ctx.get()
+    if schema_name:
+        connection.exec_driver_sql(f'SET search_path TO "{schema_name}", public')
+
 
 # Tables that stay as ONE shared copy in `public`, never duplicated per
 # org — either because they're about orgs rather than owned BY one
@@ -91,7 +132,13 @@ async def set_tenant_schema(db: AsyncSession, schema_name: str) -> None:
     safe ONLY because schema_name always comes from Org.schema_name (set
     once, by our own provisioning code from a slug we already validate
     elsewhere), never from raw user input at request time.
+
+    Also records schema_name in _tenant_schema_ctx so that
+    _reapply_tenant_schema_on_begin (above) can keep re-applying it for
+    the rest of THIS request even if a later commit() hands this
+    session a different physical connection.
     """
+    _tenant_schema_ctx.set(schema_name)
     await db.execute(text(f'SET search_path TO "{schema_name}", public'))
 
 
@@ -122,5 +169,10 @@ async def reset_schema_to_public(db: AsyncSession) -> None:
     cross-org requests, and defensively at the top of any code path that
     might reuse a session across more than one org (there isn't one
     today; this exists so there's an obvious, named thing to call if
-    that ever changes, instead of a bare SQL string copied around)."""
+    that ever changes, instead of a bare SQL string copied around).
+
+    Also clears _tenant_schema_ctx — otherwise a later commit() on this
+    same request/session could have _reapply_tenant_schema_on_begin
+    route it back to the tenant schema this call just backed out of."""
+    _tenant_schema_ctx.set(None)
     await db.execute(text("SET search_path TO public"))
