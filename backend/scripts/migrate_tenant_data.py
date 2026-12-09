@@ -101,17 +101,34 @@ async def count_source_rows(conn: AsyncConnection, table_name: str, org_id) -> i
     return result.scalar_one()
 
 
-async def copy_table(conn: AsyncConnection, schema_name: str, table_name: str, org_id) -> None:
+async def copy_table(conn: AsyncConnection, schema_name: str, table, org_id) -> None:
+    table_name = table.name
+    # Explicit column list on BOTH sides — not "SELECT *" / a bare
+    # INSERT with no column list. public.<table> was built up over ~70
+    # incremental migrations (ADD COLUMN, in whatever order each
+    # migration happened to add them), while "{schema_name}".<table> was
+    # just CREATEd fresh straight from today's model class — Postgres
+    # gives both tables the same COLUMN SET but NOT necessarily the same
+    # physical column ORDER, and a positional "INSERT ... SELECT *"
+    # trusts that order to match. It doesn't have to, and on audit_logs
+    # it didn't (DatatypeMismatchError on a later-added column) — found
+    # exactly this way, on real data. Column names are the one thing
+    # guaranteed to mean the same thing on both sides, so insert by name.
+    columns = [c.name for c in table.columns]
+    column_list = ", ".join(f'"{c}"' for c in columns)
     if table_name in TABLE_SCOPING:
         from_clause, where_clause = TABLE_SCOPING[table_name]
         alias = _ALIASES[table_name]
+        select_list = ", ".join(f'{alias}."{c}"' for c in columns)
         await conn.execute(
-            text(f'INSERT INTO "{schema_name}"."{table_name}" SELECT {alias}.* FROM {from_clause} WHERE {where_clause} ON CONFLICT DO NOTHING'),
+            text(f'INSERT INTO "{schema_name}"."{table_name}" ({column_list}) '
+                 f'SELECT {select_list} FROM {from_clause} WHERE {where_clause} ON CONFLICT DO NOTHING'),
             {"org_id": org_id},
         )
     else:
         await conn.execute(
-            text(f'INSERT INTO "{schema_name}"."{table_name}" SELECT * FROM public."{table_name}" WHERE org_id = :org_id ON CONFLICT DO NOTHING'),
+            text(f'INSERT INTO "{schema_name}"."{table_name}" ({column_list}) '
+                 f'SELECT {column_list} FROM public."{table_name}" WHERE org_id = :org_id ON CONFLICT DO NOTHING'),
             {"org_id": org_id},
         )
 
@@ -156,7 +173,7 @@ async def migrate(org_slug: str, dry_run: bool, mark_ready: bool) -> None:
         async with engine.begin() as conn:
             for table in tenant_tables:
                 source_count = await count_source_rows(conn, table.name, org_id)
-                await copy_table(conn, schema_name, table.name, org_id)
+                await copy_table(conn, schema_name, table, org_id)
                 target_count = await count_target_rows(conn, schema_name, table.name)
                 status = "OK" if target_count == source_count else "MISMATCH"
                 if status == "MISMATCH":
