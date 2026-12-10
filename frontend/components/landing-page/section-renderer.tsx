@@ -2886,24 +2886,48 @@ function FooterColumnBlock({ col, f }: { col: FooterColumn; f: FooterData }) {
 }
 
 function FooterColumns({ f }: { f: FooterData }) {
+  // Measured off the actual rendered width (same ResizeObserver hook
+  // Gallery uses, not a plain CSS media query) so this responds to
+  // however wide this section's own container really is.
+  const [containerRef, width] = useContainerWidth(1024);
+  // Below this, flex-wrap's own natural reflow (see the row's own
+  // comment below) stops being enough on its own: at a phone width
+  // there's room for 2 of the ~160px-wide columns side by side, which
+  // read as a cramped, uneven grid rather than the clean single stack a
+  // narrow screen calls for — same 480px "phone" cutoff Gallery uses.
+  const stacked = width < 480;
   return (
-    <div className="flex w-full flex-col gap-8">
-      {/* flex-wrap (not a fixed-column grid) so this reflows to fewer
-          columns per row on a narrow screen on its own, with no need to
-          know the column count up front — same convention as every
-          other wrapping multi-item row in this file (Gallery, Logo
-          cloud, Team). Columns don't grow (each keeps its own flex
-          basis), so they never stretch past their own content; and
-          `justify-start` (not `justify-between`) keeps them clustered
-          together with a normal gap-10 between them instead of being
-          spread to the row's far edges — with only 2-3 columns that
-          spread left a huge, lopsided gap in the middle. The very last
-          column gets `ml-auto` so it still pins to the row's right
-          edge (same inset the bottom bar's "Supported by" badge sits
-          at below it, so the two line up), while every column before
-          it stays clustered on the left. */}
-      <div className="flex w-full flex-wrap justify-start gap-10">
-        <div className="flex shrink-0 flex-col items-start gap-4 text-left" style={{ flex: "0 1 380px" }}>
+    <div ref={containerRef} className="flex w-full flex-col gap-8">
+      {/* Un-stacked: flex-wrap (not a fixed-column grid) so this reflows
+          to fewer columns per row as width drops, with no need to know
+          the column count up front — same convention as every other
+          wrapping multi-item row in this file (Gallery, Logo cloud,
+          Team). This is what naturally produces a "tablet" layout
+          without any extra code: wide enough and the brand block (flex-
+          basis 380) and every column sit on one row; too narrow for
+          that but still ≥480px and the brand block alone fills the row
+          (it doesn't shrink below 380), pushing the columns to wrap
+          onto their own row below it, still side by side. Columns don't
+          grow (each keeps its own flex basis), so they never stretch
+          past their own content; and `justify-start` (not
+          `justify-between`) keeps them clustered together with a normal
+          gap-10 between them instead of being spread to the row's far
+          edges — with only 2-3 columns that spread left a huge, lopsided
+          gap in the middle. The very last column gets `ml-auto` so it
+          still pins to the row's right edge (same inset the bottom
+          bar's "Supported by" badge sits at below it, so the two line
+          up), while every column before it stays clustered on the left.
+
+          Stacked (<480px): every block — brand, then each column in
+          order — becomes its own full-width row instead, which is what
+          "stacked" actually means here; ml-auto and the flex-basis
+          values above only make sense as a row layout, so both are
+          dropped rather than fighting a width:100% block. */}
+      <div className={stacked ? "flex w-full flex-col items-start gap-8" : "flex w-full flex-wrap justify-start gap-10"}>
+        <div
+          className={stacked ? "flex w-full flex-col items-start gap-4 text-left" : "flex shrink-0 flex-col items-start gap-4 text-left"}
+          style={stacked ? undefined : { flex: "0 1 380px" }}
+        >
           {f.brand_logo_url && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={f.brand_logo_url} alt="" style={{ height: f.brand_logo_size }} className="object-contain" />
@@ -2914,8 +2938,8 @@ function FooterColumns({ f }: { f: FooterData }) {
         {f.columns.map((col, i) => (
           <div
             key={i}
-            className={`shrink-0 ${i === f.columns.length - 1 ? "ml-auto" : ""}`}
-            style={{ flex: "0 1 160px" }}
+            className={stacked ? "w-full" : `shrink-0 ${i === f.columns.length - 1 ? "ml-auto" : ""}`}
+            style={stacked ? undefined : { flex: "0 1 160px" }}
           >
             <FooterColumnBlock col={col} f={f} />
           </div>
