@@ -2000,7 +2000,7 @@ function arcSizing(width: number) {
 function scatteredSizing(width: number) {
   return { cardWidth: Math.min(220, Math.max(120, width / 5.5)), step: Math.min(220, Math.max(90, width / 6)) };
 }
-function simpleSizing(width: number, imageCount: number) {
+function simpleSizing(width: number, imageCount: number, imgBox: NormalizedImageBox) {
   // Same breakpoints as gallerySlotsForWidth above — below 850px/480px
   // the cap drops to 3/1 so each visible card stays a sane size instead
   // of forcing 5 (or however many images exist) into a narrow screen and
@@ -2009,7 +2009,19 @@ function simpleSizing(width: number, imageCount: number) {
   const visible = Math.max(1, Math.min(maxVisible, imageCount));
   const gap = 16;
   const cardWidth = width / visible - gap;
-  return { cardWidth, step: cardWidth + gap, visible };
+  // The image itself is aspect-[4/3] (height = 3/4 of its own width)
+  // UNLESS the Org Admin set an explicit height/max-height for gallery
+  // images in the "Image spacing & size" panel, which wins the same way
+  // imageBoxStyle always lets an explicit value override a computed
+  // default. Used below to size the card's own container to match
+  // whatever height the image actually renders at — this used to be a
+  // flat `h-[240px]`, which only ever matched ONE particular cardWidth;
+  // at every other cardWidth (e.g. after the responsive visible-count
+  // change above, where fewer visible cards means each is wider →
+  // taller) it either cut off the image/caption or left a lot of empty
+  // space under a short one.
+  const imageHeight = imgBox.height || Math.min(imgBox.max_height || Infinity, (cardWidth * 3) / 4);
+  return { cardWidth, step: cardWidth + gap, visible, imageHeight };
 }
 
 // Every template's root carries the same drag-safety styling: overflow
@@ -2150,11 +2162,22 @@ function GalleryScattered({ images, index, dragX, isDragging, selectOffset, drag
 function GallerySimple({ images, index, dragX, isDragging, selectOffset, dragHandlers, imgBox, width }: {
   images: GalleryImage[]; index: number; dragX: number; isDragging: boolean; selectOffset: (p: number) => void; imgBox: NormalizedImageBox; width: number;
 } & Pick<ReturnType<typeof useGallerySlide>, "dragHandlers">) {
-  const { cardWidth, step, visible } = simpleSizing(width, images.length);
+  const { cardWidth, step, visible, imageHeight } = simpleSizing(width, images.length, imgBox);
   const half = Math.floor(visible / 2);
   const slots = Array.from({ length: visible + 2 }, (_, i) => i - half - 1);
+  // Caption/author (see GalleryCaption) is short label text by design,
+  // not a paragraph, so a flat reserve for up to 2 short lines is enough
+  // room for whichever of the cycling photos happens to be showing —
+  // and reserving it whether or not THIS particular photo has one keeps
+  // every slot (and the container height while dragging between them)
+  // the same instead of jumping a few px depending on which cycles in.
+  const captionReserve = images.some((im) => im.caption || im.author) ? 44 : 0;
   return (
-    <div className="relative h-[240px] overflow-hidden" {...dragHandlers} style={{ ...GALLERY_TEMPLATE_STYLE, cursor: images.length > 1 ? "grab" : undefined }}>
+    <div
+      className="relative overflow-x-hidden"
+      {...dragHandlers}
+      style={{ ...GALLERY_TEMPLATE_STYLE, height: imageHeight + captionReserve, cursor: images.length > 1 ? "grab" : undefined }}
+    >
       {slots.map((p) => {
         const im = images[(((index + p) % images.length) + images.length) % images.length];
         if (!im?.image_url) return null;
@@ -2190,7 +2213,7 @@ function GallerySection({ data, imgBox }: { data: Record<string, unknown>; imgBo
     g.template === "fanned" ? fannedSizing(width).step :
     g.template === "arc" ? arcSizing(width).step :
     g.template === "scattered" ? scatteredSizing(width).step :
-    simpleSizing(width, validImages.length).step;
+    simpleSizing(width, validImages.length, imgBox).step;
   // All 4 templates now cycle through every image via modulo indexing
   // (see the slot comments on each one), so there's no real "end" to
   // reach in either direction — dragging or auto-sliding just keeps
