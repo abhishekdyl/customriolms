@@ -36,6 +36,16 @@ async def run_migrations_online():
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        # Same reason as app/core/database.py's own engine: if
+        # sqlalchemy.url points at Neon's "-pooler" connection string
+        # (PgBouncer transaction-mode pooling), this ONE connection can
+        # still get handed to a different backend process between
+        # migrations (each migration = its own transaction) even though
+        # NullPool means this script itself never pools/reuses it — so
+        # asyncpg's own client-side prepared-statement cache needs to be
+        # off here too, or a mid-run migration can hit a spurious
+        # "prepared statement ... does not exist".
+        connect_args={"statement_cache_size": 0},
     )
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)
