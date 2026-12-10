@@ -2890,61 +2890,99 @@ function FooterColumns({ f }: { f: FooterData }) {
   // Gallery uses, not a plain CSS media query) so this responds to
   // however wide this section's own container really is.
   const [containerRef, width] = useContainerWidth(1024);
-  // Below this, flex-wrap's own natural reflow (see the row's own
-  // comment below) stops being enough on its own: at a phone width
-  // there's room for 2 of the ~160px-wide columns side by side, which
-  // read as a cramped, uneven grid rather than the clean single stack a
-  // narrow screen calls for — same 480px "phone" cutoff Gallery uses.
-  const stacked = width < 480;
+  // Exactly 3 states, each its own fixed markup below — deliberately
+  // NOT left to flex-wrap's own per-item reflow. That was tried first
+  // (every item — brand, then each column — as one flex-wrap row with
+  // its own basis), and it technically "worked", but flex-wrap decides
+  // which items share a line one item at a time purely off their own
+  // hypothetical widths vs whatever's left on the current line — so
+  // across some width range (observed ~611-857px here, but it depends
+  // on the org's own column content/count) you get every uneven partial
+  // combination on the way from "all 5 fit" down to "only the brand
+  // fits": 4 on one line, 3+1, 2+2, etc. — never a clean jump straight
+  // from "brand+columns all in one row" to "brand alone, then ALL
+  // columns together in their own row" the way a real tablet layout
+  // should. Pinning the switchover to 2 explicit breakpoints (same
+  // 850/480 "tablet"/"phone" cutoffs used elsewhere in this file)
+  // and rendering 3 distinct layouts below removes that in-between
+  // mess entirely — only ever "row", "tablet", or "stacked".
+  const layout = width < 480 ? "stacked" : width < 850 ? "tablet" : "row";
+  const stacked = layout === "stacked";
+
+  const brand = (
+    // "row": no w-full — wrapped externally in a `flex: 0 1 380px` div
+    // below, which is what actually constrains its width there.
+    // "tablet"/"stacked": sits directly in a flex-col parent with no
+    // such wrapper, so it needs its own w-full here instead — without
+    // it, a flex-col child with no explicit width shrinks to its own
+    // content's natural (unwrapped) width rather than wrapping the
+    // tagline paragraph within the available space.
+    <div className={layout === "row" ? "flex shrink-0 flex-col items-start gap-4 text-left" : "flex w-full flex-col items-start gap-4 text-left"}>
+      {f.brand_logo_url && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={f.brand_logo_url} alt="" style={{ height: f.brand_logo_size }} className="object-contain" />
+      )}
+      {f.tagline && <p style={miniTextStyleCss(f.text_style)}>{f.tagline}</p>}
+      <FooterLogoRow logos={f.tagline_logos} height={f.tagline_logos_size} justify="start" />
+    </div>
+  );
+
+  // The columns themselves, as ONE row that's kept together in "row"
+  // and "tablet" — flex-nowrap, not flex-wrap, so (unlike before, where
+  // brand+columns all shared one flex-wrap row) this never breaks into
+  // multiple lines of its own. `w-full` + the last column's `ml-auto`
+  // pins that last column to the row's right edge (same inset the
+  // bottom bar's "Supported by" badge sits at, so the two line up);
+  // `shrink` on every column lets them compress rather than force the
+  // row wider than its container if an org's own content runs
+  // unusually long, but they stay visually grouped on one line either
+  // way. Only `stacked` (phone) breaks this into its own full-width
+  // rows, one column per row.
+  const columnsRow = stacked ? (
+    <div className="flex w-full flex-col items-start gap-8">
+      {f.columns.map((col, i) => (
+        <div key={i} className="w-full">
+          <FooterColumnBlock col={col} f={f} />
+        </div>
+      ))}
+    </div>
+  ) : (
+    <div className="flex w-full flex-nowrap justify-start gap-10">
+      {f.columns.map((col, i) => (
+        <div key={i} className={`shrink ${i === f.columns.length - 1 ? "ml-auto" : ""}`} style={{ flex: "0 1 160px" }}>
+          <FooterColumnBlock col={col} f={f} />
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <div ref={containerRef} className="flex w-full flex-col gap-8">
-      {/* Un-stacked: flex-wrap (not a fixed-column grid) so this reflows
-          to fewer columns per row as width drops, with no need to know
-          the column count up front — same convention as every other
-          wrapping multi-item row in this file (Gallery, Logo cloud,
-          Team). This is what naturally produces a "tablet" layout
-          without any extra code: wide enough and the brand block (flex-
-          basis 380) and every column sit on one row; too narrow for
-          that but still ≥480px and the brand block alone fills the row
-          (it doesn't shrink below 380), pushing the columns to wrap
-          onto their own row below it, still side by side. Columns don't
-          grow (each keeps its own flex basis), so they never stretch
-          past their own content; and `justify-start` (not
-          `justify-between`) keeps them clustered together with a normal
-          gap-10 between them instead of being spread to the row's far
-          edges — with only 2-3 columns that spread left a huge, lopsided
-          gap in the middle. The very last column gets `ml-auto` so it
-          still pins to the row's right edge (same inset the bottom
-          bar's "Supported by" badge sits at below it, so the two line
-          up), while every column before it stays clustered on the left.
-
-          Stacked (<480px): every block — brand, then each column in
-          order — becomes its own full-width row instead, which is what
-          "stacked" actually means here; ml-auto and the flex-basis
-          values above only make sense as a row layout, so both are
-          dropped rather than fighting a width:100% block. */}
-      <div className={stacked ? "flex w-full flex-col items-start gap-8" : "flex w-full flex-wrap justify-start gap-10"}>
-        <div
-          className={stacked ? "flex w-full flex-col items-start gap-4 text-left" : "flex shrink-0 flex-col items-start gap-4 text-left"}
-          style={stacked ? undefined : { flex: "0 1 380px" }}
-        >
-          {f.brand_logo_url && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={f.brand_logo_url} alt="" style={{ height: f.brand_logo_size }} className="object-contain" />
-          )}
-          {f.tagline && <p style={miniTextStyleCss(f.text_style)}>{f.tagline}</p>}
-          <FooterLogoRow logos={f.tagline_logos} height={f.tagline_logos_size} justify="start" />
+      {layout === "row" ? (
+        // Wide enough for everything on one line: brand (shrinkable,
+        // but no longer forced to by flex-wrap's own line-breaking) and
+        // the columns row share a single row, justify-start (not
+        // justify-between) so they stay clustered with a normal gap-10
+        // between them instead of spread to the row's far edges — with
+        // only 2-3 columns that spread left a huge, lopsided gap in the
+        // middle.
+        <div className="flex w-full flex-nowrap items-start justify-start gap-10">
+          <div style={{ flex: "0 1 380px" }} className="shrink">{brand}</div>
+          <div style={{ flex: "1 1 auto" }} className="min-w-0">{columnsRow}</div>
         </div>
-        {f.columns.map((col, i) => (
-          <div
-            key={i}
-            className={stacked ? "w-full" : `shrink-0 ${i === f.columns.length - 1 ? "ml-auto" : ""}`}
-            style={stacked ? undefined : { flex: "0 1 160px" }}
-          >
-            <FooterColumnBlock col={col} f={f} />
-          </div>
-        ))}
-      </div>
+      ) : (
+        // "tablet": brand block alone on its own full-width row (so a
+        // long tagline wraps instead of being squeezed), ALL of the
+        // columns together in one un-broken row below it — the tablet
+        // layout from the reference screenshot.
+        // "stacked": same two blocks, just each one now renders as its
+        // own fully stacked column internally (see brand/columnsRow
+        // above) instead of a row.
+        <div className="flex w-full flex-col items-start gap-8">
+          {brand}
+          {columnsRow}
+        </div>
+      )}
       <FooterBottomBar f={f} />
     </div>
   );
