@@ -4,6 +4,7 @@ import { Download, CreditCard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMyOrgPayments, downloadMyOrgPaymentInvoice } from "@/lib/hooks/use-billing";
 import { planLabel, paymentStatusLabel, paymentStatusStyle, formatRupees, formatDate } from "@/lib/org-display";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 /**
  * Org Admin's own Billing page — their org's subscription payment
@@ -15,6 +16,7 @@ import { planLabel, paymentStatusLabel, paymentStatusStyle, formatRupees, format
  * are a separate concern, not shown here.
  */
 export default function BillingPage() {
+  const pageTitle = useUIString("nav.billing");
   const { data: payments, isLoading, isError } = useMyOrgPayments();
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -35,7 +37,7 @@ export default function BillingPage() {
     <div className="max-w-[720px] overflow-auto p-5 md:p-8">
       <div className="mb-1 flex items-center gap-2">
         <CreditCard size={18} className="text-ink-faint" />
-        <h1 className="font-head text-xl text-ink">Billing</h1>
+        <h1 className="font-head text-xl text-ink">{pageTitle}</h1>
       </div>
       <p className="mb-6 text-[13px] text-ink-faint">
         Your organization&apos;s subscription payments to Riosmart — every checkout attempt, newest first. A GST

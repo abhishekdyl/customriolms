@@ -32,10 +32,45 @@ class UIString:
 
 
 UI_STRINGS: list[UIString] = [
-    # Main navigation (components/shell/sidebar.tsx)
+    # Main navigation — Org Admin / Team Lead / custom-role sidebar
+    # (components/shell/sidebar.tsx). A single key here can resolve a
+    # label in more than one place at once when the hardcoded English
+    # text is identical (e.g. nav.recognition also drives the
+    # Recognition page's own Topbar title) — see each page-heading
+    # comment below for which key it reuses rather than duplicating.
     UIString("nav.dashboard", "Navigation", "Dashboard"),
+    UIString("nav.my_team", "Navigation", "My Team"),
+    UIString("nav.teams", "Navigation", "Teams"),
     UIString("nav.courses", "Navigation", "Courses"),
     UIString("nav.question_banks", "Navigation", "Question Banks"),
+    UIString("nav.users", "Navigation", "Users & Access"),
+    UIString("nav.recognition", "Navigation", "Recognition"),
+    UIString("nav.reports", "Navigation", "Reports"),
+    UIString("nav.notifications", "Navigation", "Notifications"),
+    UIString("nav.live_classes", "Navigation", "Live Classes"),
+    UIString("nav.audit_log", "Navigation", "Audit Log"),
+    UIString("nav.roles", "Navigation", "Roles"),
+    UIString("nav.billing", "Navigation", "Billing"),
+    UIString("nav.support", "Navigation", "Support"),
+    UIString("nav.landing_page", "Navigation", "Landing Page"),
+    UIString("nav.org_settings", "Navigation", "Org Settings"),
+    # Learner's own left-rail/bottom-tab navigation
+    # (components/learner/learner-nav.tsx) — a separate component from
+    # the admin-side sidebar above, so its own keys even where the text
+    # happens to match (learner_nav.my_courses also drives that page's
+    # own Topbar title and the learner course page's "Modules" tab is a
+    # different thing — see learn.tab_modules below).
+    UIString("learner_nav.home", "Learner navigation", "Home"),
+    UIString("learner_nav.my_courses", "Learner navigation", "My Courses"),
+    UIString("learner_nav.calendar", "Learner navigation", "Calendar"),
+    UIString("learner_nav.progress", "Learner navigation", "Progress"),
+    UIString("learner_nav.payments", "Learner navigation", "Payments"),
+    UIString("learner_nav.profile", "Learner navigation", "Profile"),
+    # Page headings that don't already match a nav label 1:1 (every
+    # other page heading reuses its nav.* / learner_nav.* key directly —
+    # see the frontend call sites).
+    UIString("page.org_dashboard", "Page headings", "Organization dashboard"),
+    UIString("page.reports_analytics", "Page headings", "Reports & Analytics"),
     # Learner course view — tabs and buttons (ties into the mlang work:
     # same page, same questions, now also independently renameable)
     UIString("learn.tab_modules", "Course view", "Modules"),

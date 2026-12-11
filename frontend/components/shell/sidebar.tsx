@@ -64,14 +64,31 @@ const navByRole: Record<RoleName, NavItem[]> = {
   custom: [],
 };
 
-// Pilot of Moodle-"Language customisation"-style per-org renameable nav
-// labels (see lib/ui-strings.ts) — keyed by the item's own hardcoded
-// href above, resolved in Sidebar() below. Only these 3 are pilot scope;
-// every other nav label stays a plain hardcoded string for now.
+// Moodle-"Language customisation"-style per-org renameable nav labels
+// (see lib/ui-strings.ts) — every item in navByRole above has an entry
+// here now (full rollout past the original 3-item pilot). Keyed by the
+// item's own hardcoded LABEL TEXT, not its href: several roles reuse
+// the same href for differently-worded items (team_lead's "/dashboard"
+// is "My Team", org_admin's is "Dashboard"), and label text is already
+// unique per distinct string, so this sidesteps that collision with no
+// extra guard needed in renameableLabel below.
 const NAV_LABEL_KEYS: Record<string, string> = {
-  "/dashboard": "nav.dashboard",
-  "/courses": "nav.courses",
-  "/question-banks": "nav.question_banks",
+  "Dashboard": "nav.dashboard",
+  "My Team": "nav.my_team",
+  "Teams": "nav.teams",
+  "Courses": "nav.courses",
+  "Question Banks": "nav.question_banks",
+  "Users & Access": "nav.users",
+  "Recognition": "nav.recognition",
+  "Reports": "nav.reports",
+  "Notifications": "nav.notifications",
+  "Live Classes": "nav.live_classes",
+  "Audit Log": "nav.audit_log",
+  "Roles": "nav.roles",
+  "Billing": "nav.billing",
+  "Support": "nav.support",
+  "Landing Page": "nav.landing_page",
+  "Org Settings": "nav.org_settings",
 };
 
 // Never delegatable to anyone but the fixed Org Admin role itself —
@@ -141,23 +158,18 @@ export function Sidebar() {
   // ...) — Super Admin's items (Organizations, Subscriptions, Platform Settings)
   // stay unprefixed, since they aren't a member of any customer org.
   const prefix = user && user.role !== "super_admin" && user.org_slug ? `/${user.org_slug}` : "";
-  // Org-admin-renameable nav labels (Language Customisation pilot — see
-  // lib/ui-strings.ts) — a tiny lookup from this nav's own hardcoded
-  // href to its registry key, so only the pilot's 3 items are affected;
-  // everything else keeps its hardcoded label untouched.
+  // Org-admin-renameable nav labels (Language Customisation — see
+  // lib/ui-strings.ts) — looked up by the item's own hardcoded label
+  // text (see NAV_LABEL_KEYS above for why text, not href).
   const { data: resolvedStrings } = useResolvedUIStrings();
-  const renameableLabel = (href: string, fallback: string): string => {
-    const key = NAV_LABEL_KEYS[href];
-    // Guard against a different role reusing the same href for a
-    // differently-worded item (team_lead's "/dashboard" is "My Team",
-    // not "Dashboard") — only substitute when this item's own hardcoded
-    // label actually IS the registry's default text for that key.
-    if (!key || fallback !== UI_STRING_DEFAULTS[key]) return fallback;
-    return resolvedStrings?.[key] ?? fallback;
+  const renameableLabel = (fallback: string): string => {
+    const key = NAV_LABEL_KEYS[fallback];
+    if (!key) return fallback;
+    return resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? fallback;
   };
   const items = user?.role
     ? navItemsFor(user.role, user.capabilities).map((item) => ({
-        ...item, label: renameableLabel(item.href, item.label), href: `${prefix}${item.href}`,
+        ...item, label: renameableLabel(item.label), href: `${prefix}${item.href}`,
       }))
     : [];
   const profileHref = `${prefix}/profile`;

@@ -15,6 +15,7 @@ import { useSkills } from "@/lib/hooks/use-skills";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
 import { useLearnerProgress, useTeamSkillCoverage } from "@/lib/hooks/use-progress";
 import { heatColor } from "@/lib/sample-data";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 import type { AppUser } from "@/lib/types";
 
 function StatBlock({
@@ -44,6 +45,7 @@ function OrgAdminDashboard() {
   const { data: progressData, isLoading: progressLoading } = useLearnerProgress();
   const { data: coverageData } = useTeamSkillCoverage();
   const [search, setSearch] = useState("");
+  const pageTitle = useUIString("page.org_dashboard");
 
   // Everything below computes real stats from these four, so rendering
   // with them still undefined would show "0 active learners", "No teams
@@ -96,7 +98,7 @@ function OrgAdminDashboard() {
 
   return (
     <div className="flex flex-col h-screen min-w-0 flex-1">
-      <Topbar title="Organization dashboard" search={search} onSearch={setSearch} placeholder="Search teams, skills…" />
+      <Topbar title={pageTitle} search={search} onSearch={setSearch} placeholder="Search teams, skills…" />
 
       {loading ? (
         <PageLoader />
@@ -377,6 +379,7 @@ function AssignCourseDialog({ teamId, teamName, onClose }: { teamId: string; tea
 function TeamLeadDashboard() {
   const router = useRouter();
   const { data: currentUser } = useCurrentUser();
+  const pageTitle = useUIString("nav.my_team");
   // Already scoped server-side to exactly what this Team Lead manages —
   // every team in the org by default, or their Org Admin's chosen
   // subset (see GET /teams and User.managed_team_ids).
@@ -418,7 +421,7 @@ function TeamLeadDashboard() {
 
   return (
     <div className="flex flex-col h-screen min-w-0 flex-1">
-      <Topbar title="My Team" />
+      <Topbar title={pageTitle} />
 
       {loading ? (
         <PageLoader />

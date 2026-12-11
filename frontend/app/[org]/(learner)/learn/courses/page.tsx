@@ -6,6 +6,7 @@ import { CatalogList } from "@/components/learner/catalog-list";
 import { Topbar } from "@/components/shell/topbar";
 import { COURSE_FILTERS, courseStatus, type CourseFilter } from "@/lib/learner-courses";
 import { useMyCourses } from "@/lib/hooks/use-my-courses";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 import { cn } from "@/lib/utils";
 
 export default function MyCoursesPage() {
@@ -13,6 +14,7 @@ export default function MyCoursesPage() {
   const { data: courses, isLoading, isError } = useMyCourses();
   const [filter, setFilter] = useState<CourseFilter>("All");
   const [search, setSearch] = useState("");
+  const pageTitle = useUIString("learner_nav.my_courses");
 
   const q = search.trim().toLowerCase();
   // Keep each course's original index so its cover colour stays the same
@@ -24,7 +26,7 @@ export default function MyCoursesPage() {
 
   return (
     <>
-      <Topbar title="My Courses" search={search} onSearch={setSearch} />
+      <Topbar title={pageTitle} search={search} onSearch={setSearch} />
 
       <div className="mx-auto w-full max-w-[1080px] flex-1 px-4 pb-6 pt-3 md:px-8 md:pt-6">
         <div className="mb-4 flex p-1 bg-line-soft rounded-[10px] w-full md:w-[320px]">

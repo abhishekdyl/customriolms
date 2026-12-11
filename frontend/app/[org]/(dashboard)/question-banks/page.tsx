@@ -12,6 +12,7 @@ import {
 import { api, ApiError } from "@/lib/api-client";
 import { toastErrorMessage } from "@/lib/toast";
 import type { QuizQuestion } from "@/lib/types";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 // One file format, one sample, covering every question type the Aiken
 // importer reads: a plain MCQ, a True/False (auto-detected because its
@@ -236,12 +237,13 @@ export default function QuestionBanksPage() {
   const del = useDeleteQuestionBank();
   const [name, setName] = useState("");
   const [openBankId, setOpenBankId] = useState<string | null>(null);
+  const pageTitle = useUIString("nav.question_banks");
 
   if (openBankId) return <div className="p-8 max-w-2xl"><BankDetail bankId={openBankId} onBack={() => setOpenBankId(null)} /></div>;
 
   return (
     <div className="p-8 max-w-2xl">
-      <h1 className="font-head text-xl text-ink mb-2">Question Banks</h1>
+      <h1 className="font-head text-xl text-ink mb-2">{pageTitle}</h1>
       <p className="text-sm text-ink-faint mb-6">
         Reusable pools of quiz questions — build once, import into any quiz module across any course.
       </p>

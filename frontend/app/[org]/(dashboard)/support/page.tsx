@@ -6,11 +6,13 @@ import { useSupportTickets } from "@/lib/hooks/use-support-tickets";
 import { TicketList } from "@/components/shell/support/ticket-list";
 import { TicketThread } from "@/components/shell/support/ticket-thread";
 import { NewTicketModal } from "@/components/shell/support/new-ticket-modal";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 export default function SupportPage() {
   const { data: tickets = [], isLoading } = useSupportTickets();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
+  const pageTitle = useUIString("nav.support");
 
   useEffect(() => {
     if (!selectedId && tickets.length > 0) setSelectedId(tickets[0].id);
@@ -20,7 +22,7 @@ export default function SupportPage() {
 
   return (
     <div className="flex h-screen min-w-0 flex-1 flex-col">
-      <Topbar title="Support" />
+      <Topbar title={pageTitle} />
       <div className="flex min-h-0 flex-1">
         <div className="flex w-[320px] shrink-0 flex-col border-r border-line-soft">
           <div className="flex items-center justify-between gap-2 px-4 py-3.5">

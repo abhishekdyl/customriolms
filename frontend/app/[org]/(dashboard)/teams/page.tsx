@@ -8,6 +8,7 @@ import { useUsers, useUpdateTeamMembership } from "@/lib/hooks/use-users";
 import { PickUsersChecklist } from "@/components/shell/pick-users";
 import { friendlyError, toastErrorMessage } from "@/lib/toast";
 import type { AppUser } from "@/lib/types";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 /** A learner can be a member of 2+ teams at once — team_ids is the real,
  * possibly-several membership list; team_id (singular) is just their
@@ -122,6 +123,7 @@ function TeamMembers({ teamId }: { teamId: string }) {
 
 export default function TeamsPage() {
   const { data: teams, isLoading, isError } = useTeams();
+  const pageTitle = useUIString("nav.teams");
   const createTeam = useCreateTeam();
   const renameTeam = useRenameTeam();
   const deleteTeam = useDeleteTeam();
@@ -142,7 +144,7 @@ export default function TeamsPage() {
   return (
     <div className="p-8">
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="font-head text-xl text-ink">Teams</h1>
+        <h1 className="font-head text-xl text-ink">{pageTitle}</h1>
       </div>
 
       <form onSubmit={submitCreate} className="flex gap-2">

@@ -6,6 +6,7 @@ import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, V
 import { Topbar } from "@/components/shell/topbar";
 import { useMyCalendar } from "@/lib/hooks/use-courses";
 import { useJoinLiveClass, useMyLiveClasses } from "@/lib/hooks/use-live-classes";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 import type { CalendarItem, LiveClass } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -172,6 +173,7 @@ function LiveClassCard({ lc }: { lc: LiveClass }) {
 export default function CalendarPage() {
   const { data, isLoading } = useMyCalendar();
   const { data: liveClasses } = useMyLiveClasses();
+  const pageTitle = useUIString("learner_nav.calendar");
   const now = new Date();
   const today = startOfDay(now);
   const [cursor, setCursor] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
@@ -220,7 +222,7 @@ export default function CalendarPage() {
 
   return (
     <>
-      <Topbar title="Calendar" />
+      <Topbar title={pageTitle} />
       <div className="mx-auto w-full max-w-[1080px] flex-1 px-4 pb-6 pt-3 md:px-8 md:pt-6">
         <div className="mb-4 flex items-center justify-between">
           <p className="max-w-[500px] text-[11.5px] text-ink-faint">

@@ -4,6 +4,8 @@ import { usePathname } from "next/navigation";
 import { Award, BookOpen, CalendarDays, Home, LogOut, Receipt, User as UserIcon } from "lucide-react";
 import { useCurrentUser, useLogout } from "@/lib/hooks/use-auth";
 import { useMyOrg } from "@/lib/hooks/use-orgs";
+import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import { cn } from "@/lib/utils";
 
 // Same destinations as navByRole.learner in the prototype, plus Calendar
@@ -18,9 +20,24 @@ const NAV_ITEMS = [
   { href: "/learn/profile", label: "Profile", icon: UserIcon },
 ];
 
-function navFor(orgSlug?: string | null) {
+// Language Customisation (see lib/ui-strings.ts) — same label-text-keyed
+// lookup as components/shell/sidebar.tsx's NAV_LABEL_KEYS.
+const LEARNER_NAV_LABEL_KEYS: Record<string, string> = {
+  "Home": "learner_nav.home",
+  "My Courses": "learner_nav.my_courses",
+  "Calendar": "learner_nav.calendar",
+  "Progress": "learner_nav.progress",
+  "Payments": "learner_nav.payments",
+  "Profile": "learner_nav.profile",
+};
+
+function navFor(orgSlug?: string | null, resolvedStrings?: Record<string, string>) {
   const prefix = orgSlug ? `/${orgSlug}` : "";
-  return NAV_ITEMS.map((item) => ({ ...item, href: `${prefix}${item.href}` }));
+  return NAV_ITEMS.map((item) => {
+    const key = LEARNER_NAV_LABEL_KEYS[item.label];
+    const label = key ? resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? item.label : item.label;
+    return { ...item, label, href: `${prefix}${item.href}` };
+  });
 }
 
 // The Home item is a prefix of every other learner route, so it must match exactly.
@@ -36,7 +53,8 @@ export function LearnerSidebar() {
   const logout = useLogout();
   const brandName = myOrg?.name || "Riosmart LMS";
   const initials = user?.full_name?.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase() || "…";
-  const NAV = navFor(user?.org_slug);
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  const NAV = navFor(user?.org_slug, resolvedStrings);
 
   return (
     <aside className="hidden h-full w-[72px] shrink-0 flex-col bg-rail md:flex lg:w-[232px]">
@@ -107,7 +125,8 @@ export function LearnerSidebar() {
 export function LearnerTabBar() {
   const pathname = usePathname();
   const { data: user } = useCurrentUser();
-  const NAV = navFor(user?.org_slug);
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  const NAV = navFor(user?.org_slug, resolvedStrings);
   return (
     <nav className="flex shrink-0 border-t border-line bg-surface md:hidden">
       {NAV.map((item) => {

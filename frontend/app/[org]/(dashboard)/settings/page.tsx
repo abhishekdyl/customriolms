@@ -8,7 +8,7 @@ import {
   useMyOrg, useUpdateMyOrg, useUploadOrgLogo, useDeleteOrgLogo,
   useRequestOrgDeletion, useCancelOrgDeletionRequest,
 } from "@/lib/hooks/use-orgs";
-import { useOrgUIStrings, useUpdateOrgUIStrings } from "@/lib/hooks/use-ui-strings";
+import { useOrgUIStrings, useUpdateOrgUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
 import type { Org } from "@/lib/types";
 import { API_URL, ApiError } from "@/lib/api-client";
 import { ALL_COUNTRIES } from "@/lib/countries";
@@ -494,6 +494,7 @@ type Draft = {
 };
 
 export default function OrgSettingsPage() {
+  const pageTitle = useUIString("nav.org_settings");
   const { data: org, isLoading } = useMyOrg();
   const updateOrg = useUpdateMyOrg();
   const uploadLogo = useUploadOrgLogo();
@@ -553,7 +554,7 @@ export default function OrgSettingsPage() {
 
   return (
     <div className="max-w-[640px] overflow-auto p-5 md:p-8">
-      <h1 className="mb-6 font-head text-xl text-ink">Org Settings</h1>
+      <h1 className="mb-6 font-head text-xl text-ink">{pageTitle}</h1>
 
       {/* Plan / seats banner */}
       <div className="mb-5 flex items-center justify-between rounded-[10px] border border-line bg-surface p-4">

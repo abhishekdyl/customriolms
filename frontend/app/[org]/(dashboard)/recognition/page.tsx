@@ -9,6 +9,7 @@ import { BadgesTab } from "@/components/shell/recognition/badges-tab";
 import { CertificatesTab } from "@/components/shell/recognition/certificates-tab";
 import { LeaderboardTab } from "@/components/shell/recognition/leaderboard-tab";
 import { GapAnalysisTab } from "@/components/shell/recognition/gap-tab";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 type TabId = "skills" | "badges" | "certificates" | "leaderboard" | "gaps";
 const tabs: [TabId, string, ComponentType<{ size?: number; className?: string }>][] = [
@@ -22,10 +23,11 @@ const tabs: [TabId, string, ComponentType<{ size?: number; className?: string }>
 export default function RecognitionPage() {
   const [tab, setTab] = useState<TabId>("skills");
   const [search, setSearch] = useState("");
+  const pageTitle = useUIString("nav.recognition");
 
   return (
     <div className="flex flex-col h-screen min-w-0 flex-1">
-      <Topbar title="Recognition" search={search} onSearch={setSearch} placeholder="Search…" />
+      <Topbar title={pageTitle} search={search} onSearch={setSearch} placeholder="Search…" />
       <div className="p-5 md:p-8 overflow-auto flex-1">
         <div className="flex flex-col md:flex-row md:flex-wrap gap-1.5 md:gap-0 p-1 mb-6 bg-line-soft rounded-[10px] w-full md:w-[620px]">
           {tabs.map(([id, label, Icon]) => (

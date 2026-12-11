@@ -5,6 +5,7 @@ import { History } from "lucide-react";
 import { Topbar } from "@/components/shell/topbar";
 import { useAuditLog } from "@/lib/hooks/use-audit-log";
 import { AUDIT_ACTION_LABEL } from "@/lib/audit-log-labels";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 const FAMILIES = [
   { value: "", label: "All" },
@@ -19,10 +20,11 @@ const FAMILIES = [
 export default function AuditLogPage() {
   const [family, setFamily] = useState("");
   const { data: rows, isLoading } = useAuditLog(family || undefined);
+  const pageTitle = useUIString("nav.audit_log");
 
   return (
     <div className="flex flex-col h-screen min-w-0 flex-1">
-      <Topbar title="Audit Log" />
+      <Topbar title={pageTitle} />
       <div className="p-5 md:p-8 overflow-auto flex-1">
         <p className="mb-4 max-w-[640px] text-[11.5px] text-ink-faint">
           Who changed a course, graded an attempt, or edited a user&apos;s role — every admin-meaningful write in

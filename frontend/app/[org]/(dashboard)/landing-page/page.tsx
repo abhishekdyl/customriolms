@@ -40,6 +40,7 @@ import {
 } from "@/components/landing-page/section-renderer";
 import type { HeroImage, TextStyle, ButtonStyle, BlockPosition, SectionLayout, ImageBox, FooterColumnKind } from "@/components/landing-page/section-renderer";
 import { RichTextField } from "@/components/landing-page/rich-text-field";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 const SECTION_LABELS: Record<LandingPageSectionType, string> = {
   navbar: "Navbar / Header",
@@ -1715,6 +1716,7 @@ export default function LandingPageBuilderPage() {
   const addSection = useAddLandingPageSection();
   const reorder = useReorderLandingPageSections();
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const pageTitle = useUIString("nav.landing_page");
 
   if (isLoading || !builder) return <PageLoader />;
 
@@ -1733,7 +1735,7 @@ export default function LandingPageBuilderPage() {
       <div className="mb-5 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Globe className="h-5 w-5 text-ink-soft" />
-          <h1 className="font-head text-lg text-ink">Landing page</h1>
+          <h1 className="font-head text-lg text-ink">{pageTitle}</h1>
         </div>
         {org && (
           <Link

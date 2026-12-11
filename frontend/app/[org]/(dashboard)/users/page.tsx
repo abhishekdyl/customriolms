@@ -24,6 +24,7 @@ import { hasCapability } from "@/lib/capabilities";
 import { ApiError } from "@/lib/api-client";
 import { toastSuccess } from "@/lib/toast";
 import type { AppUser, BulkInviteResult, CustomRole, ProfileField, ProfileFieldType, RoleName } from "@/lib/types";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 function errorText(e: unknown, fallback: string) {
   return e instanceof ApiError && typeof e.message === "string" && !e.message.startsWith("[") ? e.message : fallback;
@@ -349,6 +350,7 @@ export default function UsersPage() {
   const { data: org } = useMyOrg();
   const { data: teams } = useTeams();
   const { data: users, isLoading } = useUsers();
+  const pageTitle = useUIString("nav.users");
   const { data: customRoles } = useCustomRoles();
   const { data: profileFields, isLoading: fieldsLoading, refetch: refetchProfileFields } = useProfileFields();
   const requiredFields = profileFields?.filter((f) => f.required) ?? [];
@@ -511,7 +513,7 @@ export default function UsersPage() {
 
   return (
     <div className="p-8">
-      <h1 className="mb-6 font-head text-xl text-ink">Users &amp; Access</h1>
+      <h1 className="mb-6 font-head text-xl text-ink">{pageTitle}</h1>
 
       {/* Seat usage banner */}
       <div className={`mb-5 flex items-center gap-3 rounded-lg border px-4 py-3 ${atLimit ? "border-danger bg-danger-soft" : "border-line bg-surface"}`}>

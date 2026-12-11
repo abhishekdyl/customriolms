@@ -16,6 +16,7 @@ import {
   useUpdateBuiltinRole,
 } from "@/lib/hooks/use-custom-roles";
 import type { BuiltinRole, CapabilityGroup, CustomRole, RoleArchetype } from "@/lib/types";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 type Scope = "org" | "own_team";
 
@@ -166,6 +167,7 @@ function BuiltinRoleCard({ role, catalog }: { role: BuiltinRole; catalog: Capabi
 }
 
 export default function RolesPage() {
+  const pageTitle = useUIString("nav.roles");
   const { data: roles, isLoading } = useCustomRoles();
   const { data: builtinRoles } = useBuiltinRoles();
   const { data: catalog } = useCapabilityCatalog();
@@ -252,7 +254,7 @@ export default function RolesPage() {
   return (
     <div className="p-8 max-w-3xl">
       <div className="mb-2 flex items-center justify-between">
-        <h1 className="font-head text-xl text-ink">Roles</h1>
+        <h1 className="font-head text-xl text-ink">{pageTitle}</h1>
         <Button onClick={openCreate}>
           <Plus className="h-4 w-4" /> New role
         </Button>

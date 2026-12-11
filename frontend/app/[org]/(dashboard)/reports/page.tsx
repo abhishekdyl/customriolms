@@ -6,6 +6,7 @@ import { Award, BarChart3, CheckCircle2, Download, GraduationCap, Users, X } fro
 import { Topbar } from "@/components/shell/topbar";
 import { useReports } from "@/lib/hooks/use-reports";
 import { useTeams } from "@/lib/hooks/use-teams";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 import type { CoursePerformance } from "@/lib/types";
 
 const RANGE_OPTIONS = [
@@ -87,6 +88,7 @@ export default function ReportsPage() {
   const teamName = teamId ? teams?.find((t) => t.id === teamId)?.name : null;
 
   const [days, setDays] = useState(14);
+  const pageTitle = useUIString("page.reports_analytics");
   const { data, isLoading } = useReports(days, teamId);
   const overview = data?.overview;
   const courses = data?.courses ?? [];
@@ -99,7 +101,7 @@ export default function ReportsPage() {
 
   return (
     <div className="flex h-screen min-w-0 flex-1 flex-col">
-      <Topbar title="Reports & Analytics" />
+      <Topbar title={pageTitle} />
       <div className="flex-1 overflow-auto p-5 md:p-8">
         {teamId && (
           <div className="mb-4 flex items-center gap-2 rounded-md bg-primary-soft px-3 py-2 text-[12.5px] text-ink">

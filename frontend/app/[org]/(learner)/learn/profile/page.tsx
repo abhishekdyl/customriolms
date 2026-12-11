@@ -13,6 +13,7 @@ import { useLearnerProfile, useUpdateLearnerProfile } from "@/lib/hooks/use-lear
 import { useMyCustomFields, useUpdateMyCustomFields } from "@/lib/hooks/use-profile-fields";
 import { ALL_COUNTRIES } from "@/lib/countries";
 import { PreferredLanguageCard } from "@/components/shell/preferred-language-card";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 const ROLE_LABEL: Record<string, string> = {
   super_admin: "Super Admin",
@@ -413,6 +414,7 @@ function SessionsCard() {
 export default function ProfilePage() {
   const { data: user } = useCurrentUser();
   const uploadAvatar = useUploadAvatar();
+  const pageTitle = useUIString("learner_nav.profile");
   const initials = user?.full_name?.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase() || "";
 
   const onPickAvatar = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -423,7 +425,7 @@ export default function ProfilePage() {
 
   return (
     <>
-      <Topbar title="Profile" />
+      <Topbar title={pageTitle} />
       <div className="mx-auto w-full max-w-[640px] flex-1 px-4 pb-8 pt-5 md:px-8 md:pt-6">
         {/* header — same avatar block as the prototype */}
         <div className="mb-6 flex flex-col items-center">
