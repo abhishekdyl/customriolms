@@ -10,7 +10,8 @@ import { RulesTab } from "@/components/shell/notifications/rules-tab";
 import { EmailLogTab } from "@/components/shell/notifications/email-log-tab";
 import { WhatsAppTab } from "@/components/shell/notifications/whatsapp-tab";
 import { WhatsAppLogTab } from "@/components/shell/notifications/whatsapp-log-tab";
-import { useUIString } from "@/lib/hooks/use-ui-strings";
+import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 
 type TabId = "smtp" | "templates" | "rules" | "log" | "whatsapp" | "whatsapp-log";
 const tabs: [TabId, string, ComponentType<{ size?: number; className?: string }>][] = [
@@ -22,9 +23,25 @@ const tabs: [TabId, string, ComponentType<{ size?: number; className?: string }>
   ["whatsapp-log", "WhatsApp log", History],
 ];
 
+// Language Customisation (see lib/ui-strings.ts) — keyed by tab id since
+// two tabs here happen to share no text with anything else in the app.
+const TAB_LABEL_KEYS: Record<TabId, string> = {
+  smtp: "notifications.tab_smtp",
+  templates: "notifications.tab_templates",
+  rules: "notifications.tab_rules",
+  log: "notifications.tab_log",
+  whatsapp: "notifications.tab_whatsapp",
+  "whatsapp-log": "notifications.tab_whatsapp_log",
+};
+
 export default function NotificationsPage() {
   const [tab, setTab] = useState<TabId>("smtp");
   const pageTitle = useUIString("nav.notifications");
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  const tabLabel = (id: TabId, fallback: string) => {
+    const key = TAB_LABEL_KEYS[id];
+    return resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? fallback;
+  };
   return (
     <div className="flex flex-col h-screen min-w-0 flex-1">
       <Topbar title={pageTitle} />
@@ -36,7 +53,7 @@ export default function NotificationsPage() {
               className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg ${tab === id ? "bg-surface" : ""}`}
             >
               <Icon size={13} className={tab === id ? "text-primary" : "text-ink-faint"} />
-              <span className={`text-[12.5px] ${tab === id ? "text-ink font-semibold" : "text-ink-faint"}`}>{label}</span>
+              <span className={`text-[12.5px] ${tab === id ? "text-ink font-semibold" : "text-ink-faint"}`}>{tabLabel(id, label)}</span>
             </button>
           ))}
         </div>

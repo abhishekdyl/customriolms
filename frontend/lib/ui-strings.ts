@@ -72,6 +72,30 @@ export const UI_STRINGS: UIStringDef[] = [
   { key: "learn.tab_quiz", section: "Course view", default: "Quiz" },
   { key: "learn.submit_quiz_button", section: "Course view", default: "Submit quiz" },
   { key: "learn.mark_complete_button", section: "Course view", default: "Mark complete" },
+  // Org Admin's own course-management page (courses/[id]/page.tsx)
+  { key: "course.tab_course", section: "Course management", default: "Course" },
+  { key: "course.tab_settings", section: "Course management", default: "Settings" },
+  { key: "course.tab_participants", section: "Course management", default: "Participants" },
+  { key: "course.tab_grades", section: "Course management", default: "Grades" },
+  { key: "course.tab_announcements", section: "Course management", default: "Announcements" },
+  { key: "course.tab_reviews", section: "Course management", default: "Reviews" },
+  { key: "course.tab_activity", section: "Course management", default: "Activity" },
+  { key: "course.tab_more", section: "Course management", default: "More" },
+  // Org Admin's "preview as a learner" page (courses/[id]/preview/page.tsx)
+  { key: "course_preview.tab_summary", section: "Course preview", default: "AI summary" },
+  // Notifications page tabs
+  { key: "notifications.tab_smtp", section: "Notifications tabs", default: "Email delivery" },
+  { key: "notifications.tab_templates", section: "Notifications tabs", default: "Templates" },
+  { key: "notifications.tab_rules", section: "Notifications tabs", default: "Reminder rules" },
+  { key: "notifications.tab_log", section: "Notifications tabs", default: "Sent mail log" },
+  { key: "notifications.tab_whatsapp", section: "Notifications tabs", default: "WhatsApp" },
+  { key: "notifications.tab_whatsapp_log", section: "Notifications tabs", default: "WhatsApp log" },
+  // Recognition page tabs
+  { key: "recognition.tab_skills", section: "Recognition tabs", default: "Skills" },
+  { key: "recognition.tab_badges", section: "Recognition tabs", default: "Badges" },
+  { key: "recognition.tab_certificates", section: "Recognition tabs", default: "Certificates" },
+  { key: "recognition.tab_leaderboard", section: "Recognition tabs", default: "Leaderboard" },
+  { key: "recognition.tab_gaps", section: "Recognition tabs", default: "Gap analysis" },
 ];
 
 export const UI_STRING_DEFAULTS: Record<string, string> = Object.fromEntries(

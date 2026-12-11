@@ -37,6 +37,8 @@ import { cn, isoToLocal, localToIso, nowLocal } from "@/lib/utils";
 import { ApiError } from "@/lib/api-client";
 import { MODULE_TYPE_LABEL } from "@/lib/learner-courses";
 import type { Module } from "@/lib/types";
+import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 
 // Mirrors the learner-side course page's own tab bar (see
 // (learner)/learn/courses/[id]/page.tsx) — everything that used to sit on
@@ -68,6 +70,18 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
+// Language Customisation (see lib/ui-strings.ts).
+const TAB_LABEL_KEYS: Record<TabId, string> = {
+  course: "course.tab_course",
+  settings: "course.tab_settings",
+  participants: "course.tab_participants",
+  grades: "course.tab_grades",
+  announcements: "course.tab_announcements",
+  reviews: "course.tab_reviews",
+  activity: "course.tab_activity",
+  more: "course.tab_more",
+};
+
 const isClosed = (closesAt: string | null) => !!closesAt && new Date(closesAt) < new Date();
 
 export default function CourseManagePage({ params }: { params: Promise<{ org: string; id: string }> }) {
@@ -84,6 +98,11 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
   const isCourseTeacher = !!me && !!course?.teacher_user_ids?.includes(me.id);
   const canModerateReviews = isOrgAdmin || isCourseTeacher;
   const visibleTabs = TABS.filter((t) => t.id !== "reviews" || canModerateReviews);
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  const tabLabel = (id: TabId, fallback: string) => {
+    const key = TAB_LABEL_KEYS[id];
+    return resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? fallback;
+  };
   // Who may change a Participants row's Teacher/Learner label — same
   // population as canModerateReviews (mirrors the backend's
   // can_manage_participant_roles).
@@ -368,7 +387,6 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
       <div className="mb-1 flex items-start justify-between gap-3">
         <div>
           <h1 className="font-head text-xl text-ink">{course.title}</h1>
-          <p className="text-[11px] text-ink-faint">Rename it, change its description, category or cover image under the Settings tab.</p>
         </div>
         <div className="flex flex-shrink-0 items-center gap-2">
           <Link
@@ -410,7 +428,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
             )}
           >
             <t.icon className="h-3.5 w-3.5" color={tab === t.id ? "var(--color-primary)" : "var(--color-ink-faint)"} />
-            <span className={cn("text-[13px]", tab === t.id ? "font-medium text-ink" : "text-ink-faint")}>{t.label}</span>
+            <span className={cn("text-[13px]", tab === t.id ? "font-medium text-ink" : "text-ink-faint")}>{tabLabel(t.id, t.label)}</span>
           </button>
         ))}
       </div>

@@ -16,6 +16,8 @@ import { MODULE_TYPE_LABEL } from "@/lib/learner-courses";
 import { cn } from "@/lib/utils";
 import { ScormPlayer } from "@/components/shell/courses/scorm-player";
 import type { CompleteResult, LearnerModule, QuizAnswer, QuizResult } from "@/lib/types";
+import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 
 // This page is a deliberate near-exact mirror of the learner-facing
 // (learner)/learn/courses/[id]/page.tsx — same module rendering, same
@@ -136,6 +138,17 @@ const TABS = [
   { id: "reviews", label: "Reviews", icon: Star },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
+
+// Language Customisation (see lib/ui-strings.ts) — "Modules"/"Quiz"/
+// "Reviews" reuse the same keys as the learner course page and the
+// course-management tabs (identical English text); "AI summary" is
+// unique to this admin preview, so it gets its own key.
+const TAB_LABEL_KEYS: Record<TabId, string> = {
+  content: "learn.tab_modules",
+  summary: "course_preview.tab_summary",
+  quiz: "learn.tab_quiz",
+  reviews: "course.tab_reviews",
+};
 
 function BackLink({ label }: { label: string }) {
   const { org, id } = useParams<{ org: string; id: string }>();
@@ -748,6 +761,11 @@ export default function CoursePreviewPage() {
   const reset = useResetCoursePreview(id);
   const [tab, setTab] = useState<TabId>("content");
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  const tabLabel = (id: TabId, fallback: string) => {
+    const key = TAB_LABEL_KEYS[id];
+    return resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? fallback;
+  };
 
   if (isLoading) {
     return (
@@ -814,7 +832,7 @@ export default function CoursePreviewPage() {
               )}
             >
               <t.icon size={13} color={tab === t.id ? "var(--color-primary)" : "var(--color-ink-faint)"} />
-              <span className={cn("text-xs", tab === t.id ? "text-ink" : "text-ink-faint")}>{t.label}</span>
+              <span className={cn("text-xs", tab === t.id ? "text-ink" : "text-ink-faint")}>{tabLabel(t.id, t.label)}</span>
             </button>
           ))}
         </div>

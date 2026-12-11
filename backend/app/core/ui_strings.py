@@ -107,6 +107,34 @@ UI_STRINGS: list[UIString] = [
     UIString("learn.tab_quiz", "Course view", "Quiz"),
     UIString("learn.submit_quiz_button", "Course view", "Submit quiz"),
     UIString("learn.mark_complete_button", "Course view", "Mark complete"),
+    # Org Admin's own course-management page
+    # (app/[org]/(dashboard)/courses/[id]/page.tsx) — its 8 tabs.
+    UIString("course.tab_course", "Course management", "Course"),
+    UIString("course.tab_settings", "Course management", "Settings"),
+    UIString("course.tab_participants", "Course management", "Participants"),
+    UIString("course.tab_grades", "Course management", "Grades"),
+    UIString("course.tab_announcements", "Course management", "Announcements"),
+    UIString("course.tab_reviews", "Course management", "Reviews"),
+    UIString("course.tab_activity", "Course management", "Activity"),
+    UIString("course.tab_more", "Course management", "More"),
+    # Org Admin's "preview as a learner" page
+    # (.../courses/[id]/preview/page.tsx) — reuses learn.tab_modules/
+    # learn.tab_quiz/course.tab_reviews for its matching tabs (identical
+    # English text); only "AI summary" is unique to this page.
+    UIString("course_preview.tab_summary", "Course preview", "AI summary"),
+    # Notifications page tabs (components/shell/notifications/*)
+    UIString("notifications.tab_smtp", "Notifications tabs", "Email delivery"),
+    UIString("notifications.tab_templates", "Notifications tabs", "Templates"),
+    UIString("notifications.tab_rules", "Notifications tabs", "Reminder rules"),
+    UIString("notifications.tab_log", "Notifications tabs", "Sent mail log"),
+    UIString("notifications.tab_whatsapp", "Notifications tabs", "WhatsApp"),
+    UIString("notifications.tab_whatsapp_log", "Notifications tabs", "WhatsApp log"),
+    # Recognition page tabs (components/shell/recognition/*)
+    UIString("recognition.tab_skills", "Recognition tabs", "Skills"),
+    UIString("recognition.tab_badges", "Recognition tabs", "Badges"),
+    UIString("recognition.tab_certificates", "Recognition tabs", "Certificates"),
+    UIString("recognition.tab_leaderboard", "Recognition tabs", "Leaderboard"),
+    UIString("recognition.tab_gaps", "Recognition tabs", "Gap analysis"),
 ]
 
 UI_STRING_DEFAULTS: dict[str, str] = {s.key: s.default for s in UI_STRINGS}
