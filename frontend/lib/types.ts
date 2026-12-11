@@ -699,6 +699,11 @@ export interface Org {
   industry: string | null;
   timezone: string;
   contact_email: string | null;
+  // This org's own base UI language (Moodle calls the site-wide
+  // equivalent "Default language") — see lib/hooks/use-ui-strings.ts.
+  // Null means English. A member's own Preferred language (User.
+  // preferred_language) always wins over this when they've set one.
+  default_language: string | null;
   logo_url: string | null;
   allow_custom_username: boolean;
   // Leaderboard point defaults — see Recognition page's Leaderboard tab,

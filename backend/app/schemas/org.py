@@ -3,6 +3,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
+from app.core.languages import SUPPORTED_LANGUAGE_CODES
 from app.models.org import OrgPlan, OrgStatus, SchemaProvisionStatus
 from app.schemas.profile_field import ProfileFieldOut
 from app.services import storage_service
@@ -36,6 +37,8 @@ class OrgOut(BaseModel):
     industry: str | None = None
     timezone: str = "UTC"
     contact_email: str | None = None
+    # This org's base UI language — see Org.default_language's docstring.
+    default_language: str | None = None
     logo_url: str | None = None
     # Not sent to the client (exclude=True) — same presigned-on-read
     # pattern as CourseOut.cover_image_key/cover_image_url: the storage
@@ -178,6 +181,7 @@ class OrgProfileUpdateRequest(BaseModel):
     industry: str | None = None
     timezone: str | None = None
     contact_email: EmailStr | None = None
+    default_language: str | None = None
     allow_custom_username: bool | None = None
     # [] clears the restriction back to "no restriction" — same
     # empty-list-clears convention used elsewhere on this model
@@ -213,6 +217,16 @@ class OrgProfileUpdateRequest(BaseModel):
     zoom_account_id: str | None = None
     zoom_client_id: str | None = None
     zoom_client_secret: str | None = None
+
+    @field_validator("default_language")
+    @classmethod
+    def _known_default_language(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        v = v.strip().lower()
+        if v not in SUPPORTED_LANGUAGE_CODES:
+            raise ValueError(f"Unsupported language code: {v}")
+        return v
 
 
 class PlatformSettingsOut(BaseModel):

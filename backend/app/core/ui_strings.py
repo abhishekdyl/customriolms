@@ -1,27 +1,40 @@
-"""The registry of UI strings an org admin is allowed to rename per
-language (Moodle calls this "Language customisation") — main nav labels,
-page headings, section headings, and buttons ONLY, never minor/incidental
-copy (tooltips, hint text, error messages, etc.) — that line was drawn
-deliberately in the conversation that designed this, to keep the
-override surface small and reviewable rather than Moodle's "every single
-string" approach, which this app has no get_string()-style central
-string layer to support anyway (every bit of UI text here is still a
-plain hardcoded string in its component).
+"""The registry of UI strings this app's own get_string()-equivalent
+resolves — main nav labels, page headings, section headings, and
+buttons ONLY, never minor/incidental copy (tooltips, hint text, error
+messages, etc.) — that line was drawn deliberately in the conversation
+that designed this, to keep the override surface small and reviewable.
 
-This is PILOT scope — a handful of keys proving the whole pipeline
-(registry -> org admin edit UI -> saved per-language override ->
-resolved map -> frontend lookup) end to end. Extending coverage to more
-pages/buttons later is just adding entries here plus swapping the
-matching hardcoded JSX string for a useUIString(key)/t(key) call — no
-backend/API change needed for that.
+Three layers now sit on top of this registry (see resolve_ui_strings
+below and app/core/lang/ for the middle one):
+  1. UI_STRING_DEFAULTS (this file) — the English string, always
+     present for every key, the final fallback.
+  2. app/core/lang/<code>.py — a base translation for a whole language,
+     Moodle's own lang/<code>/*.php in spirit: one file per language,
+     covering every key in this registry. Only a few languages have one
+     so far (see app/core/lang/__init__.py); every other language falls
+     straight back to English until it does.
+  3. Org.ui_string_overrides ("Language customisation" on the Org
+     Settings page) — one org's own per-key, per-language override,
+     checked first and winning over both of the above when set.
+
+Extending coverage to more pages/buttons is adding entries here plus
+swapping the matching hardcoded JSX string for a useUIString(key) call
+— no backend/API change needed for that. Adding a new language's base
+translation is writing app/core/lang/<code>.py — see that package's
+docstring.
 
 Keep IDENTICAL to frontend/lib/ui-strings.ts — same deliberate
 Python/TypeScript duplication as core/countries.py and core/languages.py
 (the registry is a fixed constant, not worth an endpoint of its own to
-fetch it — only the ORG'S OVERRIDES are fetched over the network, via
+fetch it — only the resolved strings are fetched over the network, via
 GET /api/v1/orgs/me/ui-strings and GET /api/v1/orgs/ui-strings/resolved).
+The per-language base translations (app/core/lang/) are NOT duplicated
+to the frontend — they're resolved server-side only, same as an org's
+own overrides.
 """
 from dataclasses import dataclass
+
+from app.core.lang import BASE_TRANSLATIONS
 
 
 @dataclass(frozen=True)
@@ -174,7 +187,14 @@ UI_STRING_DEFAULTS: dict[str, str] = {s.key: s.default for s in UI_STRINGS}
 
 
 def resolve_ui_strings(overrides: dict, lang: str) -> dict[str, str]:
-    """key -> this org's text for `lang`, falling back to the registry's
-    English default for any key that language has no override for."""
+    """key -> this org's text for `lang`. Three layers, most to least
+    specific — see this module's docstring: (1) this org's own per-key
+    Language Customisation override for `lang`, (2) app/core/lang/'s
+    base translation for `lang` if one exists, (3) the registry's own
+    English default."""
     lang_overrides = (overrides or {}).get(lang) or {}
-    return {key: lang_overrides.get(key) or default for key, default in UI_STRING_DEFAULTS.items()}
+    base = BASE_TRANSLATIONS.get(lang, {})
+    return {
+        key: lang_overrides.get(key) or base.get(key) or default
+        for key, default in UI_STRING_DEFAULTS.items()
+    }

@@ -31,7 +31,7 @@ export function useUpdateMyOrg() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: {
-      name?: string; slug?: string; industry?: string; timezone?: string; contact_email?: string | null; allow_custom_username?: boolean;
+      name?: string; slug?: string; industry?: string; timezone?: string; contact_email?: string | null; default_language?: string; allow_custom_username?: boolean;
       default_module_points?: number; default_course_points?: number; default_perfect_quiz_points?: number;
       razorpay_key_id?: string; razorpay_key_secret?: string; razorpay_webhook_secret?: string;
       gstin?: string; billing_address?: string; city?: string; pincode?: string; country?: string; billing_state?: string;

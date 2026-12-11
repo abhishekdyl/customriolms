@@ -93,7 +93,7 @@ async def update_my_org(body: OrgProfileUpdateRequest, db: AsyncSession = Depend
             raise HTTPException(status_code=409, detail=f"The slug \"{body.slug}\" is already taken")
 
     for field in (
-        "name", "slug", "industry", "timezone", "contact_email", "allow_custom_username",
+        "name", "slug", "industry", "timezone", "contact_email", "default_language", "allow_custom_username",
         "default_module_points", "default_course_points", "default_perfect_quiz_points",
         "razorpay_key_id", "razorpay_key_secret", "razorpay_webhook_secret",
         "gstin", "billing_address", "city", "pincode", "country", "billing_state",

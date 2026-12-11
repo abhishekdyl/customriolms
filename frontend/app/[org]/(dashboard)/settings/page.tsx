@@ -212,11 +212,14 @@ function RazorpayGatewayCard({ org }: { org: Org }) {
  * registry itself can grow independently (app/core/ui_strings.py /
  * lib/ui-strings.ts) without this component changing.
  */
-function LanguageCustomisationCard() {
+function LanguageCustomisationCard({ org }: { org: Org }) {
   const heading = useUIString("settings.language_customisation");
   const [lang, setLang] = useState("en");
   const { data, isLoading } = useOrgUIStrings(lang);
   const update = useUpdateOrgUIStrings();
+  const updateOrg = useUpdateMyOrg();
+  const [defaultLanguage, setDefaultLanguage] = useState(org.default_language || "en");
+  const [defaultLanguageSaved, setDefaultLanguageSaved] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
   const [search, setSearch] = useState("");
@@ -270,6 +273,33 @@ function LanguageCustomisationCard() {
         blank to fall back to the default English text. This is separate from the {"{mlang}"} tags used in course/quiz
         content, which every viewer resolves the same way regardless of this setting.
       </p>
+
+      <div className="mb-5 flex flex-wrap items-end gap-3 rounded-lg border border-line-soft bg-line-soft/30 p-3">
+        <div>
+          <Label className="mb-1 block text-[11.5px] text-ink-soft">Default language for this organization</Label>
+          <select
+            value={defaultLanguage}
+            onChange={(e) => { setDefaultLanguage(e.target.value); setDefaultLanguageSaved(false); }}
+            className="h-8 rounded-md border border-line px-2 text-[12.5px]"
+          >
+            {SUPPORTED_LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>{l.label}</option>
+            ))}
+          </select>
+        </div>
+        <p className="max-w-[360px] text-[11px] text-ink-faint">
+          What a member of this org sees before they set their own Preferred language on their profile page. Someone
+          who has set their own still sees theirs instead.
+        </p>
+        <Button
+          type="button"
+          disabled={defaultLanguage === (org.default_language || "en") || updateOrg.isPending}
+          onClick={() => updateOrg.mutate({ default_language: defaultLanguage }, { onSuccess: () => setDefaultLanguageSaved(true) })}
+        >
+          {updateOrg.isPending ? "Saving…" : "Save"}
+        </Button>
+        {defaultLanguageSaved && <span className="text-[12px] text-success">Saved.</span>}
+      </div>
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div>
@@ -727,7 +757,7 @@ export default function OrgSettingsPage() {
 
       <LiveClassesCredentialsCard org={org} />
 
-      <LanguageCustomisationCard />
+      <LanguageCustomisationCard org={org} />
 
       {/* Danger zone — one button covers both deactivate and delete; which
        * one actually happens is the Super Admin's call once the request

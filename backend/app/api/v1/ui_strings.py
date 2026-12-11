@@ -97,15 +97,17 @@ async def get_resolved_ui_strings(
 ):
     """What the frontend actually renders from — any authenticated user
     in the org (not just an org admin), since every role's UI reads
-    these labels. A flat key -> text map, already resolved with the
-    registry's English default for anything this org hasn't overridden.
+    these labels. A flat key -> text map, already resolved through all
+    three layers in resolve_ui_strings' docstring.
 
-    `lang` defaults to this user's own Moodle-style "Preferred language"
-    (User.preferred_language, settable via PATCH /auth/me/language) —
-    same precedence Moodle itself uses (user profile setting over a
-    site/org default) — falling back to English when the user hasn't
-    set one either. The frontend is also free to pass `lang` explicitly
-    (e.g. a future "preview as" control), which always wins."""
+    `lang` defaults through the same precedence Moodle itself uses —
+    user profile setting, then site/org default, then English:
+    this user's own "Preferred language" (User.preferred_language,
+    settable via PATCH /auth/me/language) if they've set one, else this
+    org's own "Default language" (Org.default_language, settable via
+    PATCH /orgs/me), else English. The frontend is also free to pass
+    `lang` explicitly (e.g. a future "preview as" control), which always
+    wins over both."""
     org = await _get_org(db, current_user.org_id)
-    effective_lang = lang or current_user.preferred_language or "en"
+    effective_lang = lang or current_user.preferred_language or org.default_language or "en"
     return resolve_ui_strings(org.ui_string_overrides, effective_lang)

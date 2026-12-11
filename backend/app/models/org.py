@@ -312,5 +312,17 @@ class Org(Base):
     # run_in_tenant_schemas loop in its migration.
     ui_string_overrides: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
 
+    # This org's own base UI language — Moodle calls the site-wide
+    # equivalent "Default language". Resolution order (see
+    # api/v1/ui_strings.py's /ui-strings/resolved) is: the viewing
+    # user's own User.preferred_language, if they've set one, else THIS
+    # column, else plain English — same site-default-then-user-override
+    # precedence Moodle itself uses, just with "site" being one org
+    # instead of the whole platform here. NULL means "English" (same as
+    # every other org-level default in this codebase). ISO 639-1,
+    # validated against app.core.languages.SUPPORTED_LANGUAGE_CODES at
+    # the schema layer (see OrgProfileUpdateRequest).
+    default_language: Mapped[str | None] = mapped_column(String(5), nullable=True)
+
     teams: Mapped[list["Team"]] = relationship(back_populates="org")
     users: Mapped[list["User"]] = relationship(back_populates="org")
