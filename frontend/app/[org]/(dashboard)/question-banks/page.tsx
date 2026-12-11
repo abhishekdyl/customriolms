@@ -18,6 +18,17 @@ import type { QuizQuestion } from "@/lib/types";
 // two options are literally "True"/"False"), and two short-answer
 // questions — one with a single accepted answer, one with several
 // separated by "/". See aiken_parser.py for the full read-this-shape rules.
+//
+// The last three questions below are multi-language (mlang) examples —
+// {mlang xx}...{mlang} blocks are plain text to the Aiken parser (nothing
+// special about them structurally); they're only resolved into a single
+// language at quiz-taking time, client-side (see lib/mlang.ts), using the
+// ISO 639-1 codes in lib/languages.ts. They're here purely so an org
+// admin opens this sample and immediately sees that mlang is supported.
+// Note the True/False example's option text stays the bare literal words
+// "True"/"False" — NOT mlang-tagged — since that's what the parser's own
+// type-detection looks for, and because a T/F answer stays universal
+// across languages (same reasoning as the short-answer's accepted answer).
 const AIKEN_SAMPLE = `What is the capital of France?
 A) Paris
 B) London
@@ -35,6 +46,20 @@ ANSWER: Jupiter
 
 What is 2 + 2?
 ANSWER: 4/four
+
+{mlang en}What is the capital of India?{mlang}{mlang hi}भारत की राजधानी क्या है?{mlang}{mlang ta}இந்தியாவின் தலைநகரம் எது?{mlang}
+A) {mlang en}New Delhi{mlang}{mlang hi}नई दिल्ली{mlang}{mlang ta}புது டெல்லி{mlang}
+B) {mlang en}Mumbai{mlang}{mlang hi}मुंबई{mlang}{mlang ta}மும்பை{mlang}
+C) {mlang en}Kolkata{mlang}{mlang hi}कोलकाता{mlang}{mlang ta}கொல்கத்தா{mlang}
+ANSWER: A
+
+{mlang en}The sun rises in the west.{mlang}{mlang hi}सूरज पश्चिम में उगता है।{mlang}
+A) True
+B) False
+ANSWER: B
+
+{mlang en}Name the longest river in the world.{mlang}{mlang hi}विश्व की सबसे लंबी नदी का नाम बताइए।{mlang}
+ANSWER: Nile/The Nile
 `;
 
 function downloadAikenSample() {
