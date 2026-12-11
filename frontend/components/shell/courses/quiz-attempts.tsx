@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Check, X, Plus } from "lucide-react";
 import { useAttemptOverrides, useQuizAttempts, useSetAttemptOverride } from "@/lib/hooks/use-courses";
 import type { QuizAttempt, QuizAttemptAnswer } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 /** The per-question right/wrong breakdown of one attempt — what the
  * learner answered vs. the correct answer, for every question on that
@@ -118,6 +119,7 @@ function AttemptRow({
  * module filter below is what makes this "course ke mode wise question
  * ke grade" instead of one long mixed list. */
 export function QuizAttemptsSection({ courseId }: { courseId: string }) {
+  const heading = useUIString("course.quiz_grading_heading");
   const { data: attempts, isLoading } = useQuizAttempts(courseId);
   const { data: overrides } = useAttemptOverrides(courseId);
   const [moduleFilter, setModuleFilter] = useState<string>("all");
@@ -143,7 +145,7 @@ export function QuizAttemptsSection({ courseId }: { courseId: string }) {
     <div className="mb-6 rounded-xl border border-line bg-surface p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
         <p className="text-xs font-medium text-ink-faint">
-          Quiz &amp; video-question grading {attempts ? `(${filtered.length}${moduleFilter === "all" ? "" : ` of ${attempts.length}`})` : ""}
+          {heading} {attempts ? `(${filtered.length}${moduleFilter === "all" ? "" : ` of ${attempts.length}`})` : ""}
         </p>
         {moduleOptions.length > 1 && (
           <select

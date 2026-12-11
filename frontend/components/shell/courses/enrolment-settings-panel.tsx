@@ -6,6 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { useCourses, useUpdateCourse } from "@/lib/hooks/use-courses";
 import { ApiError } from "@/lib/api-client";
 import type { Course } from "@/lib/types";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 function rupeesFromPaise(paise: number | null): string {
   return paise == null ? "" : String(paise / 100);
@@ -25,6 +26,7 @@ function paiseFromRupees(rupees: string): number | null {
  * manual assign, not instead of it.
  */
 export function EnrolmentSettingsPanel({ courseId, course }: { courseId: string; course: Course }) {
+  const heading = useUIString("course.enrolment_methods_heading");
   const updateCourse = useUpdateCourse(courseId);
   const { data: allCourses = [] } = useCourses();
   const otherCourses = allCourses.filter((c) => c.id !== courseId);
@@ -76,7 +78,7 @@ export function EnrolmentSettingsPanel({ courseId, course }: { courseId: string;
 
   return (
     <div className="mb-4 rounded-xl border border-line bg-surface p-4">
-      <p className="mb-3 text-xs font-medium text-ink-faint">Enrolment methods</p>
+      <p className="mb-3 text-xs font-medium text-ink-faint">{heading}</p>
 
       <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-primary-soft px-3 py-2.5">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />

@@ -461,7 +461,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
           {/* Section 2 — completion-rule summary (full controls live under
               the Settings tab; this is just the current state at a glance). */}
           <div id="course-section-completion" className="course-section course-section-completion rounded-xl border border-line bg-surface p-4">
-            <p className="mb-1 text-xs font-medium text-ink-faint">Course completes when…</p>
+            <p className="mb-1 text-xs font-medium text-ink-faint">{str("course.completes_when_heading")}</p>
             <p className="text-[12.5px] text-ink">
               {course.completion_module_ids.length > 0
                 ? `${course.completion_mode === "any" ? "Any one" : "All"} of ${course.completion_module_ids.length} selected module(s) ${course.completion_mode === "any" ? "is" : "are"} done`
@@ -521,7 +521,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
               >
                 {Object.entries(MODULE_TYPE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
-              <Button type="submit" disabled={addModule.isPending}><Plus className="h-4 w-4" /> Add module</Button>
+              <Button type="submit" disabled={addModule.isPending}><Plus className="h-4 w-4" /> {str("course.add_module_button")}</Button>
             </form>
           </div>
 
@@ -531,7 +531,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
           <div id="course-section-certificate" className="course-section course-section-certificate rounded-xl border border-line bg-surface p-4">
             <div className="mb-3 flex items-center gap-2">
               <Award className="h-4 w-4 text-amber" />
-              <p className="text-xs font-medium text-ink-faint">Final step — certificate (optional)</p>
+              <p className="text-xs font-medium text-ink-faint">{str("course.final_step_certificate_heading")}</p>
             </div>
             <div className="mb-3 flex items-center justify-between">
               <span className="text-sm text-ink">Issue a certificate when the course is completed</span>
@@ -887,7 +887,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
 
           <div className="rounded-xl border border-line bg-surface p-4">
             <div className="mb-3 flex items-center justify-between">
-              <p className="text-xs font-medium text-ink-faint">Course completion rules</p>
+              <p className="text-xs font-medium text-ink-faint">{str("course.completion_rules_heading")}</p>
               {modules.length > 0 && (
                 <button
                   onClick={() => setRulesDraft((d) => ({
@@ -1017,7 +1017,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
           </div>
 
           <div className="rounded-xl border border-line bg-surface p-4">
-            <p className="mb-1 text-xs font-medium text-ink-faint">Copy / move this course</p>
+            <p className="mb-1 text-xs font-medium text-ink-faint">{str("course.copy_move_heading")}</p>
             <p className="mb-3 text-[11.5px] text-ink-faint">
               Duplicate makes an exact copy here (same modules, restrictions, grading, real files) as a new draft —
               good for a new category or cohort. Export downloads its configuration as a file for another

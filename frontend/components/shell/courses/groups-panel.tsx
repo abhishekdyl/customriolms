@@ -6,6 +6,7 @@ import {
 } from "@/lib/hooks/use-courses";
 import { isoToLocal, localToIso } from "@/lib/utils";
 import type { CourseGroup, EnrolledLearner } from "@/lib/types";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 /** One group's own card — rename, member picker, optional group-wide due
  * date, delete. Every field change saves immediately (PATCH), same
@@ -94,6 +95,7 @@ function GroupCard({
  * an optional group-wide due date, delete. Lives in the course's "More"
  * tab, Org Admin only (see courses.py's group routes). */
 export function GroupsPanel({ courseId, enrolled }: { courseId: string; enrolled: EnrolledLearner[] }) {
+  const heading = useUIString("course.groups_heading");
   const { data: groups, isLoading } = useCourseGroups(courseId);
   const createGroup = useCreateCourseGroup(courseId);
   const updateGroup = useUpdateCourseGroup(courseId);
@@ -108,7 +110,7 @@ export function GroupsPanel({ courseId, enrolled }: { courseId: string; enrolled
 
   return (
     <div className="rounded-xl border border-line bg-surface p-4">
-      <p className="mb-1 text-xs font-medium text-ink-faint">Groups / cohorts</p>
+      <p className="mb-1 text-xs font-medium text-ink-faint">{heading}</p>
       <p className="mb-3 text-[10.5px] text-ink-faint">
         Split enrolled learners into sub-groups — e.g. "Batch A", "Morning cohort" — to scope reporting, gate a
         module to just that group (module restrictions, below), or give the group its own due date.

@@ -2,17 +2,19 @@
 import { History } from "lucide-react";
 import { useCourseActivity } from "@/lib/hooks/use-courses";
 import { AUDIT_ACTION_LABEL } from "@/lib/audit-log-labels";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 /** "Kisne kya badla, kab" for one course — every edit to the course
  * itself plus every module under it (content saves, file/SCORM replaces,
  * quiz questions, restrictions, deletes), newest first. Read-only; the
  * full org-wide version of this same feed lives on the Audit Log page. */
 export function ActivityPanel({ courseId }: { courseId: string }) {
+  const heading = useUIString("course.change_log_heading");
   const { data: rows, isLoading } = useCourseActivity(courseId);
 
   return (
     <div className="rounded-xl border border-line bg-surface p-4">
-      <p className="mb-1 text-xs font-medium text-ink-faint">Change log</p>
+      <p className="mb-1 text-xs font-medium text-ink-faint">{heading}</p>
       <p className="mb-3 text-[11.5px] text-ink-faint">
         Every save on this course — its own settings and every module&apos;s content, files, quiz questions, and
         restrictions — who made it and when. Changes apply immediately; this is a record, not a draft/undo.

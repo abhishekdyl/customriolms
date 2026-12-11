@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { AttemptAnswers } from "@/components/shell/courses/quiz-attempts";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { QuizAttempt } from "@/lib/types";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 const TYPE_ICON: Record<string, string> = {
   watch: "🎬", read: "📄", quiz: "❓", manual: "✍️", scorm: "📦",
@@ -25,6 +26,7 @@ const TYPE_ICON: Record<string, string> = {
  * right row. A plain completion (READ, a WATCH module with no in-video
  * questions, etc.) has nothing to drill into, so it stays a static tick. */
 export function ModuleProgressMatrix({ courseId }: { courseId: string }) {
+  const heading = useUIString("course.module_completion_heading");
   const { data, isLoading } = useModuleProgress(courseId);
   const { data: attempts } = useQuizAttempts(courseId);
   const [openCell, setOpenCell] = useState<{ userId: string; moduleId: string } | null>(null);
@@ -46,7 +48,7 @@ export function ModuleProgressMatrix({ courseId }: { courseId: string }) {
   return (
     <div className="mb-6 rounded-xl border border-line bg-surface p-4">
       <p className="mb-3 text-xs font-medium text-ink-faint">
-        Module completion {data ? `(${data.learners.length} learner${data.learners.length === 1 ? "" : "s"})` : ""}
+        {heading} {data ? `(${data.learners.length} learner${data.learners.length === 1 ? "" : "s"})` : ""}
       </p>
       {isLoading && <p className="text-xs text-ink-faint">Loading…</p>}
       {!isLoading && (data?.modules.length ?? 0) === 0 && (

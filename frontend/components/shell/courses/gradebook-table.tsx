@@ -1,6 +1,7 @@
 "use client";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { useGradebook } from "@/lib/hooks/use-courses";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 /** The Moodle-style single weighted/aggregate course grade — one row per
  * enrolled learner, with their weighted grade across every GRADABLE
@@ -10,13 +11,14 @@ import { useGradebook } from "@/lib/hooks/use-courses";
  * above it, which shows raw completion per module, not a single graded
  * total. */
 export function GradebookTable({ courseId }: { courseId: string }) {
+  const heading = useUIString("course.gradebook_heading");
   const { data, isLoading } = useGradebook(courseId);
 
   return (
     <div className="mb-6 rounded-xl border border-line bg-surface p-4">
       <div className="mb-3 flex items-center justify-between">
         <p className="text-xs font-medium text-ink-faint">
-          Gradebook {data ? `(${data.modules.length} graded module${data.modules.length === 1 ? "" : "s"})` : ""}
+          {heading} {data ? `(${data.modules.length} graded module${data.modules.length === 1 ? "" : "s"})` : ""}
         </p>
         {data && <p className="text-[11px] text-ink-faint">Pass mark: {data.pass_mark}%</p>}
       </div>

@@ -115,6 +115,17 @@ UI_STRINGS: list[UIString] = [
     UIString("course.settings_section_details", "Course management", "Course details"),
     UIString("course.settings_section_cover_image", "Course management", "Cover image"),
     UIString("course.settings_section_dates", "Course management", "Open / close dates"),
+    UIString("course.completion_rules_heading", "Course management", "Course completion rules"),
+    UIString("course.groups_heading", "Course management", "Groups / cohorts"),
+    UIString("course.enrolment_methods_heading", "Course management", "Enrolment methods"),
+    UIString("course.gradebook_heading", "Course management", "Gradebook"),
+    UIString("course.module_completion_heading", "Course management", "Module completion"),
+    UIString("course.quiz_grading_heading", "Course management", "Quiz & video-question grading"),
+    UIString("course.change_log_heading", "Course management", "Change log"),
+    UIString("course.completes_when_heading", "Course management", "Course completes when…"),
+    UIString("course.final_step_certificate_heading", "Course management", "Final step — certificate (optional)"),
+    UIString("course.copy_move_heading", "Course management", "Copy / move this course"),
+    UIString("course.add_module_button", "Course management", "Add module"),
     # Org Admin's own course-management page
     # (app/[org]/(dashboard)/courses/[id]/page.tsx) — its 8 tabs.
     UIString("course.tab_course", "Course management", "Course"),
