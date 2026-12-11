@@ -71,6 +71,36 @@ UI_STRINGS: list[UIString] = [
     # see the frontend call sites).
     UIString("page.org_dashboard", "Page headings", "Organization dashboard"),
     UIString("page.reports_analytics", "Page headings", "Reports & Analytics"),
+    # The explanatory paragraph directly under a page's own heading —
+    # same "page" scope as the headings above, not the Course view's
+    # minor copy, so these stay to the handful of pages that actually
+    # have one fixed subtitle paragraph (several pages, e.g. Teams/Users,
+    # have no such paragraph at all and are left alone).
+    UIString(
+        "page.reports_description", "Page descriptions",
+        "How the org is actually doing — completion, grades and certificates, computed live from course and quiz "
+        "data. A Team Lead sees every team they manage here (by default every team in the org).",
+    ),
+    UIString(
+        "page.audit_log_description", "Page descriptions",
+        "Who changed a course, graded an attempt, or edited a user's role — every admin-meaningful write in this "
+        "org, newest first. Written automatically; nothing here can be edited or deleted.",
+    ),
+    UIString(
+        "page.question_banks_description", "Page descriptions",
+        "Reusable pools of quiz questions — build once, import into any quiz module across any course.",
+    ),
+    UIString(
+        "page.billing_description", "Page descriptions",
+        "Your organization's subscription payments to Riosmart — every checkout attempt, newest first. A GST "
+        "invoice is emailed automatically as soon as a payment is confirmed, and you can re-download any of them "
+        "here any time.",
+    ),
+    UIString(
+        "page.roles_description", "Page descriptions",
+        "Define custom roles with exactly the capabilities they need. Super Admin and Org Admin always have "
+        "every capability and can't be changed; Team Lead and Learner's own capabilities can be customized below.",
+    ),
     # Learner course view — tabs and buttons (ties into the mlang work:
     # same page, same questions, now also independently renameable)
     UIString("learn.tab_modules", "Course view", "Modules"),

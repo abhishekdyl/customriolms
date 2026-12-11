@@ -89,6 +89,7 @@ export default function ReportsPage() {
 
   const [days, setDays] = useState(14);
   const pageTitle = useUIString("page.reports_analytics");
+  const pageDescription = useUIString("page.reports_description");
   const { data, isLoading } = useReports(days, teamId);
   const overview = data?.overview;
   const courses = data?.courses ?? [];
@@ -112,10 +113,7 @@ export default function ReportsPage() {
           </div>
         )}
         <div className="mb-5 flex items-center justify-between">
-          <p className="max-w-[640px] text-[11.5px] text-ink-faint">
-            How the org is actually doing — completion, grades and certificates, computed live from course and quiz
-            data. A Team Lead sees every team they manage here (by default every team in the org).
-          </p>
+          <p className="max-w-[640px] text-[11.5px] text-ink-faint">{pageDescription}</p>
           <div className="flex gap-1.5">
             {RANGE_OPTIONS.map((r) => (
               <button

@@ -39,6 +39,34 @@ export const UI_STRINGS: UIStringDef[] = [
   // Page headings with no identical nav label to reuse
   { key: "page.org_dashboard", section: "Page headings", default: "Organization dashboard" },
   { key: "page.reports_analytics", section: "Page headings", default: "Reports & Analytics" },
+  // The explanatory paragraph directly under a page's own heading (only
+  // the handful of pages that actually have one fixed subtitle — not
+  // every page has this).
+  {
+    key: "page.reports_description", section: "Page descriptions",
+    default: "How the org is actually doing — completion, grades and certificates, computed live from course and quiz "
+      + "data. A Team Lead sees every team they manage here (by default every team in the org).",
+  },
+  {
+    key: "page.audit_log_description", section: "Page descriptions",
+    default: "Who changed a course, graded an attempt, or edited a user's role — every admin-meaningful write in this "
+      + "org, newest first. Written automatically; nothing here can be edited or deleted.",
+  },
+  {
+    key: "page.question_banks_description", section: "Page descriptions",
+    default: "Reusable pools of quiz questions — build once, import into any quiz module across any course.",
+  },
+  {
+    key: "page.billing_description", section: "Page descriptions",
+    default: "Your organization's subscription payments to Riosmart — every checkout attempt, newest first. A GST "
+      + "invoice is emailed automatically as soon as a payment is confirmed, and you can re-download any of them "
+      + "here any time.",
+  },
+  {
+    key: "page.roles_description", section: "Page descriptions",
+    default: "Define custom roles with exactly the capabilities they need. Super Admin and Org Admin always have "
+      + "every capability and can't be changed; Team Lead and Learner's own capabilities can be customized below.",
+  },
   // Learner course view — tabs and buttons
   { key: "learn.tab_modules", section: "Course view", default: "Modules" },
   { key: "learn.tab_quiz", section: "Course view", default: "Quiz" },

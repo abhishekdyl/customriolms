@@ -238,15 +238,14 @@ export default function QuestionBanksPage() {
   const [name, setName] = useState("");
   const [openBankId, setOpenBankId] = useState<string | null>(null);
   const pageTitle = useUIString("nav.question_banks");
+  const pageDescription = useUIString("page.question_banks_description");
 
   if (openBankId) return <div className="p-8 max-w-2xl"><BankDetail bankId={openBankId} onBack={() => setOpenBankId(null)} /></div>;
 
   return (
     <div className="p-8 max-w-2xl">
       <h1 className="font-head text-xl text-ink mb-2">{pageTitle}</h1>
-      <p className="text-sm text-ink-faint mb-6">
-        Reusable pools of quiz questions — build once, import into any quiz module across any course.
-      </p>
+      <p className="text-sm text-ink-faint mb-6">{pageDescription}</p>
 
       <form
         onSubmit={(e) => {

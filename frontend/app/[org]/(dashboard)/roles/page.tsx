@@ -168,6 +168,7 @@ function BuiltinRoleCard({ role, catalog }: { role: BuiltinRole; catalog: Capabi
 
 export default function RolesPage() {
   const pageTitle = useUIString("nav.roles");
+  const pageDescription = useUIString("page.roles_description");
   const { data: roles, isLoading } = useCustomRoles();
   const { data: builtinRoles } = useBuiltinRoles();
   const { data: catalog } = useCapabilityCatalog();
@@ -259,10 +260,7 @@ export default function RolesPage() {
           <Plus className="h-4 w-4" /> New role
         </Button>
       </div>
-      <p className="mb-6 text-sm text-ink-faint">
-        Define custom roles with exactly the capabilities they need. Super Admin and Org Admin always have every
-        capability and can&apos;t be changed; Team Lead and Learner&apos;s own capabilities can be customized below.
-      </p>
+      <p className="mb-6 text-sm text-ink-faint">{pageDescription}</p>
 
       {deleteError && (
         <p className="mb-4 rounded-lg border border-danger/30 bg-danger/5 p-3 text-sm text-danger">{deleteError}</p>

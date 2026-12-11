@@ -21,15 +21,13 @@ export default function AuditLogPage() {
   const [family, setFamily] = useState("");
   const { data: rows, isLoading } = useAuditLog(family || undefined);
   const pageTitle = useUIString("nav.audit_log");
+  const pageDescription = useUIString("page.audit_log_description");
 
   return (
     <div className="flex flex-col h-screen min-w-0 flex-1">
       <Topbar title={pageTitle} />
       <div className="p-5 md:p-8 overflow-auto flex-1">
-        <p className="mb-4 max-w-[640px] text-[11.5px] text-ink-faint">
-          Who changed a course, graded an attempt, or edited a user&apos;s role — every admin-meaningful write in
-          this org, newest first. Written automatically; nothing here can be edited or deleted.
-        </p>
+        <p className="mb-4 max-w-[640px] text-[11.5px] text-ink-faint">{pageDescription}</p>
 
         <div className="mb-4 flex gap-1.5">
           {FAMILIES.map((f) => (

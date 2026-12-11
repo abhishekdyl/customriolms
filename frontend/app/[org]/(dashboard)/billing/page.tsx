@@ -17,6 +17,7 @@ import { useUIString } from "@/lib/hooks/use-ui-strings";
  */
 export default function BillingPage() {
   const pageTitle = useUIString("nav.billing");
+  const pageDescription = useUIString("page.billing_description");
   const { data: payments, isLoading, isError } = useMyOrgPayments();
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -39,11 +40,7 @@ export default function BillingPage() {
         <CreditCard size={18} className="text-ink-faint" />
         <h1 className="font-head text-xl text-ink">{pageTitle}</h1>
       </div>
-      <p className="mb-6 text-[13px] text-ink-faint">
-        Your organization&apos;s subscription payments to Riosmart — every checkout attempt, newest first. A GST
-        invoice is emailed automatically as soon as a payment is confirmed, and you can re-download any of them
-        here any time.
-      </p>
+      <p className="mb-6 text-[13px] text-ink-faint">{pageDescription}</p>
 
       {isLoading && <p className="text-sm text-ink-faint">Loading…</p>}
       {isError && <p className="text-sm text-danger">Couldn&apos;t load your billing history.</p>}
