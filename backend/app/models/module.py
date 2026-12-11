@@ -171,6 +171,17 @@ class Module(Base):
     # complete_module. Org-admin-configured per module.
     video_question_min_correct: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
+    # ISO 639-1 code (see core/languages.py's SUPPORTED_LANGUAGE_CODES) that
+    # a quiz/in-video-question learner's language dropdown opens on by
+    # default — org-admin-configured per module, same idea as
+    # video_question_min_correct above. None means "English" (the
+    # dropdown's own universal fallback, see frontend lib/mlang.ts) —
+    # there's deliberately no separate "unset" vs "English" state. This
+    # only ever picks the dropdown's STARTING value; the learner can still
+    # switch languages freely on their own — it never restricts which
+    # {mlang xx} blocks a question actually has.
+    default_quiz_language: Mapped[str | None] = mapped_column(String(5), nullable=True)
+
     # Draft/published gate — a brand-new module (add_module) is created
     # with this False so it never appears to a learner mid-authoring; it
     # flips to True the first time the admin explicitly saves it (see

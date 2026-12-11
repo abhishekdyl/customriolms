@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
-  ArrowLeft, BookOpen, CheckCircle2, Circle, Clock, HelpCircle, Loader2, Lock, Megaphone, PlayCircle, Sparkles, Star, XCircle,
+  ArrowLeft, BookOpen, CheckCircle2, Circle, Clock, HelpCircle, Languages, Loader2, Lock, Megaphone, PlayCircle,
+  Sparkles, Star, XCircle,
 } from "lucide-react";
 import { CourseReviewsPanel } from "@/components/learner/course-rating";
 import { CourseAnnouncementsPanel } from "@/components/learner/course-announcements";
@@ -17,6 +18,35 @@ import { MODULE_TYPE_LABEL } from "@/lib/learner-courses";
 import { cn } from "@/lib/utils";
 import { ScormPlayer } from "@/components/shell/courses/scorm-player";
 import type { CompleteResult, LearnerModule, QuizAnswer, QuizResult } from "@/lib/types";
+import { DEFAULT_LANGUAGE_CODE, languageLabel } from "@/lib/languages";
+import { collectAvailableLanguages, resolveMlang } from "@/lib/mlang";
+
+/** Small, reusable language dropdown — shown only when a quiz/in-video
+ * question set actually has more than one language to offer (see
+ * collectAvailableLanguages; [] means nothing was mlang-tagged at all, so
+ * there's nothing to switch between and this renders null). Purely local,
+ * client-side state — switching it never refetches anything, it just
+ * changes which {mlang xx} block resolveMlang reads out of each question's
+ * already-loaded raw text. */
+function LanguagePicker({
+  value, onChange, available,
+}: { value: string; onChange: (code: string) => void; available: string[] }) {
+  if (available.length === 0) return null;
+  return (
+    <label className="flex items-center gap-1 text-[11.5px] text-ink-soft">
+      <Languages size={13} />
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="rounded-md border border-line bg-paper px-1.5 py-1 text-[11.5px] text-ink outline-none"
+      >
+        {available.map((code) => (
+          <option key={code} value={code}>{languageLabel(code)}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 // One question's working answer while it's on screen — same shape as the
 // quiz panel's own Answer below, kept local to each component since they
@@ -30,8 +60,10 @@ type InVideoAnswer = { option_id?: string; text?: string };
  * a skip, never scored as wrong, see QuizAnswerIn's docstring on the
  * backend). onResolve is also how the parent resumes playback. */
 function InVideoQuestionOverlay({
-  question: q, onResolve,
-}: { question: LearnerModule["questions"][number]; onResolve: (answer: InVideoAnswer | null) => void }) {
+  question: q, lang, onResolve,
+}: {
+  question: LearnerModule["questions"][number]; lang: string; onResolve: (answer: InVideoAnswer | null) => void;
+}) {
   const [answer, setAnswer] = useState<InVideoAnswer>({});
   const [timeLeft, setTimeLeft] = useState<number | null>(q.timer_seconds);
   const resolvedRef = useRef(false);
@@ -79,7 +111,7 @@ function InVideoQuestionOverlay({
             </span>
           )}
         </div>
-        <p className="text-[13px] text-ink">{q.text}</p>
+        <p className="text-[13px] text-ink">{resolveMlang(q.text, lang)}</p>
 
         {isShortAnswer ? (
           <input
@@ -98,7 +130,7 @@ function InVideoQuestionOverlay({
                   checked={answer.option_id === opt.id}
                   onChange={() => setAnswer({ option_id: opt.id })}
                 />
-                <span className="text-[12.5px] text-ink-soft">{opt.text}</span>
+                <span className="text-[12.5px] text-ink-soft">{resolveMlang(opt.text, lang)}</span>
               </label>
             ))}
           </div>
@@ -153,6 +185,13 @@ function WatchPlayer({ module: m, courseId }: { module: LearnerModule; courseId:
     .filter((q) => q.trigger_time_sec !== null)
     .sort((a, b) => (a.trigger_time_sec ?? 0) - (b.trigger_time_sec ?? 0));
   const [activeQuestion, setActiveQuestion] = useState<LearnerModule["questions"][number] | null>(null);
+  // Language the in-video question popups render in — persistent across
+  // the whole video (set once in the player bar below, not re-asked per
+  // popup, see the conversation that decided this). Opens on the module's
+  // own default_quiz_language if the admin set one, else "en". Purely
+  // local/client-side — never sent to the server.
+  const availableLanguages = collectAvailableLanguages(inVideoQuestions);
+  const [lang, setLang] = useState(m.default_quiz_language || DEFAULT_LANGUAGE_CODE);
   // Seeded from the server on mount (m.watch_answered_question_ids) so a
   // reload / new tab / fresh login never re-asks a question already
   // submitted — that's checkpointed server-side the instant it's
@@ -309,6 +348,9 @@ function WatchPlayer({ module: m, courseId }: { module: LearnerModule; courseId:
             {inVideoQuestions.length > 0 && ` · ${inVideoQuestions.length} in-video question${inVideoQuestions.length > 1 ? "s" : ""}`}
           </div>
         </div>
+        {inVideoQuestions.length > 0 && (
+          <LanguagePicker value={lang} onChange={setLang} available={availableLanguages} />
+        )}
         {m.completed && <span className="text-[11.5px] font-medium text-success">Completed</span>}
       </div>
 
@@ -323,7 +365,9 @@ function WatchPlayer({ module: m, courseId }: { module: LearnerModule; courseId:
               />
             </VideoSkin>
           </VideoPlayer>
-          {activeQuestion && <InVideoQuestionOverlay question={activeQuestion} onResolve={resolveActiveQuestion} />}
+          {activeQuestion && (
+            <InVideoQuestionOverlay question={activeQuestion} lang={lang} onResolve={resolveActiveQuestion} />
+          )}
         </div>
       ) : (
         <div className="mb-2 flex h-[140px] items-center justify-center rounded-lg bg-ink">
@@ -627,6 +671,12 @@ function QuizPanel({ module: quizModule, courseId }: { module: LearnerModule; co
   // resetting `result` after a just-submitted retake would just fall
   // back into the "already passed" card below instead of the form.
   const [retaking, setRetaking] = useState(false);
+  // Language this quiz's questions render in — see LanguagePicker/
+  // collectAvailableLanguages/resolveMlang in lib/mlang.ts. Opens on the
+  // module's own default_quiz_language if the admin set one, else "en";
+  // the learner can freely switch it, purely client-side.
+  const availableLanguages = collectAvailableLanguages(quizModule.questions);
+  const [lang, setLang] = useState(quizModule.default_quiz_language || DEFAULT_LANGUAGE_CODE);
 
   // Retake limit as admin-configured — retake_enabled off means exactly
   // 1 attempt ever, same rule the backend enforces (see Module's
@@ -687,7 +737,10 @@ function QuizPanel({ module: quizModule, courseId }: { module: LearnerModule; co
 
   return (
     <div className="rounded-lg border border-line bg-surface p-4">
-      <div className="font-head text-[15px] text-ink">{quizModule.title}</div>
+      <div className="flex items-start justify-between gap-2">
+        <div className="font-head text-[15px] text-ink">{quizModule.title}</div>
+        <LanguagePicker value={lang} onChange={setLang} available={availableLanguages} />
+      </div>
       <div className="mt-1 text-[12.5px] text-ink-soft">
         {quizModule.questions.length} question{quizModule.questions.length > 1 ? "s" : ""} · pass mark{" "}
         {quizModule.threshold}% · {attemptsLabel}
@@ -734,7 +787,7 @@ function QuizPanel({ module: quizModule, courseId }: { module: LearnerModule; co
                     <XCircle size={13} color="var(--color-danger)" className="mt-0.5 shrink-0" />
                   )}
                   <div className="min-w-0">
-                    <p className="text-[12.5px] text-ink">{qi + 1}. {q.text ?? "(image question)"}</p>
+                    <p className="text-[12.5px] text-ink">{qi + 1}. {resolveMlang(q.text, lang) ?? "(image question)"}</p>
                     {!r?.correct && (
                       <p className="mt-0.5 text-[11.5px] text-danger">That wasn't correct — recorded as submitted either way.</p>
                     )}
@@ -765,7 +818,8 @@ function QuizPanel({ module: quizModule, courseId }: { module: LearnerModule; co
               <div key={q.id} className={expired ? "opacity-50" : undefined}>
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-[13px] text-ink">
-                    {qi + 1}. {q.text} <span className="text-[10.5px] text-ink-faint">({q.points} mark{q.points === 1 ? "" : "s"})</span>
+                    {qi + 1}. {resolveMlang(q.text, lang)}{" "}
+                    <span className="text-[10.5px] text-ink-faint">({q.points} mark{q.points === 1 ? "" : "s"})</span>
                   </div>
                   {q.timer_seconds !== null && !expired && (
                     <QuestionTimer seconds={q.timer_seconds} onExpire={() => setExpiredIds((s) => new Set(s).add(q.id))} />
@@ -781,7 +835,7 @@ function QuizPanel({ module: quizModule, courseId }: { module: LearnerModule; co
                   <input
                     value={answers[q.id]?.text ?? ""} disabled={expired}
                     onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: { text: e.target.value } }))}
-                    placeholder="Your answer"
+                    placeholder="Your answer (in English)"
                     className="mt-1.5 w-full rounded-lg border border-line px-2.5 py-1.5 text-[12.5px] outline-none disabled:cursor-not-allowed"
                   />
                 ) : (
@@ -798,7 +852,7 @@ function QuizPanel({ module: quizModule, courseId }: { module: LearnerModule; co
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={opt.image_url} alt="" className="h-10 w-10 flex-shrink-0 rounded-md border border-line-soft object-cover" />
                         )}
-                        {opt.text && <span className="text-[12.5px] text-ink-soft">{opt.text}</span>}
+                        {opt.text && <span className="text-[12.5px] text-ink-soft">{resolveMlang(opt.text, lang)}</span>}
                       </label>
                     ))}
                   </div>

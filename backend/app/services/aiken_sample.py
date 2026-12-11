@@ -4,12 +4,25 @@ Builds the downloadable demo .zip for the Aiken bulk-question importer
 for the format itself). One .txt covering every question type/shape the
 importer reads — plain MCQ, True/False, short-answer with one accepted
 answer and with several, a question whose own picture is attached via
-IMAGE:, and a question whose OPTIONS are pictures — plus placeholder
-images for the picture questions, referenced by filename exactly the way
-a real upload would reference the admin's own pictures. The images are
-just solid-color placeholders with a label, the same idea as the CSV
-bulk-invite template's example row: something to open and understand at
-a glance, then overwrite with the real thing.
+IMAGE:, a question whose OPTIONS are pictures, and three multi-language
+(mlang) questions — plus placeholder images for the picture questions,
+referenced by filename exactly the way a real upload would reference the
+admin's own pictures. The images are just solid-color placeholders with a
+label, the same idea as the CSV bulk-invite template's example row:
+something to open and understand at a glance, then overwrite with the
+real thing.
+
+The mlang examples exist purely so an org admin opens this file and
+immediately sees that {mlang xx}...{mlang} is supported in question/option
+text — nothing in aiken_parser.py treats mlang specially, it's plain text
+to the parser the same as anything else; it's only resolved into a single
+language at render time, client-side (see frontend lib/mlang.ts), using
+the ISO 639-1 codes in core/languages.py. Note the True/False example
+keeps its option text as the bare literal words "True"/"False" — NOT
+mlang-tagged — since that's what _parse_block's own type-detection looks
+for (texts_lower == {"true", "false"}) and because the answer for a T/F
+question is meant to stay universal across languages, same as the
+short-answer example's accepted answer below.
 """
 import io
 import zipfile
@@ -50,6 +63,20 @@ Which shape name matches its picture?
 A) Circle IMAGE: shape_a.png
 B) Square IMAGE: shape_b.png
 ANSWER: A
+
+{mlang en}What is the capital of India?{mlang}{mlang hi}भारत की राजधानी क्या है?{mlang}{mlang ta}இந்தியாவின் தலைநகரம் எது?{mlang}
+A) {mlang en}New Delhi{mlang}{mlang hi}नई दिल्ली{mlang}{mlang ta}புது டெல்லி{mlang}
+B) {mlang en}Mumbai{mlang}{mlang hi}मुंबई{mlang}{mlang ta}மும்பை{mlang}
+C) {mlang en}Kolkata{mlang}{mlang hi}कोलकाता{mlang}{mlang ta}கொல்கத்தா{mlang}
+ANSWER: A
+
+{mlang en}The sun rises in the west.{mlang}{mlang hi}सूरज पश्चिम में उगता है।{mlang}
+A) True
+B) False
+ANSWER: B
+
+{mlang en}Name the longest river in the world.{mlang}{mlang hi}विश्व की सबसे लंबी नदी का नाम बताइए।{mlang}
+ANSWER: Nile/The Nile
 """
 
 

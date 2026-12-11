@@ -248,6 +248,11 @@ export interface Module {
   // WATCH-only extra completion gate: min correct in-video answers,
   // alongside threshold (watched-%) above. Null = no such gate.
   video_question_min_correct: number | null;
+  // Which language the learner's quiz/in-video-question language dropdown
+  // (see lib/mlang.ts) opens on by default — an ISO 639-1 code from
+  // lib/languages.ts, or null for "English". The learner can still switch
+  // it themselves; this only picks the dropdown's starting value.
+  default_quiz_language: string | null;
   // Retake control (QUIZ modules only, currently) — off means exactly
   // one attempt ever; on, retake_limit caps the TOTAL attempts allowed
   // (null = unlimited). See backend Module's docstring.
@@ -1052,6 +1057,9 @@ export interface LearnerModule {
   required: boolean;
   threshold: number;
   video_question_min_correct: number | null;
+  // See Module.default_quiz_language above — this is the dropdown's
+  // starting value, not a restriction on which languages are offered.
+  default_quiz_language: string | null;
   file_url: string | null;
   file_name: string | null;
   file_size_label: string | null;

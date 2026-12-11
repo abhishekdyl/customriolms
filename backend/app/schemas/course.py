@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.core.languages import SUPPORTED_LANGUAGE_CODES
 from app.models.module import ModuleType
 from app.schemas.question import QuestionIn, QuestionLearnerOut, QuestionOut
 from app.services import storage_service
@@ -21,6 +22,11 @@ class ModuleCreate(BaseModel):
     # practice (the create form doesn't need it up front), but accepted
     # here too for symmetry.
     video_question_min_correct: int | None = None
+    # Default language the learner's quiz/in-video-question dropdown opens
+    # on — see Module.default_quiz_language's docstring. Accepted here too
+    # for symmetry with video_question_min_correct above, though in
+    # practice it's normally set afterward via update_module.
+    default_quiz_language: str | None = None
     # Retake control — see Module's docstring. Off (the default) means
     # exactly one attempt ever; on, retake_limit caps the total number of
     # attempts (null = unlimited).
@@ -42,6 +48,13 @@ class ModuleCreate(BaseModel):
     def _positive_weight(cls, v):
         if v < 1:
             raise ValueError("weight must be at least 1")
+        return v
+
+    @field_validator("default_quiz_language")
+    @classmethod
+    def _known_language(cls, v):
+        if v is not None and v not in SUPPORTED_LANGUAGE_CODES:
+            raise ValueError(f"Unknown language code {v!r} — must be one of {sorted(SUPPORTED_LANGUAGE_CODES)}")
         return v
 
 
@@ -140,6 +153,11 @@ class ModuleUpdate(BaseModel):
     scorm_completion_passed: bool | None = None
     scorm_completion_completed: bool | None = None
     scorm_completion_graded: bool | None = None
+    # Which language a learner's quiz/in-video-question language dropdown
+    # opens on by default — see Module.default_quiz_language's docstring.
+    # Sending null explicitly resets it back to "English" (same
+    # omitted-vs-null distinction as retake_limit above).
+    default_quiz_language: str | None = None
 
     @field_validator("retake_limit")
     @classmethod
@@ -155,6 +173,13 @@ class ModuleUpdate(BaseModel):
             raise ValueError("weight must be at least 1")
         return v
 
+    @field_validator("default_quiz_language")
+    @classmethod
+    def _known_language(cls, v):
+        if v is not None and v not in SUPPORTED_LANGUAGE_CODES:
+            raise ValueError(f"Unknown language code {v!r} — must be one of {sorted(SUPPORTED_LANGUAGE_CODES)}")
+        return v
+
 
 class ModuleOut(BaseModel):
     id: uuid.UUID
@@ -164,6 +189,7 @@ class ModuleOut(BaseModel):
     required: bool
     threshold: int
     video_question_min_correct: int | None = None
+    default_quiz_language: str | None = None
     retake_enabled: bool = False
     retake_limit: int | None = None
     weight: int = 1
@@ -739,6 +765,10 @@ class LearnerModuleOut(BaseModel):
     required: bool
     threshold: int
     video_question_min_correct: int | None = None
+    # Which language the learner's quiz/in-video-question language dropdown
+    # opens on by default (null = English) — see Module's docstring on this
+    # column. The learner is always free to switch it from here regardless.
+    default_quiz_language: str | None = None
     file_url: str | None = None
     file_name: str | None = None
     file_size_label: str | None = None

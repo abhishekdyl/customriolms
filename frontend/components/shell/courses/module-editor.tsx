@@ -11,6 +11,7 @@ import { useQuestionBanks, useQuestionBank, useImportBankQuestions, useUploadQue
 import { newQuestion, tempId } from "@/lib/quiz-utils";
 import { ApiError } from "@/lib/api-client";
 import type { CourseGroup, Module, ModuleRestriction, ModuleType, QuestionType, QuizQuestion } from "@/lib/types";
+import { SUPPORTED_LANGUAGES } from "@/lib/languages";
 
 const moduleTypeLabel: Record<ModuleType, string> = {
   watch: "Watch video", quiz: "Pass quiz", read: "Read & acknowledge", manual: "Manual sign-off", scorm: "SCORM package",
@@ -1221,6 +1222,26 @@ export function ModuleEditorRow({
                 />
                 <span className="text-[10px] text-ink-faint">of {m.questions.length} correct</span>
               </div>
+            </div>
+          )}
+
+          {(m.type === "quiz" || m.type === "watch") && m.questions.length > 0 && (
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-ink-soft">
+                Default language shown to learners
+                <span className="ml-1 text-[10px] text-ink-faint">
+                  (only matters for questions authored with {"{mlang}"} tags — learners can still switch it themselves)
+                </span>
+              </span>
+              <select
+                value={m.default_quiz_language ?? ""}
+                onChange={(e) => onChange({ default_quiz_language: e.target.value === "" ? null : e.target.value })}
+                className="h-7 rounded-md border border-line px-1.5 text-xs"
+              >
+                {SUPPORTED_LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code === "en" ? "" : l.code}>{l.label}</option>
+                ))}
+              </select>
             </div>
           )}
 

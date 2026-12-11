@@ -259,6 +259,7 @@ async def _build_learner_course_out(db: AsyncSession, course: Course, user: User
             locked, lock_reason = progress_svc.module_locked(course, m, done, user)
         modules.append(LearnerModuleOut(
             id=m.id, title=m.title, type=m.type, position=m.position, required=m.required, threshold=m.threshold,
+            default_quiz_language=m.default_quiz_language,
             file_url=(
                 None if locked else
                 storage_service.presigned_get_url(m.file_key) if (m.file_key and m.type != ModuleType.SCORM) else m.file_url
@@ -353,6 +354,7 @@ async def add_module(db: AsyncSession, course: Course, body: ModuleCreate) -> Mo
         course_id=course.id, title=body.title, type=body.type,
         required=body.required, threshold=body.threshold, position=max_position + 1,
         retake_enabled=body.retake_enabled, retake_limit=body.retake_limit,
+        default_quiz_language=body.default_quiz_language,
         # Starts as a draft — invisible to any learner (see Module.published's
         # docstring and learn_service's ordered_modules/_counted_modules) —
         # until the admin's first explicit Save on it, in update_module below.
