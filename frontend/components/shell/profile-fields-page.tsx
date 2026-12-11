@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CustomFieldInput } from "@/components/shell/custom-field-input";
+import { PreferredLanguageCard } from "@/components/shell/preferred-language-card";
 import { useChangePassword, useCurrentUser, useUpdateProfile } from "@/lib/hooks/use-auth";
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import { useMyCustomFields, useUpdateMyCustomFields } from "@/lib/hooks/use-profile-fields";
@@ -314,6 +315,7 @@ export function ProfileFieldsPage() {
         <p className="mb-6 text-sm text-ink-faint">Contact and location details, kept up to date for your organization.</p>
         {isTeamLead && <TeamLeadAccountCard />}
         <CommonProfileFieldsCard />
+        <PreferredLanguageCard />
         {isTeamLead && <TeamLeadPasswordCard />}
         <p className="text-sm text-ink-faint">Your org hasn&apos;t defined any custom profile fields yet.</p>
       </div>
@@ -329,6 +331,7 @@ export function ProfileFieldsPage() {
 
       {isTeamLead && <TeamLeadAccountCard />}
       <CommonProfileFieldsCard />
+      <PreferredLanguageCard />
 
       {cameHereForced && (
         <div className="mb-5 flex items-start gap-2.5 rounded-lg border border-amber/30 bg-amber/10 p-4">

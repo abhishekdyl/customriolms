@@ -28,7 +28,7 @@ from app.services import permission_service
 from app.services import org_access_service
 from app.schemas.auth import (
     ChangePasswordRequest, ForgotPasswordRequest, GoogleJoinRequest, GoogleLoginRequest, GoogleRegisterRequest, LoginRequest,
-    RegisterRequest, ResetPasswordRequest, TokenResponse, UpdateProfileRequest, UserOut, UserRegisterRequest,
+    RegisterRequest, ResetPasswordRequest, TokenResponse, UpdateLanguageRequest, UpdateProfileRequest, UserOut, UserRegisterRequest,
 )
 from app.schemas.profile_field import ProfileFieldValueOut, ProfileFieldValuesUpdate
 
@@ -667,6 +667,21 @@ async def update_me(body: UpdateProfileRequest, current_user: User = Depends(get
             raise HTTPException(status_code=400, detail="That username is already taken")
         current_user.username = new_username
 
+    await db.commit()
+    await db.refresh(current_user)
+    return await _user_out(db, current_user)
+
+
+@router.patch("/me/language", response_model=UserOut)
+async def update_my_language(
+    body: UpdateLanguageRequest, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    """Moodle's "Preferred language" profile field — deliberately its own
+    endpoint, not folded into update_me above (see UpdateLanguageRequest's
+    docstring for why). Any authenticated user may set their own; this
+    is what app/api/v1/ui_strings.py's /ui-strings/resolved reads to
+    decide which language's org-level UI-string overrides to resolve."""
+    current_user.preferred_language = body.preferred_language
     await db.commit()
     await db.refresh(current_user)
     return await _user_out(db, current_user)

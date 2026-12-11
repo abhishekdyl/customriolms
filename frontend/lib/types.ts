@@ -83,6 +83,12 @@ export interface User {
   // every other role may leave it blank.
   pincode?: string | null;
   timezone?: string | null;
+  // Moodle-style "Preferred language" — which language's UI string
+  // overrides (lib/ui-strings.ts) this user is resolved against. Null
+  // means no preference set yet (resolved as the org's English
+  // default). Separate from course/quiz {mlang} content (lib/mlang.ts),
+  // which every viewer resolves the same way regardless of this field.
+  preferred_language?: string | null;
   // Set only for non-Super-Admin — lets AuthGuard tell "trial ended, show
   // the upgrade screen" (org_status "suspended" + org_suspension_reason
   // "trial_expired") apart from a manual suspension.

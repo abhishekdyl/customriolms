@@ -2,6 +2,8 @@ import uuid
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
+from app.core.languages import SUPPORTED_LANGUAGE_CODES
+
 
 class RegisterRequest(BaseModel):
     """The registration page's "create a brand-new org" tab. city/
@@ -172,6 +174,12 @@ class UserOut(BaseModel):
     # — see User.pincode's docstring.
     pincode: str | None = None
     timezone: str | None = None
+    # Which language this user's UI strings (nav labels, headings,
+    # buttons — see app/core/ui_strings.py) are resolved against. A real
+    # column on User; None means no preference set yet (resolved as the
+    # org's English default). Separate from course/quiz {mlang} content,
+    # which every viewer resolves the same way regardless of this field.
+    preferred_language: str | None = None
     # Filled in by _user_out via a lookup, not columns on User — lets
     # AuthGuard tell "trial ended, show the upgrade screen" (org_status
     # SUSPENDED + org_suspension_reason "trial_expired") apart from a
@@ -213,4 +221,21 @@ class UpdateProfileRequest(BaseModel):
         v = v.strip().lower()
         if not v:
             raise ValueError("Username can't be empty")
+        return v
+
+
+class UpdateLanguageRequest(BaseModel):
+    """Separate, tiny endpoint from PATCH /auth/me on purpose — that one
+    is documented as a full-replace of every profile field on every
+    call (see update_me), so folding preferred_language into it would
+    silently wipe it back to null on any profile form that doesn't know
+    about this field yet. This one only ever touches this one column."""
+    preferred_language: str
+
+    @field_validator("preferred_language")
+    @classmethod
+    def _known_language(cls, v: str) -> str:
+        v = v.strip().lower()
+        if v not in SUPPORTED_LANGUAGE_CODES:
+            raise ValueError(f"Unsupported language code: {v}")
         return v

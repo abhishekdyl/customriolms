@@ -92,10 +92,20 @@ async def update_my_org_ui_strings(
 
 
 @router.get("/ui-strings/resolved", response_model=dict[str, str])
-async def get_resolved_ui_strings(lang: str = "en", db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+async def get_resolved_ui_strings(
+    lang: str | None = None, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user),
+):
     """What the frontend actually renders from — any authenticated user
     in the org (not just an org admin), since every role's UI reads
     these labels. A flat key -> text map, already resolved with the
-    registry's English default for anything this org hasn't overridden."""
+    registry's English default for anything this org hasn't overridden.
+
+    `lang` defaults to this user's own Moodle-style "Preferred language"
+    (User.preferred_language, settable via PATCH /auth/me/language) —
+    same precedence Moodle itself uses (user profile setting over a
+    site/org default) — falling back to English when the user hasn't
+    set one either. The frontend is also free to pass `lang` explicitly
+    (e.g. a future "preview as" control), which always wins."""
     org = await _get_org(db, current_user.org_id)
-    return resolve_ui_strings(org.ui_string_overrides, lang)
+    effective_lang = lang or current_user.preferred_language or "en"
+    return resolve_ui_strings(org.ui_string_overrides, effective_lang)

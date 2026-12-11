@@ -207,6 +207,7 @@ class UserOut(BaseModel):
     country: str | None = None
     pincode: str | None = None
     timezone: str | None = None
+    preferred_language: str | None = None
     phone: str | None = None
     job_title: str | None = None
     location: str | None = None

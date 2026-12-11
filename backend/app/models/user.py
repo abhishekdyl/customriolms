@@ -130,6 +130,17 @@ class User(Base):
     # future feature (scheduling reminders in the learner's own time,
     # say) may want it without a migration to bring it back.
     timezone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # Moodle-style "Preferred language" (Site admin → Users → … → Edit
+    # profile → Preferred language): which language's UI string
+    # overrides (see app/core/ui_strings.py) this user is resolved
+    # against, not course/quiz CONTENT — that's the separate {mlang}
+    # system (app/core/languages.py / frontend's lib/mlang.ts), which
+    # every viewer resolves the same way regardless of this column.
+    # ISO 639-1, validated against app.core.languages.SUPPORTED_LANGUAGE_CODES
+    # at the schema layer (see UpdateLanguageRequest). NULL means "no
+    # preference set yet" — resolved as the org's own English default,
+    # same as an org with zero ui_string_overrides for every language.
+    preferred_language: Mapped[str | None] = mapped_column(String(5), nullable=True)
     # Object-storage key into the new `files` table ledger
     # (component="user", filearea="avatar", itemid=user.id) — not a raw
     # URL, same pattern as Module.file_key; the URL is rebuilt fresh on

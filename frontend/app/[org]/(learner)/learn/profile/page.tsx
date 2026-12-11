@@ -12,6 +12,7 @@ import { useMyOrg } from "@/lib/hooks/use-orgs";
 import { useLearnerProfile, useUpdateLearnerProfile } from "@/lib/hooks/use-learner-profile";
 import { useMyCustomFields, useUpdateMyCustomFields } from "@/lib/hooks/use-profile-fields";
 import { ALL_COUNTRIES } from "@/lib/countries";
+import { PreferredLanguageCard } from "@/components/shell/preferred-language-card";
 
 const ROLE_LABEL: Record<string, string> = {
   super_admin: "Super Admin",
@@ -447,6 +448,7 @@ export default function ProfilePage() {
 
         <DetailsCard />
         <CustomFieldsCard />
+        <PreferredLanguageCard />
         <PasswordCard />
         <SessionsCard />
       </div>

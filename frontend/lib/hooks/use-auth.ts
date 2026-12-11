@@ -244,6 +244,24 @@ export function useUpdateProfile() {
   });
 }
 
+/** Moodle's "Preferred language" profile field — a separate, tiny
+ * endpoint from useUpdateProfile's PATCH /auth/me on purpose (that one
+ * is a full-replace of every profile field; see its backend docstring),
+ * so this never risks wiping it back to null from a profile form that
+ * doesn't know about it. Invalidates the resolved-UI-strings cache too
+ * (lib/hooks/use-ui-strings.ts), since this is exactly what decides
+ * which language that resolves against. */
+export function useUpdatePreferredLanguage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (preferred_language: string) => api.patch<User>("/api/v1/auth/me/language", { preferred_language }),
+    onSuccess: (me) => {
+      qc.setQueryData(["me"], me);
+      qc.invalidateQueries({ queryKey: ["ui-strings", "resolved"] });
+    },
+  });
+}
+
 /** Upload/replace your own avatar — stored via the content-addressed
  * `files` table ledger (component="user", filearea="avatar"). */
 export function useUploadAvatar() {

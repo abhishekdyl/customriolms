@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Building2, AlertCircle, CreditCard, Video, KeyRound, Languages } from "lucide-react";
+import { Building2, AlertCircle, CreditCard, Video, KeyRound, Languages, Search, ChevronDown, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,6 +13,7 @@ import type { Org } from "@/lib/types";
 import { API_URL, ApiError } from "@/lib/api-client";
 import { ALL_COUNTRIES } from "@/lib/countries";
 import { SUPPORTED_LANGUAGES } from "@/lib/languages";
+import { cn } from "@/lib/utils";
 
 function BillingDetailsCard({ org }: { org: Org }) {
   const updateOrg = useUpdateMyOrg();
@@ -196,12 +197,31 @@ function RazorpayGatewayCard({ org }: { org: Org }) {
  * loads a fresh set of fields for that language — each org keeps its own
  * independent set of overrides per language, exactly the Moodle model
  * the conversation that designed this confirmed. */
+/**
+ * Moodle's own "Language customisation" screen (Site admin → Language)
+ * is built for an app with thousands of strings: a language picker, a
+ * search box that filters by component, and the strings themselves
+ * grouped into collapsible per-component sections rather than one long
+ * scroll — because rendering and scanning every string at once doesn't
+ * hold up once there are more than a handful. This mirrors that same
+ * shape (search + collapsible per-section groups + a customised-count
+ * badge) even though this org's registry is still small today — the
+ * layout is the part that has to scale as more keys get added, the
+ * registry itself can grow independently (app/core/ui_strings.py /
+ * lib/ui-strings.ts) without this component changing.
+ */
 function LanguageCustomisationCard() {
   const [lang, setLang] = useState("en");
   const { data, isLoading } = useOrgUIStrings(lang);
   const update = useUpdateOrgUIStrings();
   const [values, setValues] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
+  const [search, setSearch] = useState("");
+  const [onlyCustomised, setOnlyCustomised] = useState(false);
+  // Which sections the admin has explicitly collapsed/expanded — absent
+  // = default (expanded while there's a search match or few items, same
+  // as Moodle opening only the components with hits).
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
   // Resyncs local editable state whenever the language switches (or the
   // fetch for it lands) — each language's fields are independent, so
@@ -210,7 +230,24 @@ function LanguageCustomisationCard() {
     if (data) setValues(Object.fromEntries(data.items.map((i) => [i.key, i.value])));
   }, [data]);
 
-  const sections = Array.from(new Set((data?.items ?? []).map((i) => i.section)));
+  const allItems = data?.items ?? [];
+  const isCustomised = (key: string, fallbackDefault: string) => {
+    const v = (values[key] ?? "").trim();
+    return v !== "" && v !== fallbackDefault;
+  };
+  const customisedCount = allItems.filter((i) => isCustomised(i.key, i.default)).length;
+
+  const q = search.trim().toLowerCase();
+  const visibleItems = allItems.filter((i) => {
+    if (onlyCustomised && !isCustomised(i.key, i.default)) return false;
+    if (!q) return true;
+    return i.default.toLowerCase().includes(q) || i.key.toLowerCase().includes(q) || i.section.toLowerCase().includes(q);
+  });
+  const sections = Array.from(new Set(visibleItems.map((i) => i.section)));
+  // A section with an active search match auto-expands even if the
+  // admin had collapsed it earlier — same reasoning as Moodle only
+  // opening the components a search actually hits.
+  const isOpen = (section: string) => (q ? true : collapsed[section] !== true);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -231,40 +268,104 @@ function LanguageCustomisationCard() {
         content, which every viewer resolves the same way regardless of this setting.
       </p>
 
-      <div className="mb-4">
-        <Label className="mb-1 block text-[11.5px] text-ink-soft">Language</Label>
-        <select
-          value={lang}
-          onChange={(e) => setLang(e.target.value)}
-          className="h-8 rounded-md border border-line px-2 text-[12.5px]"
-        >
-          {SUPPORTED_LANGUAGES.map((l) => (
-            <option key={l.code} value={l.code}>{l.label}</option>
-          ))}
-        </select>
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <div>
+          <Label className="mb-1 block text-[11.5px] text-ink-soft">Language</Label>
+          <select
+            value={lang}
+            onChange={(e) => setLang(e.target.value)}
+            className="h-8 rounded-md border border-line px-2 text-[12.5px]"
+          >
+            {SUPPORTED_LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>{l.label}</option>
+            ))}
+          </select>
+        </div>
+        <div className="min-w-[200px] flex-1">
+          <Label className="mb-1 block text-[11.5px] text-ink-soft">Search strings</Label>
+          <div className="relative">
+            <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-faint" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="e.g. &quot;Courses&quot;, or a section name…"
+              className="h-8 w-full rounded-md border border-line bg-surface pl-7 pr-2.5 text-[12.5px]"
+            />
+          </div>
+        </div>
+        <label className="mb-1.5 flex h-8 items-center gap-1.5 text-[12px] text-ink-soft">
+          <input type="checkbox" checked={onlyCustomised} onChange={(e) => setOnlyCustomised(e.target.checked)} />
+          Only customised
+        </label>
+        <span className="mb-1.5 text-[11.5px] text-ink-faint">
+          {customisedCount} of {allItems.length} customised
+        </span>
       </div>
 
       {isLoading ? (
         <div className="h-24 animate-pulse rounded-lg bg-line-soft" />
+      ) : sections.length === 0 ? (
+        <p className="py-6 text-center text-[12.5px] text-ink-faint">No strings match &quot;{search}&quot;.</p>
       ) : (
-        <form onSubmit={submit} className="flex flex-col gap-5">
-          {sections.map((section) => (
-            <div key={section}>
-              <h3 className="mb-2 text-[12.5px] font-medium text-ink">{section}</h3>
-              <div className="flex flex-col gap-3">
-                {(data?.items ?? []).filter((i) => i.section === section).map((item) => (
-                  <div key={item.key}>
-                    <Label className="mb-1 block text-[11.5px] text-ink-soft">{item.default}</Label>
-                    <Input
-                      value={values[item.key] ?? ""}
-                      onChange={(e) => setValues((v) => ({ ...v, [item.key]: e.target.value }))}
-                      placeholder={item.default}
-                    />
+        <form onSubmit={submit} className="flex flex-col gap-3">
+          {sections.map((section) => {
+            const rows = visibleItems.filter((i) => i.section === section);
+            const open = isOpen(section);
+            const sectionCustomisedCount = rows.filter((i) => isCustomised(i.key, i.default)).length;
+            return (
+              <div key={section} className="overflow-hidden rounded-lg border border-line-soft">
+                <button
+                  type="button"
+                  onClick={() => setCollapsed((c) => ({ ...c, [section]: !isOpen(section) }))}
+                  className="flex w-full items-center justify-between gap-2 bg-line-soft/40 px-3 py-2 text-left"
+                >
+                  <span className="text-[12.5px] font-medium text-ink">{section}</span>
+                  <span className="flex items-center gap-2">
+                    {sectionCustomisedCount > 0 && (
+                      <span className="rounded-full bg-amber/15 px-1.5 py-0.5 text-[10.5px] font-medium text-amber">
+                        {sectionCustomisedCount} customised
+                      </span>
+                    )}
+                    <span className="text-[11px] text-ink-faint">{rows.length}</span>
+                    <ChevronDown size={14} className={cn("text-ink-faint transition-transform", open && "rotate-180")} />
+                  </span>
+                </button>
+                {open && (
+                  <div className="divide-y divide-line-soft">
+                    {rows.map((item) => {
+                      const customised = isCustomised(item.key, item.default);
+                      return (
+                        <div key={item.key} className="grid grid-cols-1 gap-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-start sm:gap-4">
+                          <div className="min-w-0">
+                            <p className="truncate text-[12.5px] text-ink" title={item.default}>{item.default}</p>
+                            <p className="truncate font-mono text-[10.5px] text-ink-faint" title={item.key}>{item.key}</p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <Input
+                              value={values[item.key] ?? ""}
+                              onChange={(e) => setValues((v) => ({ ...v, [item.key]: e.target.value }))}
+                              placeholder={item.default}
+                              className={customised ? "border-amber/50" : undefined}
+                            />
+                            {customised && (
+                              <button
+                                type="button"
+                                title="Reset to default"
+                                onClick={() => setValues((v) => ({ ...v, [item.key]: "" }))}
+                                className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-ink-faint hover:bg-line-soft hover:text-ink"
+                              >
+                                <RotateCcw size={13} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                ))}
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           {update.isError && (
             <p className="text-[12px] text-danger">
@@ -272,7 +373,7 @@ function LanguageCustomisationCard() {
             </p>
           )}
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 border-t border-line-soft pt-4">
             <Button type="submit" disabled={update.isPending}>{update.isPending ? "Saving…" : "Save"}</Button>
             {saved && <span className="text-[12px] text-success">Saved.</span>}
           </div>
