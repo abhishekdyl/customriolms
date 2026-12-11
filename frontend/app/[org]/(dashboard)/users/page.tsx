@@ -351,6 +351,10 @@ export default function UsersPage() {
   const { data: teams } = useTeams();
   const { data: users, isLoading } = useUsers();
   const pageTitle = useUIString("nav.users");
+  const createUserHeading = useUIString("users.create_user_heading");
+  const qrScanHeading = useUIString("users.qr_scan_heading");
+  const allUsersLabel = useUIString("users.all_users_label");
+  const activeLabel = useUIString("users.active_label");
   const { data: customRoles } = useCustomRoles();
   const { data: profileFields, isLoading: fieldsLoading, refetch: refetchProfileFields } = useProfileFields();
   const requiredFields = profileFields?.filter((f) => f.required) ?? [];
@@ -661,7 +665,7 @@ export default function UsersPage() {
 
         {/* Create one user */}
         <form onSubmit={submitInvite} className="rounded-xl border border-line bg-surface p-5">
-          <div className="mb-1 font-head text-sm text-ink">Create a user</div>
+          <div className="mb-1 font-head text-sm text-ink">{createUserHeading}</div>
           {domainRestricted && (
             <div className="mb-2.5 text-[11px] text-ink-faint">Only {org!.allowed_domains.map((d) => "@" + d).join(", ")} emails allowed</div>
           )}
@@ -741,7 +745,7 @@ export default function UsersPage() {
         <div className="flex flex-col items-center rounded-xl border border-line bg-surface p-6 text-center">
           <div className="mb-3 flex items-center gap-1.5 self-start">
             <QrCode className="h-3.5 w-3.5 text-primary" />
-            <span className="font-head text-sm text-ink">Scan to join</span>
+            <span className="font-head text-sm text-ink">{qrScanHeading}</span>
           </div>
           {joinUrl && <QRCodeSVG value={joinUrl} size={140} />}
           <div className="mt-3 flex items-center gap-1.5">
@@ -824,7 +828,7 @@ export default function UsersPage() {
       {/* Users table */}
       <div className="rounded-xl border border-line bg-surface">
         <div className="border-b border-line-soft px-5 py-3.5">
-          <span className="font-head text-[14.5px] text-ink">All users ({users?.length ?? 0}) · {activeCount} active</span>
+          <span className="font-head text-[14.5px] text-ink">{allUsersLabel} ({users?.length ?? 0}) · {activeCount} {activeLabel}</span>
         </div>
 
         {isLoading && <p className="p-5 text-sm text-ink-faint">Loading users…</p>}

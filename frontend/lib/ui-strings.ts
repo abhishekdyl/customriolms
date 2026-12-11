@@ -72,6 +72,14 @@ export const UI_STRINGS: UIStringDef[] = [
   { key: "learn.tab_quiz", section: "Course view", default: "Quiz" },
   { key: "learn.submit_quiz_button", section: "Course view", default: "Submit quiz" },
   { key: "learn.mark_complete_button", section: "Course view", default: "Mark complete" },
+  // Org Admin's own course-management page's stat tiles and
+  // Settings-tab section headers.
+  { key: "course.stat_modules", section: "Course management", default: "Modules" },
+  { key: "course.stat_enrolled_learners", section: "Course management", default: "Enrolled learners" },
+  { key: "course.stat_avg_progress", section: "Course management", default: "Avg. progress" },
+  { key: "course.settings_section_details", section: "Course management", default: "Course details" },
+  { key: "course.settings_section_cover_image", section: "Course management", default: "Cover image" },
+  { key: "course.settings_section_dates", section: "Course management", default: "Open / close dates" },
   // Org Admin's own course-management page (courses/[id]/page.tsx)
   { key: "course.tab_course", section: "Course management", default: "Course" },
   { key: "course.tab_settings", section: "Course management", default: "Settings" },
@@ -96,6 +104,19 @@ export const UI_STRINGS: UIStringDef[] = [
   { key: "recognition.tab_certificates", section: "Recognition tabs", default: "Certificates" },
   { key: "recognition.tab_leaderboard", section: "Recognition tabs", default: "Leaderboard" },
   { key: "recognition.tab_gaps", section: "Recognition tabs", default: "Gap analysis" },
+  // Org Settings page's own card headings
+  { key: "settings.billing_details", section: "Org Settings", default: "Billing details" },
+  { key: "settings.razorpay_gateway", section: "Org Settings", default: "Payment gateway (Razorpay)" },
+  { key: "settings.language_customisation", section: "Org Settings", default: "Language customisation" },
+  { key: "settings.live_classes_heading", section: "Org Settings", default: "Live Classes (BigBlueButton / Zoom)" },
+  { key: "settings.bigbluebutton_heading", section: "Org Settings", default: "BigBlueButton" },
+  { key: "settings.zoom_heading", section: "Org Settings", default: "Zoom (Server-to-Server OAuth app)" },
+  { key: "settings.danger_zone", section: "Org Settings", default: "Danger zone" },
+  // Users & Access page
+  { key: "users.create_user_heading", section: "Users & Access", default: "Create a user" },
+  { key: "users.qr_scan_heading", section: "Users & Access", default: "Scan to join" },
+  { key: "users.all_users_label", section: "Users & Access", default: "All users" },
+  { key: "users.active_label", section: "Users & Access", default: "active" },
 ];
 
 export const UI_STRING_DEFAULTS: Record<string, string> = Object.fromEntries(

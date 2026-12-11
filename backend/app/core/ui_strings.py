@@ -107,6 +107,14 @@ UI_STRINGS: list[UIString] = [
     UIString("learn.tab_quiz", "Course view", "Quiz"),
     UIString("learn.submit_quiz_button", "Course view", "Submit quiz"),
     UIString("learn.mark_complete_button", "Course view", "Mark complete"),
+    # Org Admin's own course-management page's stat tiles (Course tab)
+    # and Settings-tab section headers.
+    UIString("course.stat_modules", "Course management", "Modules"),
+    UIString("course.stat_enrolled_learners", "Course management", "Enrolled learners"),
+    UIString("course.stat_avg_progress", "Course management", "Avg. progress"),
+    UIString("course.settings_section_details", "Course management", "Course details"),
+    UIString("course.settings_section_cover_image", "Course management", "Cover image"),
+    UIString("course.settings_section_dates", "Course management", "Open / close dates"),
     # Org Admin's own course-management page
     # (app/[org]/(dashboard)/courses/[id]/page.tsx) — its 8 tabs.
     UIString("course.tab_course", "Course management", "Course"),
@@ -135,6 +143,20 @@ UI_STRINGS: list[UIString] = [
     UIString("recognition.tab_certificates", "Recognition tabs", "Certificates"),
     UIString("recognition.tab_leaderboard", "Recognition tabs", "Leaderboard"),
     UIString("recognition.tab_gaps", "Recognition tabs", "Gap analysis"),
+    # Org Settings page's own card headings
+    # (app/[org]/(dashboard)/settings/page.tsx)
+    UIString("settings.billing_details", "Org Settings", "Billing details"),
+    UIString("settings.razorpay_gateway", "Org Settings", "Payment gateway (Razorpay)"),
+    UIString("settings.language_customisation", "Org Settings", "Language customisation"),
+    UIString("settings.live_classes_heading", "Org Settings", "Live Classes (BigBlueButton / Zoom)"),
+    UIString("settings.bigbluebutton_heading", "Org Settings", "BigBlueButton"),
+    UIString("settings.zoom_heading", "Org Settings", "Zoom (Server-to-Server OAuth app)"),
+    UIString("settings.danger_zone", "Org Settings", "Danger zone"),
+    # Users & Access page (app/[org]/(dashboard)/users/page.tsx)
+    UIString("users.create_user_heading", "Users & Access", "Create a user"),
+    UIString("users.qr_scan_heading", "Users & Access", "Scan to join"),
+    UIString("users.all_users_label", "Users & Access", "All users"),
+    UIString("users.active_label", "Users & Access", "active"),
 ]
 
 UI_STRING_DEFAULTS: dict[str, str] = {s.key: s.default for s in UI_STRINGS}

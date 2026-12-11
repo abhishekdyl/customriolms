@@ -103,6 +103,9 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
     const key = TAB_LABEL_KEYS[id];
     return resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? fallback;
   };
+  // Language Customisation (see lib/ui-strings.ts) for this page's own
+  // stat-tile labels and Settings-tab section headers.
+  const str = (key: string) => resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
   // Who may change a Participants row's Teacher/Learner label — same
   // population as canModerateReviews (mirrors the backend's
   // can_manage_participant_roles).
@@ -438,15 +441,15 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
           {/* Section 1 — at-a-glance stats. */}
           <div id="course-section-stats" className="course-section course-section-stats grid grid-cols-3 gap-2.5">
             <div className="rounded-xl border border-line bg-surface p-3.5">
-              <p className="text-[11px] text-ink-faint">Modules</p>
+              <p className="text-[11px] text-ink-faint">{str("course.stat_modules")}</p>
               <p className="font-head text-xl text-ink">{modules.length}</p>
             </div>
             <div className="rounded-xl border border-line bg-surface p-3.5">
-              <p className="text-[11px] text-ink-faint">Enrolled learners</p>
+              <p className="text-[11px] text-ink-faint">{str("course.stat_enrolled_learners")}</p>
               <p className="font-head text-xl text-ink">{enrolled?.length ?? 0}</p>
             </div>
             <div className="rounded-xl border border-line bg-surface p-3.5">
-              <p className="text-[11px] text-ink-faint">Avg. progress</p>
+              <p className="text-[11px] text-ink-faint">{str("course.stat_avg_progress")}</p>
               <p className="font-head text-xl text-ink">
                 {enrolled && enrolled.length > 0
                   ? `${Math.round(enrolled.reduce((sum, e) => sum + e.progress_pct, 0) / enrolled.length)}%`
@@ -584,7 +587,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
       {tab === "settings" && (
         <div className="flex flex-col gap-6 pb-2">
           <div className="rounded-xl border border-line bg-surface p-4">
-            <p className="mb-3 text-xs font-medium text-ink-faint">Course details</p>
+            <p className="mb-3 text-xs font-medium text-ink-faint">{str("course.settings_section_details")}</p>
 
             <div className="mb-3">
               <p className="mb-1 text-[10.5px] text-ink-faint">Course name</p>
@@ -622,7 +625,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
           </div>
 
           <div className="rounded-xl border border-line bg-surface p-4">
-            <p className="mb-3 text-xs font-medium text-ink-faint">Cover image</p>
+            <p className="mb-3 text-xs font-medium text-ink-faint">{str("course.settings_section_cover_image")}</p>
             <p className="mb-3 text-[11px] text-ink-faint">
               Choose or remove an image, then click Save below — nothing is uploaded or deleted until you do.
             </p>
@@ -659,7 +662,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
           </div>
 
           <div className="rounded-xl border border-line bg-surface p-4">
-            <p className="mb-3 text-xs font-medium text-ink-faint">Open / close dates</p>
+            <p className="mb-3 text-xs font-medium text-ink-faint">{str("course.settings_section_dates")}</p>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <p className="mb-1 text-[10.5px] text-ink-faint">Opens / create date *</p>
@@ -705,7 +708,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
           <div className="mb-3 flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-ink-faint">
-                Enrolled learners {enrolled ? `(${enrolled.length})` : ""}
+                {str("course.stat_enrolled_learners")} {enrolled ? `(${enrolled.length})` : ""}
               </p>
               <p className="text-[10.5px] text-ink-faint">Click a due date to set a personal one for that learner · * = personal override</p>
             </div>

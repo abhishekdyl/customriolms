@@ -16,6 +16,7 @@ import { SUPPORTED_LANGUAGES } from "@/lib/languages";
 import { cn } from "@/lib/utils";
 
 function BillingDetailsCard({ org }: { org: Org }) {
+  const heading = useUIString("settings.billing_details");
   const updateOrg = useUpdateMyOrg();
   const [gstin, setGstin] = useState(org.gstin ?? "");
   const [billingAddress, setBillingAddress] = useState(org.billing_address ?? "");
@@ -49,7 +50,7 @@ function BillingDetailsCard({ org }: { org: Org }) {
 
   return (
     <section className="mb-6 rounded-[14px] border border-line bg-surface p-5">
-      <h2 className="mb-1 font-head text-[14.5px] text-ink">Billing details</h2>
+      <h2 className="mb-1 font-head text-[14.5px] text-ink">{heading}</h2>
       <p className="mb-4 text-[12px] text-ink-faint">
         Shown as "Billed to" on your subscription and course-enrolment invoices. GSTIN is optional — leave it blank if
         your organization isn't GST-registered.
@@ -107,6 +108,7 @@ function BillingDetailsCard({ org }: { org: Org }) {
 }
 
 function RazorpayGatewayCard({ org }: { org: Org }) {
+  const heading = useUIString("settings.razorpay_gateway");
   const updateOrg = useUpdateMyOrg();
   const [keyId, setKeyId] = useState(org.razorpay_key_id ?? "");
   const [keySecret, setKeySecret] = useState("");
@@ -145,7 +147,7 @@ function RazorpayGatewayCard({ org }: { org: Org }) {
     <section className="mb-6 rounded-[14px] border border-line bg-surface p-5">
       <div className="mb-1 flex items-center gap-2">
         <CreditCard size={15} className="text-ink-faint" />
-        <h2 className="font-head text-[14.5px] text-ink">Payment gateway (Razorpay)</h2>
+        <h2 className="font-head text-[14.5px] text-ink">{heading}</h2>
       </div>
       <p className="mb-4 text-[12px] text-ink-faint">
         Your own Razorpay account — paid course enrolment money goes straight here, not to Riosmart. Required before you can
@@ -211,6 +213,7 @@ function RazorpayGatewayCard({ org }: { org: Org }) {
  * lib/ui-strings.ts) without this component changing.
  */
 function LanguageCustomisationCard() {
+  const heading = useUIString("settings.language_customisation");
   const [lang, setLang] = useState("en");
   const { data, isLoading } = useOrgUIStrings(lang);
   const update = useUpdateOrgUIStrings();
@@ -260,7 +263,7 @@ function LanguageCustomisationCard() {
     <section className="mb-6 rounded-[14px] border border-line bg-surface p-5">
       <div className="mb-1 flex items-center gap-2">
         <Languages size={15} className="text-ink-faint" />
-        <h2 className="font-head text-[14.5px] text-ink">Language customisation</h2>
+        <h2 className="font-head text-[14.5px] text-ink">{heading}</h2>
       </div>
       <p className="mb-4 text-[12px] text-ink-faint">
         Rename main nav labels, page headings, buttons and section labels for your org — per language. Leave a field
@@ -384,6 +387,9 @@ function LanguageCustomisationCard() {
 }
 
 function LiveClassesCredentialsCard({ org }: { org: Org }) {
+  const heading = useUIString("settings.live_classes_heading");
+  const bbbHeading = useUIString("settings.bigbluebutton_heading");
+  const zoomHeading = useUIString("settings.zoom_heading");
   const updateOrg = useUpdateMyOrg();
   const [bbbServerUrl, setBbbServerUrl] = useState(org.bbb_server_url ?? "");
   const [bbbSharedSecret, setBbbSharedSecret] = useState("");
@@ -421,7 +427,7 @@ function LiveClassesCredentialsCard({ org }: { org: Org }) {
     <section className="mb-6 rounded-[14px] border border-line bg-surface p-5">
       <div className="mb-1 flex items-center gap-2">
         <Video size={15} className="text-ink-faint" />
-        <h2 className="font-head text-[14.5px] text-ink">Live Classes (BigBlueButton / Zoom)</h2>
+        <h2 className="font-head text-[14.5px] text-ink">{heading}</h2>
       </div>
       <p className="mb-4 text-[12px] text-ink-faint">
         Your own video provider credentials — live classes you schedule run on your own BigBlueButton server or
@@ -431,7 +437,7 @@ function LiveClassesCredentialsCard({ org }: { org: Org }) {
 
       <form onSubmit={submit} className="flex flex-col gap-4">
         <div>
-          <h3 className="mb-2 text-[12.5px] font-medium text-ink">BigBlueButton</h3>
+          <h3 className="mb-2 text-[12.5px] font-medium text-ink">{bbbHeading}</h3>
           <div className="flex flex-col gap-3">
             <div>
               <Label className="mb-1 block text-[11.5px] text-ink-soft">Server URL</Label>
@@ -447,7 +453,7 @@ function LiveClassesCredentialsCard({ org }: { org: Org }) {
         </div>
 
         <div>
-          <h3 className="mb-2 text-[12.5px] font-medium text-ink">Zoom (Server-to-Server OAuth app)</h3>
+          <h3 className="mb-2 text-[12.5px] font-medium text-ink">{zoomHeading}</h3>
           <div className="flex flex-col gap-3">
             <div>
               <Label className="mb-1 block text-[11.5px] text-ink-soft">Account ID</Label>
@@ -495,6 +501,7 @@ type Draft = {
 
 export default function OrgSettingsPage() {
   const pageTitle = useUIString("nav.org_settings");
+  const dangerZoneHeading = useUIString("settings.danger_zone");
   const { data: org, isLoading } = useMyOrg();
   const updateOrg = useUpdateMyOrg();
   const uploadLogo = useUploadOrgLogo();
@@ -726,7 +733,7 @@ export default function OrgSettingsPage() {
        * one actually happens is the Super Admin's call once the request
        * lands on their side (see the Organizations page). */}
       <div className="rounded-[10px] border border-danger/20 bg-danger-soft p-5">
-        <div className="mb-1.5 font-head text-sm text-ink">Danger zone</div>
+        <div className="mb-1.5 font-head text-sm text-ink">{dangerZoneHeading}</div>
 
         {!org.deletion_requested_at && (
           confirmRequestDeletion ? (
