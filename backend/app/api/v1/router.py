@@ -25,6 +25,7 @@ from app.api.v1.point_levels import router as point_levels_router
 from app.api.v1.support_tickets import router as support_tickets_router
 from app.api.v1.usage_monitoring import router as usage_monitoring_router
 from app.api.v1.landing_page import router as landing_page_router
+from app.api.v1.ui_strings import router as ui_strings_router
 
 api_router = APIRouter()
 api_router.include_router(auth_router)
@@ -52,6 +53,7 @@ api_router.include_router(live_classes_router)
 api_router.include_router(support_tickets_router)
 api_router.include_router(usage_monitoring_router)
 api_router.include_router(landing_page_router)
+api_router.include_router(ui_strings_router)
 
 # As each module is built, its router is added here — main.py never
 # changes again after this point, which keeps that file stable.

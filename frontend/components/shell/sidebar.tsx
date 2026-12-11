@@ -5,6 +5,8 @@ import { motion } from "framer-motion";
 import { Users, BookOpen, ShieldCheck, Sparkles, Bell, Building2, LayoutDashboard, Server, LogOut, Library, History, BarChart3, KeyRound, CreditCard, Video, LifeBuoy, Activity, Globe } from "lucide-react";
 import { useCurrentUser, useLogout } from "@/lib/hooks/use-auth";
 import { useMyOrg } from "@/lib/hooks/use-orgs";
+import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import { cn } from "@/lib/utils";
 import type { RoleName } from "@/lib/types";
 
@@ -60,6 +62,16 @@ const navByRole: Record<RoleName, NavItem[]> = {
   // never read directly for "custom" (navItemsFor special-cases it),
   // kept empty only so the Record<RoleName, ...> type stays total.
   custom: [],
+};
+
+// Pilot of Moodle-"Language customisation"-style per-org renameable nav
+// labels (see lib/ui-strings.ts) — keyed by the item's own hardcoded
+// href above, resolved in Sidebar() below. Only these 3 are pilot scope;
+// every other nav label stays a plain hardcoded string for now.
+const NAV_LABEL_KEYS: Record<string, string> = {
+  "/dashboard": "nav.dashboard",
+  "/courses": "nav.courses",
+  "/question-banks": "nav.question_banks",
 };
 
 // Never delegatable to anyone but the fixed Org Admin role itself —
@@ -129,7 +141,25 @@ export function Sidebar() {
   // ...) — Super Admin's items (Organizations, Subscriptions, Platform Settings)
   // stay unprefixed, since they aren't a member of any customer org.
   const prefix = user && user.role !== "super_admin" && user.org_slug ? `/${user.org_slug}` : "";
-  const items = user?.role ? navItemsFor(user.role, user.capabilities).map((item) => ({ ...item, href: `${prefix}${item.href}` })) : [];
+  // Org-admin-renameable nav labels (Language Customisation pilot — see
+  // lib/ui-strings.ts) — a tiny lookup from this nav's own hardcoded
+  // href to its registry key, so only the pilot's 3 items are affected;
+  // everything else keeps its hardcoded label untouched.
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  const renameableLabel = (href: string, fallback: string): string => {
+    const key = NAV_LABEL_KEYS[href];
+    // Guard against a different role reusing the same href for a
+    // differently-worded item (team_lead's "/dashboard" is "My Team",
+    // not "Dashboard") — only substitute when this item's own hardcoded
+    // label actually IS the registry's default text for that key.
+    if (!key || fallback !== UI_STRING_DEFAULTS[key]) return fallback;
+    return resolvedStrings?.[key] ?? fallback;
+  };
+  const items = user?.role
+    ? navItemsFor(user.role, user.capabilities).map((item) => ({
+        ...item, label: renameableLabel(item.href, item.label), href: `${prefix}${item.href}`,
+      }))
+    : [];
   const profileHref = `${prefix}/profile`;
 
   return (

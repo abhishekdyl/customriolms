@@ -20,6 +20,8 @@ import { ScormPlayer } from "@/components/shell/courses/scorm-player";
 import type { CompleteResult, LearnerModule, QuizAnswer, QuizResult } from "@/lib/types";
 import { DEFAULT_LANGUAGE_CODE, languageLabel } from "@/lib/languages";
 import { collectAvailableLanguages, resolveMlang } from "@/lib/mlang";
+import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 
 /** Small, reusable language dropdown — shown only when a quiz/in-video
  * question set actually has more than one language to offer (see
@@ -157,6 +159,14 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
+// Org-admin-renameable tab labels (Language Customisation pilot — see
+// lib/ui-strings.ts). Only these two tabs are pilot scope; the others
+// keep their hardcoded labels for now.
+const TAB_LABEL_KEYS: Partial<Record<TabId, string>> = {
+  content: "learn.tab_modules",
+  quiz: "learn.tab_quiz",
+};
+
 function BackLink({ label }: { label: string }) {
   const { org } = useParams<{ org: string }>();
   return (
@@ -174,6 +184,7 @@ function BackLink({ label }: { label: string }) {
  * The backend re-checks this anyway (learn_service.complete_module) —
  * this is just what keeps the button honestly disabled until then. */
 function WatchPlayer({ module: m, courseId }: { module: LearnerModule; courseId: string }) {
+  const markCompleteLabel = useUIString("learn.mark_complete_button");
   const complete = useCompleteModule(courseId);
   const checkpoint = useCheckpointWatchProgress(courseId);
   const retake = useRetakeWatchModule(courseId);
@@ -410,7 +421,7 @@ function WatchPlayer({ module: m, courseId }: { module: LearnerModule; courseId:
             className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[12px] font-medium text-white disabled:opacity-40"
           >
             {complete.isPending && <Loader2 size={12} className="animate-spin" />}
-            Mark complete
+            {markCompleteLabel}
           </button>
         </>
       )}
@@ -571,6 +582,7 @@ function ScormModuleRow({
 }
 
 function ModuleRow({ module: m, courseId }: { module: LearnerModule; courseId: string }) {
+  const markCompleteLabel = useUIString("learn.mark_complete_button");
   const complete = useCompleteModule(courseId);
 
   if (m.locked) {
@@ -614,7 +626,7 @@ function ModuleRow({ module: m, courseId }: { module: LearnerModule; courseId: s
             className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[12px] font-medium text-white disabled:opacity-60"
           >
             {complete.isPending && <Loader2 size={12} className="animate-spin" />}
-            Mark complete
+            {markCompleteLabel}
           </button>
         ))}
     </div>
@@ -657,6 +669,7 @@ function QuestionTimer({ seconds, onExpire }: { seconds: number; onExpire: () =>
 type Answer = { option_id?: string; text?: string };
 
 function QuizPanel({ module: quizModule, courseId }: { module: LearnerModule; courseId: string }) {
+  const submitQuizLabel = useUIString("learn.submit_quiz_button");
   const submit = useSubmitQuiz(courseId);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [result, setResult] = useState<QuizResult | null>(null);
@@ -873,7 +886,7 @@ function QuizPanel({ module: quizModule, courseId }: { module: LearnerModule; co
             className="flex items-center justify-center gap-1.5 self-start rounded-lg bg-primary px-4 py-2 text-[12.5px] font-medium text-white disabled:opacity-50"
           >
             {submit.isPending && <Loader2 size={12} className="animate-spin" />}
-            Submit quiz
+            {submitQuizLabel}
           </button>
         </div>
       )}
@@ -885,6 +898,12 @@ export default function CourseViewPage() {
   const { id } = useParams<{ id: string }>();
   const { data: course, isLoading, isError } = useMyCourse(id);
   const [tab, setTab] = useState<TabId>("content");
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  const tabLabel = (t: (typeof TABS)[number]): string => {
+    const key = TAB_LABEL_KEYS[t.id];
+    if (!key) return t.label;
+    return resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? t.label;
+  };
 
   if (isLoading) {
     return (
@@ -927,7 +946,7 @@ export default function CourseViewPage() {
               )}
             >
               <t.icon size={13} color={tab === t.id ? "var(--color-primary)" : "var(--color-ink-faint)"} />
-              <span className={cn("text-xs", tab === t.id ? "text-ink" : "text-ink-faint")}>{t.label}</span>
+              <span className={cn("text-xs", tab === t.id ? "text-ink" : "text-ink-faint")}>{tabLabel(t)}</span>
             </button>
           ))}
         </div>

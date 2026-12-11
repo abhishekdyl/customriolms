@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import ARRAY, Boolean, DateTime, Enum, Integer, String
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -295,6 +295,22 @@ class Org(Base):
     # capabilities" doesn't mean anything to override.
     team_lead_capabilities: Mapped[list[str] | None] = mapped_column(ARRAY(String), nullable=True, default=None)
     learner_capabilities: Mapped[list[str] | None] = mapped_column(ARRAY(String), nullable=True, default=None)
+
+    # Moodle-"Language customisation"-style per-org UI terminology
+    # override — main nav labels / page headings / buttons / section
+    # labels only (never minor copy), one layer PER LANGUAGE so an org
+    # can say "Course" in English but something else in Hindi. Shape:
+    # {"<lang_code>": {"<string_key>": "<custom text>"}}. The universe of
+    # overridable keys (and their English default) lives in
+    # app/core/ui_strings.py, NOT here — this column only ever holds
+    # this org's overrides, never the registry itself, so adding a new
+    # overridable key to the registry needs no migration. A key with no
+    # entry for the requested language falls back to the registry's own
+    # default text (see api/v1/ui_strings.py's resolve endpoint). `orgs`
+    # is a shared/platform table (not per-tenant — see
+    # app/core/multi_schema.py), so this column needs no
+    # run_in_tenant_schemas loop in its migration.
+    ui_string_overrides: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
 
     teams: Mapped[list["Team"]] = relationship(back_populates="org")
     users: Mapped[list["User"]] = relationship(back_populates="org")

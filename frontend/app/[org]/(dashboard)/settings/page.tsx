@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Building2, AlertCircle, CreditCard, Video, KeyRound } from "lucide-react";
+import { Building2, AlertCircle, CreditCard, Video, KeyRound, Languages } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,9 +8,11 @@ import {
   useMyOrg, useUpdateMyOrg, useUploadOrgLogo, useDeleteOrgLogo,
   useRequestOrgDeletion, useCancelOrgDeletionRequest,
 } from "@/lib/hooks/use-orgs";
+import { useOrgUIStrings, useUpdateOrgUIStrings } from "@/lib/hooks/use-ui-strings";
 import type { Org } from "@/lib/types";
 import { API_URL, ApiError } from "@/lib/api-client";
 import { ALL_COUNTRIES } from "@/lib/countries";
+import { SUPPORTED_LANGUAGES } from "@/lib/languages";
 
 function BillingDetailsCard({ org }: { org: Org }) {
   const updateOrg = useUpdateMyOrg();
@@ -186,6 +188,100 @@ function RazorpayGatewayCard({ org }: { org: Org }) {
  * platform-wide shared credential; a provider only becomes choosable
  * on the "Schedule a live class" form once its own fields here are
  * filled in (see backend's live_class_service.available_providers). */
+/** Moodle-"Language customisation"-style editor — per-language overrides
+ * of the pilot's renameable main-nav labels / page headings / buttons
+ * (see backend/app/core/ui_strings.py's docstring for the registry and
+ * why the scope is this narrow, and lib/mlang.ts for the SEPARATE
+ * content-translation system this is not). Switching the language picker
+ * loads a fresh set of fields for that language — each org keeps its own
+ * independent set of overrides per language, exactly the Moodle model
+ * the conversation that designed this confirmed. */
+function LanguageCustomisationCard() {
+  const [lang, setLang] = useState("en");
+  const { data, isLoading } = useOrgUIStrings(lang);
+  const update = useUpdateOrgUIStrings();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState(false);
+
+  // Resyncs local editable state whenever the language switches (or the
+  // fetch for it lands) — each language's fields are independent, so
+  // switching must never carry over the previous language's edits.
+  useEffect(() => {
+    if (data) setValues(Object.fromEntries(data.items.map((i) => [i.key, i.value])));
+  }, [data]);
+
+  const sections = Array.from(new Set((data?.items ?? []).map((i) => i.section)));
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    update.mutate({ lang, overrides: values }, {
+      onSuccess: () => { setSaved(true); setTimeout(() => setSaved(false), 2000); },
+    });
+  };
+
+  return (
+    <section className="mb-6 rounded-[14px] border border-line bg-surface p-5">
+      <div className="mb-1 flex items-center gap-2">
+        <Languages size={15} className="text-ink-faint" />
+        <h2 className="font-head text-[14.5px] text-ink">Language customisation</h2>
+      </div>
+      <p className="mb-4 text-[12px] text-ink-faint">
+        Rename main nav labels, page headings, buttons and section labels for your org — per language. Leave a field
+        blank to fall back to the default English text. This is separate from the {"{mlang}"} tags used in course/quiz
+        content, which every viewer resolves the same way regardless of this setting.
+      </p>
+
+      <div className="mb-4">
+        <Label className="mb-1 block text-[11.5px] text-ink-soft">Language</Label>
+        <select
+          value={lang}
+          onChange={(e) => setLang(e.target.value)}
+          className="h-8 rounded-md border border-line px-2 text-[12.5px]"
+        >
+          {SUPPORTED_LANGUAGES.map((l) => (
+            <option key={l.code} value={l.code}>{l.label}</option>
+          ))}
+        </select>
+      </div>
+
+      {isLoading ? (
+        <div className="h-24 animate-pulse rounded-lg bg-line-soft" />
+      ) : (
+        <form onSubmit={submit} className="flex flex-col gap-5">
+          {sections.map((section) => (
+            <div key={section}>
+              <h3 className="mb-2 text-[12.5px] font-medium text-ink">{section}</h3>
+              <div className="flex flex-col gap-3">
+                {(data?.items ?? []).filter((i) => i.section === section).map((item) => (
+                  <div key={item.key}>
+                    <Label className="mb-1 block text-[11.5px] text-ink-soft">{item.default}</Label>
+                    <Input
+                      value={values[item.key] ?? ""}
+                      onChange={(e) => setValues((v) => ({ ...v, [item.key]: e.target.value }))}
+                      placeholder={item.default}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+
+          {update.isError && (
+            <p className="text-[12px] text-danger">
+              {update.error instanceof ApiError ? update.error.message : "Couldn't save."}
+            </p>
+          )}
+
+          <div className="flex items-center gap-2">
+            <Button type="submit" disabled={update.isPending}>{update.isPending ? "Saving…" : "Save"}</Button>
+            {saved && <span className="text-[12px] text-success">Saved.</span>}
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
 function LiveClassesCredentialsCard({ org }: { org: Org }) {
   const updateOrg = useUpdateMyOrg();
   const [bbbServerUrl, setBbbServerUrl] = useState(org.bbb_server_url ?? "");
@@ -521,6 +617,8 @@ export default function OrgSettingsPage() {
       <RazorpayGatewayCard org={org} />
 
       <LiveClassesCredentialsCard org={org} />
+
+      <LanguageCustomisationCard />
 
       {/* Danger zone — one button covers both deactivate and delete; which
        * one actually happens is the Super Admin's call once the request
