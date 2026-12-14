@@ -14,7 +14,18 @@ import { CourseCard } from "@/components/shell/courses/course-card";
 import { hasCapability } from "@/lib/capabilities";
 import { ApiError } from "@/lib/api-client";
 import { localToIso, nowLocal } from "@/lib/utils";
+import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import type { CourseExportFile } from "@/lib/types";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 function ImportCourseDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const router = useRouter();
@@ -24,6 +35,7 @@ function ImportCourseDialog({ open, onOpenChange }: { open: boolean; onOpenChang
   const [parseError, setParseError] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [parsed, setParsed] = useState<CourseExportFile | null>(null);
+  const str = useStr();
 
   const reset = () => { setParseError(null); setFileName(null); setParsed(null); importCourse.reset(); };
 
@@ -34,13 +46,13 @@ function ImportCourseDialog({ open, onOpenChange }: { open: boolean; onOpenChang
       const text = await file.text();
       const json = JSON.parse(text);
       if (json?.format !== "riosmart-course-export-v1") {
-        setParseError("This doesn't look like a course export file.");
+        setParseError(str("admin_courses.not_export_file_error"));
         setParsed(null);
         return;
       }
       setParsed(json);
     } catch {
-      setParseError("Couldn't read that file — is it a course export .json?");
+      setParseError(str("admin_courses.cant_read_file_error"));
       setParsed(null);
     }
   };
@@ -54,34 +66,31 @@ function ImportCourseDialog({ open, onOpenChange }: { open: boolean; onOpenChang
     <Dialog open={open} onOpenChange={(v) => { if (!v) reset(); onOpenChange(v); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Import a course</DialogTitle>
+          <DialogTitle>{str("admin_courses.import_course_title")}</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-3.5 p-6">
           {importCourse.isSuccess ? (
             <>
               <p className="rounded-lg bg-success-soft px-3 py-2 text-xs text-success">
-                Imported as &quot;{importCourse.data.course.title}&quot; — it starts as a draft.
+                {str("admin_courses.import_success", { title: importCourse.data.course.title })}
               </p>
               {importCourse.data.warnings.length > 0 && (
                 <div className="rounded-lg bg-amber-soft px-3 py-2 text-xs text-amber">
-                  <p className="mb-1 font-medium">Needs your attention:</p>
+                  <p className="mb-1 font-medium">{str("admin_courses.needs_attention")}</p>
                   <ul className="list-disc space-y-0.5 pl-4">
                     {importCourse.data.warnings.map((w, i) => <li key={i}>{w}</li>)}
                   </ul>
                 </div>
               )}
               <div className="flex gap-2">
-                <Button onClick={() => router.push(`/${org}/courses/${importCourse.data.course.id}`)}>Open course</Button>
-                <Button variant="secondary" onClick={() => { reset(); onOpenChange(false); }}>Close</Button>
+                <Button onClick={() => router.push(`/${org}/courses/${importCourse.data.course.id}`)}>{str("admin_courses.open_course")}</Button>
+                <Button variant="secondary" onClick={() => { reset(); onOpenChange(false); }}>{str("admin_courses.close")}</Button>
               </div>
             </>
           ) : (
             <>
               <p className="text-xs text-ink-faint">
-                Brings back a course&apos;s modules, quiz questions, restrictions, groups and completion rules from a
-                file an earlier Export produced. Real files (a module&apos;s video/doc/SCORM package, the cover
-                image, question images) aren&apos;t in the export — you&apos;ll re-upload those after. The course
-                comes in as a new draft here.
+                {str("admin_courses.import_description")}
               </p>
               <input
                 ref={fileInputRef} type="file" accept="application/json,.json" className="hidden"
@@ -91,16 +100,16 @@ function ImportCourseDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                 type="button" onClick={() => fileInputRef.current?.click()}
                 className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-line px-4 py-6 text-xs text-ink-soft hover:border-primary"
               >
-                <Upload className="h-4 w-4" /> {fileName ?? "Choose a .json export file"}
+                <Upload className="h-4 w-4" /> {fileName ?? str("admin_courses.choose_file")}
               </button>
               {parseError && <p className="text-xs text-danger">{parseError}</p>}
               {importCourse.isError && (
                 <p className="text-xs text-danger">
-                  {importCourse.error instanceof ApiError ? importCourse.error.message : "Couldn't import this file."}
+                  {importCourse.error instanceof ApiError ? importCourse.error.message : str("admin_courses.import_generic_error")}
                 </p>
               )}
               <Button onClick={confirmImport} disabled={!parsed || importCourse.isPending}>
-                {importCourse.isPending ? "Importing…" : "Import"}
+                {importCourse.isPending ? str("admin_courses.importing") : str("admin_courses.import_button")}
               </Button>
             </>
           )}
@@ -120,6 +129,7 @@ function CreateCourseDialog({ open, onOpenChange }: { open: boolean; onOpenChang
   const [opensAt, setOpensAt] = useState(() => nowLocal());
   const [closesAt, setClosesAt] = useState("");
   const minDate = nowLocal();
+  const str = useStr();
 
   const dateError = closesAt && closesAt <= opensAt;
 
@@ -144,25 +154,24 @@ function CreateCourseDialog({ open, onOpenChange }: { open: boolean; onOpenChang
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>New course</DialogTitle>
+          <DialogTitle>{str("admin_courses.new_course")}</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="flex flex-col gap-3.5 p-6">
           {createCourse.isError && (
             <p className="rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">
-              {createCourse.error instanceof ApiError ? createCourse.error.message : "Couldn't create the course."}
+              {createCourse.error instanceof ApiError ? createCourse.error.message : str("admin_courses.create_error")}
             </p>
           )}
           <p className="text-xs text-ink-faint">
-            Start with just a title — you&apos;ll add modules, quizzes, completion rules and a cover image on the next
-            screen. It starts as a draft (hidden from every learner, even once assigned) until you publish it.
+            {str("admin_courses.create_description")}
           </p>
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Course title" autoFocus required />
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={str("admin_courses.course_title_placeholder")} autoFocus required />
           <select
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
             className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm outline-none focus-visible:border-primary"
           >
-            <option value="">No category</option>
+            <option value="">{str("admin_courses.no_category_option")}</option>
             {categories?.map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
@@ -170,7 +179,7 @@ function CreateCourseDialog({ open, onOpenChange }: { open: boolean; onOpenChang
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <p className="mb-1 text-[11px] text-ink-soft">Opens / create date *</p>
+              <p className="mb-1 text-[11px] text-ink-soft">{str("admin_courses.opens_label")}</p>
               <input
                 type="datetime-local" value={opensAt} min={minDate} required
                 onChange={(e) => setOpensAt(e.target.value)}
@@ -178,7 +187,7 @@ function CreateCourseDialog({ open, onOpenChange }: { open: boolean; onOpenChang
               />
             </div>
             <div>
-              <p className="mb-1 text-[11px] text-ink-soft">Closes (optional)</p>
+              <p className="mb-1 text-[11px] text-ink-soft">{str("admin_courses.closes_label")}</p>
               <input
                 type="datetime-local" value={closesAt} min={minDate}
                 onChange={(e) => setClosesAt(e.target.value)}
@@ -186,14 +195,13 @@ function CreateCourseDialog({ open, onOpenChange }: { open: boolean; onOpenChang
               />
             </div>
           </div>
-          {dateError && <p className="text-xs text-danger">Close date must be after the open date.</p>}
+          {dateError && <p className="text-xs text-danger">{str("admin_courses.close_after_open_error")}</p>}
           <p className="text-[11px] text-ink-faint">
-            The open date can&apos;t be in the past, and a close date (if set) must be later than it. After closing,
-            no one new can be assigned and learners can&apos;t make further progress — anything already completed stays.
+            {str("admin_courses.dates_hint")}
           </p>
 
           <Button type="submit" disabled={createCourse.isPending || !opensAt || !!dateError}>
-            {createCourse.isPending ? "Creating…" : "Create & add modules"}
+            {createCourse.isPending ? str("admin_courses.creating") : str("admin_courses.create_and_add_modules")}
           </Button>
         </form>
       </DialogContent>
@@ -228,6 +236,7 @@ export default function CoursesPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [assigningCourseId, setAssigningCourseId] = useState<string | null>(null);
   const [bulkAssignIds, setBulkAssignIds] = useState<string[] | null>(null);
+  const str = useStr();
 
   const catNames = ["All", ...(categories?.map((c) => c.name) ?? [])];
   const shown = filter === "All" ? courses : courses?.filter((c) => c.category_name === filter);
@@ -236,7 +245,7 @@ export default function CoursesPage() {
   const clearSelection = () => { setSelected([]); setSelectMode(false); };
 
   const bulkDelete = () => {
-    if (!confirm(`Delete ${selected.length} course(s)? This can't be undone.`)) return;
+    if (!confirm(str("admin_courses.bulk_delete_confirm", { count: selected.length }))) return;
     selected.forEach((id) => del.mutate(id));
     clearSelection();
   };
@@ -253,7 +262,7 @@ export default function CoursesPage() {
                 filter === c ? "border-ink bg-ink text-white" : "border-line text-ink-soft"
               }`}
             >
-              {c}
+              {c === "All" ? str("admin_courses.all_categories") : c}
             </button>
           ))}
         </div>
@@ -263,21 +272,21 @@ export default function CoursesPage() {
             size="sm"
             onClick={() => { if (selectMode) clearSelection(); else setSelectMode(true); }}
           >
-            {selectMode ? "Cancel" : "Select"}
+            {selectMode ? str("admin_courses.cancel") : str("admin_courses.select")}
           </Button>
           {canManageCategories && (
             <Button variant="secondary" size="sm" onClick={() => setManagingCats(!managingCats)}>
-              <Tag className="h-3.5 w-3.5" /> {managingCats ? "Done" : "Categories"}
+              <Tag className="h-3.5 w-3.5" /> {managingCats ? str("admin_courses.categories_done") : str("admin_courses.categories")}
             </Button>
           )}
           {canManageCourses && (
             <Button variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
-              <Upload className="h-3.5 w-3.5" /> Import
+              <Upload className="h-3.5 w-3.5" /> {str("admin_courses.import")}
             </Button>
           )}
           {canManageCourses && (
             <Button size="sm" onClick={() => setCreateOpen(true)}>
-              <Plus className="h-3.5 w-3.5" /> New course
+              <Plus className="h-3.5 w-3.5" /> {str("admin_courses.new_course")}
             </Button>
           )}
         </div>
@@ -285,15 +294,15 @@ export default function CoursesPage() {
 
       {selectMode && selected.length > 0 && (
         <div className="mb-4 flex items-center gap-3 rounded-lg bg-ink px-4 py-2.5">
-          <span className="text-xs text-white">{selected.length} selected</span>
+          <span className="text-xs text-white">{str("admin_courses.selected_count", { count: selected.length })}</span>
           {canAssignCourses && (
             <button onClick={() => setBulkAssignIds(selected)} className="rounded-md bg-white/15 px-2.5 py-1 text-xs text-white">
-              Assign to team(s)
+              {str("admin_courses.assign_to_teams")}
             </button>
           )}
           {canManageCourses && (
             <button onClick={bulkDelete} className="flex items-center gap-1 rounded-md px-2.5 py-1 text-xs text-danger-soft">
-              <Trash2 className="h-3 w-3" /> Delete selected
+              <Trash2 className="h-3 w-3" /> {str("admin_courses.delete_selected")}
             </button>
           )}
           <button onClick={clearSelection} className="ml-auto">
@@ -304,8 +313,8 @@ export default function CoursesPage() {
 
       {managingCats && <CategoryManager categories={categories ?? []} />}
 
-      {isLoading && <p className="text-sm text-ink-faint">Loading courses…</p>}
-      {isError && <p className="text-sm text-danger">Couldn&apos;t load courses — is the backend running?</p>}
+      {isLoading && <p className="text-sm text-ink-faint">{str("admin_courses.loading")}</p>}
+      {isError && <p className="text-sm text-danger">{str("admin_courses.load_error")}</p>}
 
       <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}>
         {shown?.map((c) => (
@@ -321,7 +330,7 @@ export default function CoursesPage() {
             onAssign={setAssigningCourseId}
           />
         ))}
-        {shown?.length === 0 && <p className="text-sm text-ink-faint">No courses in this category yet.</p>}
+        {shown?.length === 0 && <p className="text-sm text-ink-faint">{str("admin_courses.no_courses_in_category")}</p>}
       </div>
 
       <CreateCourseDialog open={createOpen} onOpenChange={setCreateOpen} />

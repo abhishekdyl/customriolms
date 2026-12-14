@@ -486,6 +486,81 @@ UI_STRINGS: list[UIString] = [
         "You don't manage any team yet — ask your Org Admin to create one, or to give you access to an existing "
         "one under Users & Access.",
     ),
+
+    # Admin Courses — app/[org]/(dashboard)/courses/page.tsx and
+    # components/shell/courses/course-card.tsx.
+    UIString("admin_courses.all_categories", "Admin Courses", "All"),
+    UIString("admin_courses.select", "Admin Courses", "Select"),
+    UIString("admin_courses.cancel", "Admin Courses", "Cancel"),
+    UIString("admin_courses.categories", "Admin Courses", "Categories"),
+    UIString("admin_courses.categories_done", "Admin Courses", "Done"),
+    UIString("admin_courses.import", "Admin Courses", "Import"),
+    UIString("admin_courses.new_course", "Admin Courses", "New course"),
+    UIString("admin_courses.selected_count", "Admin Courses", "{count} selected"),
+    UIString("admin_courses.assign_to_teams", "Admin Courses", "Assign to team(s)"),
+    UIString("admin_courses.delete_selected", "Admin Courses", "Delete selected"),
+    UIString("admin_courses.loading", "Admin Courses", "Loading courses…"),
+    UIString("admin_courses.load_error", "Admin Courses", "Couldn't load courses — is the backend running?"),
+    UIString("admin_courses.no_courses_in_category", "Admin Courses", "No courses in this category yet."),
+    UIString("admin_courses.uncategorized", "Admin Courses", "Uncategorized"),
+    UIString(
+        "admin_courses.not_visible_tooltip", "Admin Courses",
+        "Not visible to any learner yet, even if already assigned — publish it from the Settings tab",
+    ),
+    UIString("admin_courses.draft_badge", "Admin Courses", "Draft"),
+    UIString("admin_courses.modules_enrolled", "Admin Courses", "{modules} modules · {enrolled} enrolled"),
+    UIString("admin_courses.manage", "Admin Courses", "Manage"),
+    UIString("admin_courses.assign", "Admin Courses", "Assign"),
+    UIString("admin_courses.view_course", "Admin Courses", "View Course"),
+    UIString("admin_courses.view_course_tooltip", "Admin Courses", "Walk through this course exactly like a learner would"),
+    UIString("admin_courses.copy_link_tooltip", "Admin Courses", "Copy shareable course link"),
+    UIString(
+        "admin_courses.duplicate_tooltip", "Admin Courses",
+        "Duplicate this course — same modules, restrictions, grading, as a new draft",
+    ),
+    UIString("admin_courses.export_tooltip", "Admin Courses", "Export as a file — to import into another org/environment"),
+    UIString("admin_courses.export_error", "Admin Courses", "Couldn't export this course."),
+    UIString("admin_courses.edit_tooltip", "Admin Courses", "Edit course"),
+    UIString("admin_courses.delete_tooltip", "Admin Courses", "Delete course"),
+    UIString("admin_courses.delete_confirm", "Admin Courses", 'Delete "{title}"?'),
+    UIString("admin_courses.bulk_delete_confirm", "Admin Courses", "Delete {count} course(s)? This can't be undone."),
+    UIString("admin_courses.delete", "Admin Courses", "Delete"),
+    UIString("admin_courses.no_category_option", "Admin Courses", "No category"),
+    UIString("admin_courses.duration_placeholder", "Admin Courses", "45 min"),
+    UIString(
+        "admin_courses.create_description", "Admin Courses",
+        "Start with just a title — you'll add modules, quizzes, completion rules and a cover image on the next "
+        "screen. It starts as a draft (hidden from every learner, even once assigned) until you publish it.",
+    ),
+    UIString("admin_courses.course_title_placeholder", "Admin Courses", "Course title"),
+    UIString("admin_courses.opens_label", "Admin Courses", "Opens / create date *"),
+    UIString("admin_courses.closes_label", "Admin Courses", "Closes (optional)"),
+    UIString("admin_courses.close_after_open_error", "Admin Courses", "Close date must be after the open date."),
+    UIString(
+        "admin_courses.dates_hint", "Admin Courses",
+        "The open date can't be in the past, and a close date (if set) must be later than it. After closing, no "
+        "one new can be assigned and learners can't make further progress — anything already completed stays.",
+    ),
+    UIString("admin_courses.creating", "Admin Courses", "Creating…"),
+    UIString("admin_courses.create_and_add_modules", "Admin Courses", "Create & add modules"),
+    UIString("admin_courses.create_error", "Admin Courses", "Couldn't create the course."),
+    UIString("admin_courses.import_course_title", "Admin Courses", "Import a course"),
+    UIString("admin_courses.import_success", "Admin Courses", 'Imported as "{title}" — it starts as a draft.'),
+    UIString("admin_courses.needs_attention", "Admin Courses", "Needs your attention:"),
+    UIString("admin_courses.open_course", "Admin Courses", "Open course"),
+    UIString("admin_courses.close", "Admin Courses", "Close"),
+    UIString(
+        "admin_courses.import_description", "Admin Courses",
+        "Brings back a course's modules, quiz questions, restrictions, groups and completion rules from a file an "
+        "earlier Export produced. Real files (a module's video/doc/SCORM package, the cover image, question "
+        "images) aren't in the export — you'll re-upload those after. The course comes in as a new draft here.",
+    ),
+    UIString("admin_courses.choose_file", "Admin Courses", "Choose a .json export file"),
+    UIString("admin_courses.not_export_file_error", "Admin Courses", "This doesn't look like a course export file."),
+    UIString("admin_courses.cant_read_file_error", "Admin Courses", "Couldn't read that file — is it a course export .json?"),
+    UIString("admin_courses.import_generic_error", "Admin Courses", "Couldn't import this file."),
+    UIString("admin_courses.importing", "Admin Courses", "Importing…"),
+    UIString("admin_courses.import_button", "Admin Courses", "Import"),
 ]
 
 UI_STRING_DEFAULTS: dict[str, str] = {s.key: s.default for s in UI_STRINGS}

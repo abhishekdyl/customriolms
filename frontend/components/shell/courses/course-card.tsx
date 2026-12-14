@@ -5,7 +5,18 @@ import { useParams, useRouter } from "next/navigation";
 import { Link2, Pencil, Trash2, Check, Square, CheckSquare, Copy, Download, Loader2, Star } from "lucide-react";
 import { useUpdateCourse, useDeleteCourse, useDuplicateCourse, useExportCourse } from "@/lib/hooks/use-courses";
 import { ApiError } from "@/lib/api-client";
+import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import type { Category, CourseListItem } from "@/lib/types";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 /** "My Course Title" -> "my-course-title.json", for the exported file's
  * download name. */
@@ -50,6 +61,7 @@ export function CourseCard({
   const [draftTitle, setDraftTitle] = useState(c.title);
   const [draftCategoryId, setDraftCategoryId] = useState(c.category_id ?? "");
   const [draftDuration, setDraftDuration] = useState(c.duration_label);
+  const str = useStr();
 
   // One click: copies the course (same org, full fidelity — see
   // useDuplicateCourse) then takes the admin straight to the copy's
@@ -73,7 +85,7 @@ export function CourseCard({
         a.click();
         URL.revokeObjectURL(url);
       },
-      onError: (err) => setExportError(err instanceof ApiError ? err.message : "Couldn't export this course."),
+      onError: (err) => setExportError(err instanceof ApiError ? err.message : str("admin_courses.export_error")),
     });
   };
 
@@ -95,10 +107,10 @@ export function CourseCard({
   if (confirmDel) {
     return (
       <div className="rounded-[10px] border border-line bg-surface p-4">
-        <p className="mb-3 text-sm text-ink">Delete &quot;{c.title}&quot;?</p>
+        <p className="mb-3 text-sm text-ink">{str("admin_courses.delete_confirm", { title: c.title })}</p>
         <div className="flex gap-2">
-          <button onClick={() => deleteCourse.mutate(c.id)} className="rounded-md bg-danger px-3 py-1.5 text-xs font-medium text-white">Delete</button>
-          <button onClick={() => setConfirmDel(false)} className="rounded-md px-3 py-1.5 text-xs text-ink-soft">Cancel</button>
+          <button onClick={() => deleteCourse.mutate(c.id)} className="rounded-md bg-danger px-3 py-1.5 text-xs font-medium text-white">{str("admin_courses.delete")}</button>
+          <button onClick={() => setConfirmDel(false)} className="rounded-md px-3 py-1.5 text-xs text-ink-soft">{str("admin_courses.cancel")}</button>
         </div>
       </div>
     );
@@ -118,21 +130,21 @@ export function CourseCard({
             onChange={(e) => setDraftCategoryId(e.target.value)}
             className="flex-1 rounded-md border border-line px-2 py-1.5 text-xs"
           >
-            <option value="">No category</option>
+            <option value="">{str("admin_courses.no_category_option")}</option>
             {categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
           </select>
           <input
             value={draftDuration}
             onChange={(e) => setDraftDuration(e.target.value)}
-            placeholder="45 min"
+            placeholder={str("admin_courses.duration_placeholder")}
             className="w-[90px] rounded-md border border-line px-2 py-1.5 text-xs"
           />
         </div>
         <div className="flex gap-2">
           <button onClick={saveEdit} disabled={updateCourse.isPending} className="rounded-md bg-primary px-3.5 py-1.5 text-xs font-medium text-white">
-            {updateCourse.isPending ? "Saving…" : "Save"}
+            {updateCourse.isPending ? str("common.saving") : str("common.save")}
           </button>
-          <button onClick={() => setEditing(false)} className="px-3.5 py-1.5 text-xs text-ink-soft">Cancel</button>
+          <button onClick={() => setEditing(false)} className="px-3.5 py-1.5 text-xs text-ink-soft">{str("admin_courses.cancel")}</button>
         </div>
       </div>
     );
@@ -168,7 +180,7 @@ export function CourseCard({
       <div className="p-4">
         <div className="mb-1.5 flex items-center justify-between">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11.5px] text-ink-faint">{c.category_name ?? "Uncategorized"}</span>
+            <span className="text-[11.5px] text-ink-faint">{c.category_name ?? str("admin_courses.uncategorized")}</span>
             {c.rating_average != null && (
               <span className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-ink-faint">
                 <Star size={11} className="fill-amber text-amber" />
@@ -177,38 +189,38 @@ export function CourseCard({
             )}
             {!c.published && (
               <span
-                title="Not visible to any learner yet, even if already assigned — publish it from the Settings tab"
+                title={str("admin_courses.not_visible_tooltip")}
                 className="rounded-full bg-ink-faint/15 px-2 py-0.5 text-[10px] font-medium text-ink-soft"
               >
-                Draft
+                {str("admin_courses.draft_badge")}
               </span>
             )}
           </div>
           <div className="flex items-center gap-0.5">
             <span className="mr-1 text-[11.5px] text-ink-faint">{c.duration_label}</span>
-            <button onClick={(e) => { stop(e); copyShareLink(); }} title="Copy shareable course link" className="rounded p-1 hover:bg-paper">
+            <button onClick={(e) => { stop(e); copyShareLink(); }} title={str("admin_courses.copy_link_tooltip")} className="rounded p-1 hover:bg-paper">
               {linkCopied ? <Check className="h-3.5 w-3.5 text-success" /> : <Link2 className="h-3.5 w-3.5 text-ink-faint" />}
             </button>
             {canManage && (
               <>
                 <button
                   onClick={(e) => { stop(e); duplicate(); }} disabled={duplicateCourse.isPending}
-                  title="Duplicate this course — same modules, restrictions, grading, as a new draft"
+                  title={str("admin_courses.duplicate_tooltip")}
                   className="rounded p-1 hover:bg-paper disabled:opacity-40"
                 >
                   {duplicateCourse.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-faint" /> : <Copy className="h-3.5 w-3.5 text-ink-faint" />}
                 </button>
                 <button
                   onClick={(e) => { stop(e); exportCourseFile(); }} disabled={exportCourse.isPending}
-                  title="Export as a file — to import into another org/environment"
+                  title={str("admin_courses.export_tooltip")}
                   className="rounded p-1 hover:bg-paper disabled:opacity-40"
                 >
                   {exportCourse.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-faint" /> : <Download className="h-3.5 w-3.5 text-ink-faint" />}
                 </button>
-                <button onClick={(e) => { stop(e); setEditing(true); }} title="Edit course" className="rounded p-1 hover:bg-paper">
+                <button onClick={(e) => { stop(e); setEditing(true); }} title={str("admin_courses.edit_tooltip")} className="rounded p-1 hover:bg-paper">
                   <Pencil className="h-3.5 w-3.5 text-ink-faint" />
                 </button>
-                <button onClick={(e) => { stop(e); setConfirmDel(true); }} title="Delete course" className="rounded p-1 hover:bg-paper">
+                <button onClick={(e) => { stop(e); setConfirmDel(true); }} title={str("admin_courses.delete_tooltip")} className="rounded p-1 hover:bg-paper">
                   <Trash2 className="h-3.5 w-3.5 text-danger" />
                 </button>
               </>
@@ -217,22 +229,22 @@ export function CourseCard({
         </div>
         <div className="mb-0.5 font-head text-[15.5px] text-ink">{c.title}</div>
         <div className="mb-2.5 text-[11.5px] text-ink-faint">
-          {c.module_count} module{c.module_count !== 1 ? "s" : ""} · {c.enrolled_count} enrolled
+          {str("admin_courses.modules_enrolled", { modules: c.module_count, enrolled: c.enrolled_count })}
         </div>
         {exportError && <p onClick={stop} className="mb-2 text-[10.5px] text-danger">{exportError}</p>}
         <div className="flex items-center gap-3">
-          <span className="text-[12.5px] font-medium text-ink-soft">Manage</span>
+          <span className="text-[12.5px] font-medium text-ink-soft">{str("admin_courses.manage")}</span>
           {canAssign && (
-            <button onClick={(e) => { stop(e); onAssign(c.id); }} className="text-[12.5px] font-medium text-ink-soft">Assign</button>
+            <button onClick={(e) => { stop(e); onAssign(c.id); }} className="text-[12.5px] font-medium text-ink-soft">{str("admin_courses.assign")}</button>
           )}
           {canPreview && (
             <Link
               href={`/${org}/courses/${c.id}/preview`}
               onClick={stop}
-              title="Walk through this course exactly like a learner would"
+              title={str("admin_courses.view_course_tooltip")}
               className="text-[12.5px] font-medium text-ink-soft"
             >
-              View Course
+              {str("admin_courses.view_course")}
             </Link>
           )}
         </div>
