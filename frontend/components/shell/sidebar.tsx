@@ -236,7 +236,13 @@ export function Sidebar() {
         </div>
       </div>
 
-      <nav className="flex-1 px-3 pt-4">
+      {/* min-h-0 is required alongside flex-1 for the overflow-y-auto
+       * below to actually scroll instead of pushing the sidebar taller
+       * than the viewport — a flex child's default min-height is "auto"
+       * (= its content size), which silently defeats overflow clipping
+       * unless overridden. Needed once the nav list itself gets long
+       * (many roles' items) or "Org Settings"' submenu is expanded. */}
+      <nav className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.15)_transparent]">
         {items.map((item) => {
           const active = pathname.startsWith(item.href);
           // WordPress-admin style: the submenu stays hidden until you're
