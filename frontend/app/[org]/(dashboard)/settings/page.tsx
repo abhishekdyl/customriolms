@@ -9,6 +9,7 @@ import {
   useRequestOrgDeletion, useCancelOrgDeletionRequest,
 } from "@/lib/hooks/use-orgs";
 import { useOrgUIStrings, useUpdateOrgUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
+import { useCurrentUser, useUpdatePreferredLanguage } from "@/lib/hooks/use-auth";
 import type { Org } from "@/lib/types";
 import { API_URL, ApiError } from "@/lib/api-client";
 import { ALL_COUNTRIES } from "@/lib/countries";
@@ -217,6 +218,18 @@ function LanguageCustomisationCard() {
   const [lang, setLang] = useState("en");
   const { data, isLoading } = useOrgUIStrings(lang);
   const update = useUpdateOrgUIStrings();
+  // "Preview in my account" below — this editor's own Language dropdown
+  // only picks which language's override TABLE you're editing (saving
+  // here never changes what any particular viewer sees). What a viewer
+  // actually sees is their own Preferred language (profile page). An
+  // org admin testing this by switching the dropdown above and reloading
+  // keeps seeing English because their OWN account's Preferred language
+  // is still English — not a bug, just easy to mix up with "site
+  // language" — so this button lets them flip their own account's
+  // Preferred language to match, to see the save take effect immediately
+  // without leaving this page.
+  const { data: me } = useCurrentUser();
+  const updateMyLanguage = useUpdatePreferredLanguage();
   const [values, setValues] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
   const [search, setSearch] = useState("");
@@ -265,10 +278,17 @@ function LanguageCustomisationCard() {
         <Languages size={15} className="text-ink-faint" />
         <h2 className="font-head text-[14.5px] text-ink">{heading}</h2>
       </div>
-      <p className="mb-4 text-[12px] text-ink-faint">
+      <p className="mb-1 text-[12px] text-ink-faint">
         Rename main nav labels, page headings, buttons and section labels for your org — per language. Leave a field
         blank to fall back to the default English text. This is separate from the {"{mlang}"} tags used in course/quiz
         content, which every viewer resolves the same way regardless of this setting.
+      </p>
+      <p className="mb-4 text-[12px] text-ink-faint">
+        The <strong>Language</strong> dropdown below only picks which language you&apos;re editing — saving here
+        doesn&apos;t change what you personally see. What each person sees is decided by their own{" "}
+        <strong>Preferred language</strong> (set on their Profile page), independently of anyone else&apos;s. Use the
+        &quot;Preview in my account&quot; button to switch your own Preferred language to whichever one you&apos;re
+        editing, so you can see your changes take effect right away.
       </p>
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
@@ -283,6 +303,21 @@ function LanguageCustomisationCard() {
               <option key={l.code} value={l.code}>{l.label}</option>
             ))}
           </select>
+        </div>
+        <div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={(me?.preferred_language || "en") === lang || updateMyLanguage.isPending}
+            onClick={() => updateMyLanguage.mutate(lang)}
+          >
+            {updateMyLanguage.isPending
+              ? "Switching…"
+              : (me?.preferred_language || "en") === lang
+                ? "This is your current language"
+                : `Preview in my account (switch mine to ${SUPPORTED_LANGUAGES.find((l) => l.code === lang)?.label ?? lang})`}
+          </Button>
         </div>
         <div className="min-w-[200px] flex-1">
           <Label className="mb-1 block text-[11.5px] text-ink-soft">Search strings</Label>
