@@ -6,13 +6,23 @@ import { Award, BarChart3, CheckCircle2, Download, GraduationCap, Users, X } fro
 import { Topbar } from "@/components/shell/topbar";
 import { useReports } from "@/lib/hooks/use-reports";
 import { useTeams } from "@/lib/hooks/use-teams";
-import { useUIString } from "@/lib/hooks/use-ui-strings";
+import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import type { CoursePerformance } from "@/lib/types";
 
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
+
 const RANGE_OPTIONS = [
-  { value: 7, label: "7 days" },
-  { value: 14, label: "14 days" },
-  { value: 30, label: "30 days" },
+  { value: 7, key: "reports.range_7_days" },
+  { value: 14, key: "reports.range_14_days" },
+  { value: 30, key: "reports.range_30_days" },
 ];
 
 function StatCard({ icon: Icon, label, value, sub }: { icon: typeof Users; label: string; value: string; sub?: string }) {
@@ -30,16 +40,16 @@ function StatCard({ icon: Icon, label, value, sub }: { icon: typeof Users; label
 
 /** Tiny dependency-free grouped bar chart for the activity trend — just
  * three CSS-height bars per day, no charting library needed for 7-30 points. */
-function TrendChart({ trend }: { trend: { date: string; modules_completed: number; quiz_attempts: number; certificates_issued: number }[] }) {
+function TrendChart({ trend, str }: { trend: { date: string; modules_completed: number; quiz_attempts: number; certificates_issued: number }[]; str: ReturnType<typeof useStr> }) {
   const max = Math.max(1, ...trend.flatMap((t) => [t.modules_completed, t.quiz_attempts, t.certificates_issued]));
   return (
     <div className="rounded-xl border border-line bg-surface p-4">
       <div className="mb-3 flex items-center justify-between">
-        <p className="text-xs font-medium text-ink-faint">Activity (last {trend.length} days)</p>
+        <p className="text-xs font-medium text-ink-faint">{str("reports.activity_days", { days: trend.length })}</p>
         <div className="flex gap-3 text-[10.5px] text-ink-faint">
-          <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-primary" /> Modules completed</span>
-          <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-500" /> Quiz attempts</span>
-          <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-success" /> Certificates</span>
+          <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-primary" /> {str("reports.modules_completed")}</span>
+          <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-500" /> {str("reports.quiz_attempts")}</span>
+          <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-success" /> {str("reports.certificates")}</span>
         </div>
       </div>
       <div className="flex h-32 items-end gap-1.5 overflow-x-auto">
@@ -58,8 +68,12 @@ function TrendChart({ trend }: { trend: { date: string; modules_completed: numbe
   );
 }
 
-function exportCoursesCsv(courses: CoursePerformance[]) {
-  const header = ["Course", "Published", "Enrolled", "Completed", "Completion %", "Avg grade", "Pass rate %", "Certificates issued"];
+function exportCoursesCsv(courses: CoursePerformance[], str: ReturnType<typeof useStr>) {
+  const header = [
+    str("reports.col_course"), "Published",
+    str("reports.col_enrolled"), str("reports.col_completed"), "Completion %",
+    str("reports.col_avg_grade"), str("reports.col_pass_rate"), str("reports.stat_certificates_issued"),
+  ];
   const rows = courses.map((c) => [
     c.title, c.published ? "Yes" : "Draft", c.enrolled_count, c.completed_count,
     c.completion_pct ?? "", c.avg_grade ?? "", c.pass_rate ?? "", c.certificates_issued,
@@ -90,6 +104,7 @@ export default function ReportsPage() {
   const [days, setDays] = useState(14);
   const pageTitle = useUIString("page.reports_analytics");
   const pageDescription = useUIString("page.reports_description");
+  const str = useStr();
   const { data, isLoading } = useReports(days, teamId);
   const overview = data?.overview;
   const courses = data?.courses ?? [];
@@ -106,9 +121,9 @@ export default function ReportsPage() {
       <div className="flex-1 overflow-auto p-5 md:p-8">
         {teamId && (
           <div className="mb-4 flex items-center gap-2 rounded-md bg-primary-soft px-3 py-2 text-[12.5px] text-ink">
-            Showing just <span className="font-medium">{teamName ?? "this team"}</span>&apos;s report.
+            {str("reports.team_filter_notice", { team: teamName ?? str("reports.this_team") })}
             <button onClick={clearTeamFilter} className="ml-auto flex items-center gap-1 text-primary">
-              <X className="h-3 w-3" /> Clear filter
+              <X className="h-3 w-3" /> {str("reports.clear_filter")}
             </button>
           </div>
         )}
@@ -124,39 +139,39 @@ export default function ReportsPage() {
                   days === r.value ? "border-ink bg-ink text-white" : "border-line text-ink-soft"
                 }`}
               >
-                {r.label}
+                {str(r.key)}
               </button>
             ))}
           </div>
         </div>
 
-        {isLoading && <p className="text-xs text-ink-faint">Loading…</p>}
+        {isLoading && <p className="text-xs text-ink-faint">{str("reports.loading")}</p>}
 
         {overview && (
           <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-            <StatCard icon={Users} label="Learners" value={String(overview.total_learners)} />
-            <StatCard icon={BarChart3} label="Published courses" value={String(overview.total_courses)} />
-            <StatCard icon={CheckCircle2} label="Avg completion" value={`${overview.avg_completion_pct}%`} sub={`${overview.not_started_pct}% not started`} />
-            <StatCard icon={GraduationCap} label="Quiz pass rate" value={overview.quiz_pass_rate === null ? "—" : `${overview.quiz_pass_rate}%`} sub={`${overview.quiz_attempts_total} attempts`} />
-            <StatCard icon={Award} label="Certificates issued" value={String(overview.certificates_issued)} />
+            <StatCard icon={Users} label={str("reports.stat_learners")} value={String(overview.total_learners)} />
+            <StatCard icon={BarChart3} label={str("reports.stat_published_courses")} value={String(overview.total_courses)} />
+            <StatCard icon={CheckCircle2} label={str("reports.stat_avg_completion")} value={`${overview.avg_completion_pct}%`} sub={str("reports.not_started_pct", { pct: overview.not_started_pct })} />
+            <StatCard icon={GraduationCap} label={str("reports.stat_quiz_pass_rate")} value={overview.quiz_pass_rate === null ? "—" : `${overview.quiz_pass_rate}%`} sub={str("reports.attempts_count", { count: overview.quiz_attempts_total })} />
+            <StatCard icon={Award} label={str("reports.stat_certificates_issued")} value={String(overview.certificates_issued)} />
           </div>
         )}
 
         {data && (
           <div className="mb-5">
-            <TrendChart trend={data.trend} />
+            <TrendChart trend={data.trend} str={str} />
           </div>
         )}
 
         <div className="mb-3 flex items-center justify-between">
-          <p className="text-xs font-medium text-ink-faint">Course performance</p>
+          <p className="text-xs font-medium text-ink-faint">{str("reports.course_performance")}</p>
           {courses.length > 0 && (
             <button
               type="button"
-              onClick={() => exportCoursesCsv(courses)}
+              onClick={() => exportCoursesCsv(courses, str)}
               className="flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-[11px] text-ink-soft hover:bg-paper"
             >
-              <Download className="h-3.5 w-3.5" /> Export CSV
+              <Download className="h-3.5 w-3.5" /> {str("reports.export_csv")}
             </button>
           )}
         </div>
@@ -165,23 +180,23 @@ export default function ReportsPage() {
           <table className="w-full text-left text-[12.5px]">
             <thead>
               <tr className="bg-line-soft text-[11px] text-ink-faint">
-                <th className="px-3 py-2 font-medium">Course</th>
-                <th className="px-3 py-2 font-medium">Enrolled</th>
-                <th className="px-3 py-2 font-medium">Completed</th>
-                <th className="px-3 py-2 font-medium">Avg grade</th>
-                <th className="px-3 py-2 font-medium">Pass rate</th>
-                <th className="px-3 py-2 font-medium">Certificates</th>
+                <th className="px-3 py-2 font-medium">{str("reports.col_course")}</th>
+                <th className="px-3 py-2 font-medium">{str("reports.col_enrolled")}</th>
+                <th className="px-3 py-2 font-medium">{str("reports.col_completed")}</th>
+                <th className="px-3 py-2 font-medium">{str("reports.col_avg_grade")}</th>
+                <th className="px-3 py-2 font-medium">{str("reports.col_pass_rate")}</th>
+                <th className="px-3 py-2 font-medium">{str("reports.col_certificates")}</th>
               </tr>
             </thead>
             <tbody>
               {!isLoading && !courses.length && (
-                <tr><td colSpan={6} className="px-3 py-6 text-center text-ink-faint">No courses to report on yet.</td></tr>
+                <tr><td colSpan={6} className="px-3 py-6 text-center text-ink-faint">{str("reports.no_courses")}</td></tr>
               )}
               {courses.map((c) => (
                 <tr key={c.course_id} className="border-t border-line-soft">
                   <td className="px-3 py-2.5 text-ink">
                     {c.title}
-                    {!c.published && <span className="ml-1.5 rounded-full bg-line-soft px-1.5 py-0.5 text-[9.5px] text-ink-faint">Draft</span>}
+                    {!c.published && <span className="ml-1.5 rounded-full bg-line-soft px-1.5 py-0.5 text-[9.5px] text-ink-faint">{str("reports.draft_badge")}</span>}
                   </td>
                   <td className="px-3 py-2.5 text-ink-soft">{c.enrolled_count}</td>
                   <td className="px-3 py-2.5 text-ink-soft">
