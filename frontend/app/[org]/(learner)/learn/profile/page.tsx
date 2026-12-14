@@ -13,14 +13,28 @@ import { useLearnerProfile, useUpdateLearnerProfile } from "@/lib/hooks/use-lear
 import { useMyCustomFields, useUpdateMyCustomFields } from "@/lib/hooks/use-profile-fields";
 import { ALL_COUNTRIES } from "@/lib/countries";
 import { PreferredLanguageCard } from "@/components/shell/preferred-language-card";
-import { useUIString } from "@/lib/hooks/use-ui-strings";
+import { useUIString, useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 
-const ROLE_LABEL: Record<string, string> = {
-  super_admin: "Super Admin",
-  org_admin: "Org Admin",
-  team_lead: "Team Lead",
-  learner: "Learner",
+const ROLE_LABEL_KEY: Record<string, string> = {
+  super_admin: "role.super_admin",
+  org_admin: "role.org_admin",
+  team_lead: "role.team_lead",
+  learner: "role.learner",
 };
+
+// Every renameable/translatable string on this page goes through this
+// local `str()` resolver — same pattern as the other learner pages —
+// rather than a separate useUIString() call per label, since this page
+// has many of them.
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 function Card({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -52,6 +66,7 @@ function DetailsCard() {
   const { data: profile } = useLearnerProfile();
   const update = useUpdateProfile();
   const updateProfile = useUpdateLearnerProfile();
+  const str = useStr();
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [phone, setPhone] = useState("");
@@ -91,7 +106,7 @@ function DetailsCard() {
     e.preventDefault();
     setSaved(false);
     if (!clean) {
-      setLocalError("Please enter your name.");
+      setLocalError(str("learner_profile.name_required_error"));
       return;
     }
     setLocalError(null);
@@ -116,10 +131,10 @@ function DetailsCard() {
   };
 
   return (
-    <Card title="Your details">
+    <Card title={str("learner_profile.details_title")}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <div>
-          <Label htmlFor="name">Full name</Label>
+          <Label htmlFor="name">{str("learner_profile.full_name")}</Label>
           <Input
             id="name"
             value={name}
@@ -130,13 +145,13 @@ function DetailsCard() {
         </div>
 
         <div>
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email">{str("learner_profile.email")}</Label>
           <Input id="email" value={user?.email ?? ""} disabled readOnly className="mt-1.5" />
-          <p className="mt-1 text-[11.5px] text-ink-faint">This is your login. Ask your admin if it needs to change.</p>
+          <p className="mt-1 text-[11.5px] text-ink-faint">{str("learner_profile.email_hint")}</p>
         </div>
 
         <div>
-          <Label htmlFor="username">Username</Label>
+          <Label htmlFor="username">{str("learner_profile.username")}</Label>
           <Input
             id="username"
             value={username}
@@ -147,25 +162,25 @@ function DetailsCard() {
           />
           <p className="mt-1 text-[11.5px] text-ink-faint">
             {org?.allow_custom_username
-              ? "You can log in with this username instead of your email."
-              : "Your organization hasn't turned on custom usernames yet — this mirrors your email."}
+              ? str("learner_profile.username_hint_custom")
+              : str("learner_profile.username_hint_mirrors")}
           </p>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <Label htmlFor="team">Team</Label>
+            <Label htmlFor="team">{str("learner_profile.team")}</Label>
             <Input id="team" value={user?.team_name ?? "—"} disabled readOnly className="mt-1.5" />
           </div>
           <div>
-            <Label htmlFor="role">Role</Label>
-            <Input id="role" value={user ? ROLE_LABEL[user.role] ?? user.role : ""} disabled readOnly className="mt-1.5" />
+            <Label htmlFor="role">{str("learner_profile.role")}</Label>
+            <Input id="role" value={user ? str(ROLE_LABEL_KEY[user.role] ?? "") || user.role : ""} disabled readOnly className="mt-1.5" />
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <Label htmlFor="phone">Phone</Label>
+            <Label htmlFor="phone">{str("learner_profile.phone")}</Label>
             <Input
               id="phone" value={phone} maxLength={30} placeholder="+91 98765 43210"
               onChange={(e) => { setPhone(e.target.value); setSaved(false); setLocalError(null); }}
@@ -173,7 +188,7 @@ function DetailsCard() {
             />
           </div>
           <div>
-            <Label htmlFor="location">Location</Label>
+            <Label htmlFor="location">{str("learner_profile.location")}</Label>
             <Input
               id="location" value={location} maxLength={120} placeholder="e.g. Head Office, Sector 5"
               onChange={(e) => { setLocation(e.target.value); setSaved(false); setLocalError(null); }}
@@ -184,7 +199,7 @@ function DetailsCard() {
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <Label htmlFor="city">City</Label>
+            <Label htmlFor="city">{str("learner_profile.city")}</Label>
             <Input
               id="city" value={city} maxLength={100}
               onChange={(e) => { setCity(e.target.value); setSaved(false); setLocalError(null); }}
@@ -192,26 +207,26 @@ function DetailsCard() {
             />
           </div>
           <div>
-            <Label htmlFor="country">Country</Label>
+            <Label htmlFor="country">{str("learner_profile.country")}</Label>
             <select
               id="country" value={country}
               onChange={(e) => { setCountry(e.target.value); setSaved(false); setLocalError(null); }}
               className="mt-1.5 h-9 w-full rounded-md border border-line-soft bg-surface px-2.5 text-[13px]"
             >
-              <option value="">Select country…</option>
+              <option value="">{str("learner_profile.select_country")}</option>
               {ALL_COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
         </div>
-        <p className="-mt-2 text-[11.5px] text-ink-faint">Some course modules are only available to learners from a specific country.</p>
+        <p className="-mt-2 text-[11.5px] text-ink-faint">{str("learner_profile.country_hint")}</p>
 
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={!dirty || update.isPending || updateProfile.isPending}>
-            {update.isPending || updateProfile.isPending ? "Saving…" : "Save changes"}
+            {update.isPending || updateProfile.isPending ? str("common.saving") : str("common.save_changes")}
           </Button>
-          {saved && !dirty && <Message kind="ok">Saved</Message>}
+          {saved && !dirty && <Message kind="ok">{str("common.saved")}</Message>}
           {(localError || update.isError || updateProfile.isError) && (
-            <Message kind="error">{localError ?? errorText(update.error ?? updateProfile.error, "Couldn’t save. Please try again.")}</Message>
+            <Message kind="error">{localError ?? errorText(update.error ?? updateProfile.error, str("learner_profile.save_generic_error"))}</Message>
           )}
         </div>
       </form>
@@ -222,6 +237,7 @@ function DetailsCard() {
 function CustomFieldsCard() {
   const { data: fields, isLoading } = useMyCustomFields();
   const update = useUpdateMyCustomFields();
+  const str = useStr();
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
 
@@ -255,7 +271,7 @@ function CustomFieldsCard() {
   const missingRequired = fields.find((f) => f.required && !draft[f.shortname]?.trim());
 
   return (
-    <Card title="Additional details" hint="Set by your organization.">
+    <Card title={str("learner_profile.additional_details_title")} hint={str("learner_profile.additional_details_hint")}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         {fields.map((f) => (
           <div key={f.id}>
@@ -277,7 +293,7 @@ function CustomFieldsCard() {
                   checked={draft[f.shortname] === "true"}
                   onChange={(e) => setValue(f.shortname, e.target.checked ? "true" : "false")}
                 />
-                Yes
+                {str("learner_profile.yes")}
               </label>
             ) : f.field_type === "radio" ? (
               <div className="mt-1.5 flex flex-col gap-1.5">
@@ -300,7 +316,7 @@ function CustomFieldsCard() {
                 onChange={(e) => setValue(f.shortname, e.target.value)}
                 className="mt-1.5 h-10 w-full rounded-md border border-line bg-surface px-2.5 text-[13px] outline-none focus-visible:border-primary"
               >
-                <option value="">Select…</option>
+                <option value="">{str("learner_profile.select_placeholder")}</option>
                 {f.options.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
               </select>
             ) : f.field_type === "datetime" ? (
@@ -317,10 +333,10 @@ function CustomFieldsCard() {
 
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={!dirty || update.isPending || !!missingRequired}>
-            {update.isPending ? "Saving…" : "Save changes"}
+            {update.isPending ? str("common.saving") : str("common.save_changes")}
           </Button>
-          {saved && !dirty && <Message kind="ok">Saved</Message>}
-          {update.isError && <Message kind="error">{errorText(update.error, "Couldn’t save. Please try again.")}</Message>}
+          {saved && !dirty && <Message kind="ok">{str("common.saved")}</Message>}
+          {update.isError && <Message kind="error">{errorText(update.error, str("learner_profile.save_generic_error"))}</Message>}
         </div>
       </form>
     </Card>
@@ -329,6 +345,7 @@ function CustomFieldsCard() {
 
 function PasswordCard() {
   const change = useChangePassword({ redirectAfter: false });
+  const str = useStr();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -339,8 +356,8 @@ function PasswordCard() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setDone(false);
-    if (next.length < 8) return setLocalError("New password must be at least 8 characters.");
-    if (next !== confirm) return setLocalError("New passwords don’t match.");
+    if (next.length < 8) return setLocalError(str("learner_profile.password_too_short"));
+    if (next !== confirm) return setLocalError(str("learner_profile.password_mismatch"));
     setLocalError(null);
     change.mutate(
       { current_password: current, new_password: next },
@@ -350,10 +367,10 @@ function PasswordCard() {
 
   const type = show ? "text" : "password";
   return (
-    <Card title="Password" hint="Changing it signs you out on your other devices.">
+    <Card title={str("learner_profile.password_title")} hint={str("learner_profile.password_hint")}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <div>
-          <Label htmlFor="cur">Current password</Label>
+          <Label htmlFor="cur">{str("learner_profile.current_password")}</Label>
           <div className="relative mt-1.5">
             <Lock size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" />
             <Input id="cur" type={type} value={current} onChange={(e) => setCurrent(e.target.value)} className="pl-9 pr-9" autoComplete="current-password" required />
@@ -364,21 +381,21 @@ function PasswordCard() {
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <Label htmlFor="new">New password</Label>
+            <Label htmlFor="new">{str("learner_profile.new_password")}</Label>
             <Input id="new" type={type} value={next} onChange={(e) => setNext(e.target.value)} className="mt-1.5" autoComplete="new-password" minLength={8} required />
           </div>
           <div>
-            <Label htmlFor="confirm">Confirm new password</Label>
+            <Label htmlFor="confirm">{str("learner_profile.confirm_password")}</Label>
             <Input id="confirm" type={type} value={confirm} onChange={(e) => setConfirm(e.target.value)} className="mt-1.5" autoComplete="new-password" minLength={8} required />
           </div>
         </div>
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={change.isPending || !current || !next || !confirm}>
-            {change.isPending ? "Updating…" : "Update password"}
+            {change.isPending ? str("learner_profile.updating") : str("learner_profile.update_password")}
           </Button>
-          {done && <Message kind="ok">Password updated</Message>}
+          {done && <Message kind="ok">{str("learner_profile.password_updated")}</Message>}
           {(localError || change.isError) && (
-            <Message kind="error">{localError ?? errorText(change.error, "Couldn’t update your password.")}</Message>
+            <Message kind="error">{localError ?? errorText(change.error, str("learner_profile.password_update_error"))}</Message>
           )}
         </div>
       </form>
@@ -388,25 +405,26 @@ function PasswordCard() {
 
 function SessionsCard() {
   const logoutAll = useLogoutAll();
+  const str = useStr();
   const [confirming, setConfirming] = useState(false);
   return (
-    <Card title="Devices" hint="Signed in somewhere you don’t recognise, or lost a device? End every session.">
+    <Card title={str("learner_profile.devices_title")} hint={str("learner_profile.devices_hint")}>
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[12.5px] text-ink-soft">Log out everywhere, including here?</span>
+          <span className="text-[12.5px] text-ink-soft">{str("learner_profile.logout_everywhere_confirm")}</span>
           <Button variant="secondary" onClick={() => logoutAll.mutate()} disabled={logoutAll.isPending}>
-            {logoutAll.isPending ? "Logging out…" : "Yes, log out everywhere"}
+            {logoutAll.isPending ? str("learner_profile.logging_out") : str("learner_profile.confirm_logout_everywhere")}
           </Button>
           <button type="button" onClick={() => setConfirming(false)} className="text-[12.5px] text-ink-faint">
-            Cancel
+            {str("learner_profile.cancel")}
           </button>
         </div>
       ) : (
         <Button variant="secondary" onClick={() => setConfirming(true)}>
-          <LogOut size={14} className="mr-2" /> Log out of all devices
+          <LogOut size={14} className="mr-2" /> {str("learner_profile.logout_all_devices")}
         </Button>
       )}
-      {logoutAll.isError && <div className="mt-2"><Message kind="error">Couldn’t log out. Please try again.</Message></div>}
+      {logoutAll.isError && <div className="mt-2"><Message kind="error">{str("learner_profile.logout_error")}</Message></div>}
     </Card>
   );
 }
@@ -415,6 +433,7 @@ export default function ProfilePage() {
   const { data: user } = useCurrentUser();
   const uploadAvatar = useUploadAvatar();
   const pageTitle = useUIString("learner_nav.profile");
+  const str = useStr();
   const initials = user?.full_name?.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase() || "";
 
   const onPickAvatar = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -439,13 +458,13 @@ export default function ProfilePage() {
               <UserIcon size={24} color="#fff" />
             )}
             <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 text-[10px] text-white opacity-0 transition-opacity group-hover:opacity-100">
-              {uploadAvatar.isPending ? "Uploading\u2026" : "Change"}
+              {uploadAvatar.isPending ? str("learner_profile.avatar_uploading") : str("learner_profile.avatar_change")}
             </span>
             <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={onPickAvatar} />
           </label>
           <div className="font-head text-base text-ink">{user?.full_name ?? "\u00A0"}</div>
-          <div className="text-[12.5px] text-ink-faint">{user?.team_name ?? "No team yet"}</div>
-          {uploadAvatar.isError && <p className="mt-1 text-[11.5px] text-danger">Couldn\u2019t upload \u2014 try a smaller image.</p>}
+          <div className="text-[12.5px] text-ink-faint">{user?.team_name ?? str("learner_profile.no_team")}</div>
+          {uploadAvatar.isError && <p className="mt-1 text-[11.5px] text-danger">{str("learner_profile.avatar_error")}</p>}
         </div>
 
         <DetailsCard />

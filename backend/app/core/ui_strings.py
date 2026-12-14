@@ -310,6 +310,86 @@ UI_STRINGS: list[UIString] = [
     UIString("payment_status.pending", "Learner Payments", "Pending"),
     UIString("payment_status.paid", "Learner Payments", "Paid"),
     UIString("payment_status.failed", "Learner Payments", "Failed"),
+
+    # Common save/role labels shared across every profile-style card
+    UIString("common.save", "Common (learner)", "Save"),
+    UIString("common.save_changes", "Common (learner)", "Save changes"),
+    UIString("common.saving", "Common (learner)", "Saving…"),
+    UIString("common.saved", "Common (learner)", "Saved"),
+    UIString("role.super_admin", "Common (learner)", "Super Admin"),
+    UIString("role.org_admin", "Common (learner)", "Org Admin"),
+    UIString("role.team_lead", "Common (learner)", "Team Lead"),
+    UIString("role.learner", "Common (learner)", "Learner"),
+
+    # Preferred language card (components/shell/preferred-language-card.tsx)
+    # — shared by the learner's own profile page and every other role's
+    # (components/shell/profile-fields-page.tsx), so translating this
+    # section benefits every role, not just learners.
+    UIString("preferred_language.heading", "Preferred Language", "Preferred language"),
+    UIString(
+        "preferred_language.description", "Preferred Language",
+        "Which language your menus, page headings and buttons show in — wherever your organization has "
+        "customised them. This is separate from course and quiz content languages, which you switch "
+        "per-quiz instead.",
+    ),
+    UIString("preferred_language.language_label", "Preferred Language", "Language"),
+    UIString("preferred_language.save_error", "Preferred Language", "Couldn't save — try again."),
+    UIString("preferred_language.saved", "Preferred Language", "Saved."),
+
+    # Learner Profile (learn/profile/page.tsx)
+    UIString("learner_profile.no_team", "Learner Profile", "No team yet"),
+    UIString("learner_profile.avatar_change", "Learner Profile", "Change"),
+    UIString("learner_profile.avatar_uploading", "Learner Profile", "Uploading…"),
+    UIString("learner_profile.avatar_error", "Learner Profile", "Couldn't upload — try a smaller image."),
+    UIString("learner_profile.details_title", "Learner Profile", "Your details"),
+    UIString("learner_profile.full_name", "Learner Profile", "Full name"),
+    UIString("learner_profile.email", "Learner Profile", "Email"),
+    UIString("learner_profile.email_hint", "Learner Profile", "This is your login. Ask your admin if it needs to change."),
+    UIString("learner_profile.username", "Learner Profile", "Username"),
+    UIString("learner_profile.username_hint_custom", "Learner Profile", "You can log in with this username instead of your email."),
+    UIString(
+        "learner_profile.username_hint_mirrors", "Learner Profile",
+        "Your organization hasn't turned on custom usernames yet — this mirrors your email.",
+    ),
+    UIString("learner_profile.team", "Learner Profile", "Team"),
+    UIString("learner_profile.role", "Learner Profile", "Role"),
+    UIString("learner_profile.phone", "Learner Profile", "Phone"),
+    UIString("learner_profile.location", "Learner Profile", "Location"),
+    UIString("learner_profile.city", "Learner Profile", "City"),
+    UIString("learner_profile.country", "Learner Profile", "Country"),
+    UIString("learner_profile.select_country", "Learner Profile", "Select country…"),
+    UIString(
+        "learner_profile.country_hint", "Learner Profile",
+        "Some course modules are only available to learners from a specific country.",
+    ),
+    UIString("learner_profile.name_required_error", "Learner Profile", "Please enter your name."),
+    UIString("learner_profile.save_generic_error", "Learner Profile", "Couldn't save. Please try again."),
+    UIString("learner_profile.additional_details_title", "Learner Profile", "Additional details"),
+    UIString("learner_profile.additional_details_hint", "Learner Profile", "Set by your organization."),
+    UIString("learner_profile.yes", "Learner Profile", "Yes"),
+    UIString("learner_profile.select_placeholder", "Learner Profile", "Select…"),
+    UIString("learner_profile.password_title", "Learner Profile", "Password"),
+    UIString("learner_profile.password_hint", "Learner Profile", "Changing it signs you out on your other devices."),
+    UIString("learner_profile.current_password", "Learner Profile", "Current password"),
+    UIString("learner_profile.new_password", "Learner Profile", "New password"),
+    UIString("learner_profile.confirm_password", "Learner Profile", "Confirm new password"),
+    UIString("learner_profile.updating", "Learner Profile", "Updating…"),
+    UIString("learner_profile.update_password", "Learner Profile", "Update password"),
+    UIString("learner_profile.password_updated", "Learner Profile", "Password updated"),
+    UIString("learner_profile.password_too_short", "Learner Profile", "New password must be at least 8 characters."),
+    UIString("learner_profile.password_mismatch", "Learner Profile", "New passwords don't match."),
+    UIString("learner_profile.password_update_error", "Learner Profile", "Couldn't update your password."),
+    UIString("learner_profile.devices_title", "Learner Profile", "Devices"),
+    UIString(
+        "learner_profile.devices_hint", "Learner Profile",
+        "Signed in somewhere you don't recognise, or lost a device? End every session.",
+    ),
+    UIString("learner_profile.logout_everywhere_confirm", "Learner Profile", "Log out everywhere, including here?"),
+    UIString("learner_profile.logging_out", "Learner Profile", "Logging out…"),
+    UIString("learner_profile.confirm_logout_everywhere", "Learner Profile", "Yes, log out everywhere"),
+    UIString("learner_profile.cancel", "Learner Profile", "Cancel"),
+    UIString("learner_profile.logout_all_devices", "Learner Profile", "Log out of all devices"),
+    UIString("learner_profile.logout_error", "Learner Profile", "Couldn't log out. Please try again."),
 ]
 
 UI_STRING_DEFAULTS: dict[str, str] = {s.key: s.default for s in UI_STRINGS}

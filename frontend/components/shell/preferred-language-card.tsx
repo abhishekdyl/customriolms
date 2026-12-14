@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api-client";
 import { useCurrentUser, useUpdatePreferredLanguage } from "@/lib/hooks/use-auth";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 import { SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE_CODE } from "@/lib/languages";
 
 /**
@@ -21,6 +22,13 @@ export function PreferredLanguageCard() {
   const update = useUpdatePreferredLanguage();
   const [lang, setLang] = useState(DEFAULT_LANGUAGE_CODE);
   const [saved, setSaved] = useState(false);
+  const heading = useUIString("preferred_language.heading");
+  const description = useUIString("preferred_language.description");
+  const languageLabel = useUIString("preferred_language.language_label");
+  const savedText = useUIString("preferred_language.saved");
+  const savingText = useUIString("common.saving");
+  const saveText = useUIString("common.save");
+  const saveErrorText = useUIString("preferred_language.save_error");
 
   useEffect(() => {
     if (user) setLang(user.preferred_language || DEFAULT_LANGUAGE_CODE);
@@ -41,14 +49,11 @@ export function PreferredLanguageCard() {
     <form onSubmit={submit} className="mb-6 flex flex-col gap-3 rounded-[14px] border border-line bg-surface p-6">
       <div className="flex items-center gap-2">
         <Languages size={15} className="text-ink-faint" />
-        <h2 className="font-head text-[14.5px] text-ink">Preferred language</h2>
+        <h2 className="font-head text-[14.5px] text-ink">{heading}</h2>
       </div>
-      <p className="-mt-1 text-[12px] text-ink-faint">
-        Which language your menus, page headings and buttons show in — wherever your organization has customised
-        them. This is separate from course and quiz content languages, which you switch per-quiz instead.
-      </p>
+      <p className="-mt-1 text-[12px] text-ink-faint">{description}</p>
       <div className="max-w-[260px]">
-        <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">Language</Label>
+        <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">{languageLabel}</Label>
         <select
           value={lang}
           onChange={(e) => { setLang(e.target.value); setSaved(false); }}
@@ -61,14 +66,14 @@ export function PreferredLanguageCard() {
       </div>
       {update.isError && (
         <p className="text-[12.5px] text-danger">
-          {update.error instanceof ApiError ? update.error.message : "Couldn't save — try again."}
+          {update.error instanceof ApiError ? update.error.message : saveErrorText}
         </p>
       )}
       <div className="flex items-center gap-3 border-t border-line-soft pt-4">
         <Button type="submit" disabled={!dirty || update.isPending}>
-          {update.isPending ? "Saving…" : "Save"}
+          {update.isPending ? savingText : saveText}
         </Button>
-        {saved && !update.isError && <span className="text-xs text-success">Saved.</span>}
+        {saved && !update.isError && <span className="text-xs text-success">{savedText}</span>}
       </div>
     </form>
   );
