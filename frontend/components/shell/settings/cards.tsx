@@ -323,9 +323,6 @@ export function LiveClassesCredentialsCard({ org }: { org: Org }) {
  * lib/ui-strings.ts) without this component changing. */
 export function LanguageCustomisationCard() {
   const heading = useUIString("settings.language_customisation");
-  const [lang, setLang] = useState("en");
-  const { data, isLoading } = useOrgUIStrings(lang);
-  const update = useUpdateOrgUIStrings();
   // "Preview in my account" below — this editor's own Language dropdown
   // only picks which language's override TABLE you're editing (saving
   // here never changes what any particular viewer sees). What a viewer
@@ -337,6 +334,25 @@ export function LanguageCustomisationCard() {
   // Preferred language to match, to see the save take effect immediately
   // without leaving this page.
   const { data: me } = useCurrentUser();
+  // The dropdown's own starting point — defaults to whatever language
+  // THIS viewer is already seeing the app in (their own Preferred
+  // language), not a hardcoded "English", so an admin whose own account
+  // is set to Hindi opens this editor and immediately sees "Hindi"
+  // selected with Hindi content below, instead of it resetting to
+  // English on every reload/navigation until they manually re-pick
+  // Hindi from the dropdown. Only seeds ONCE, the first time `me` loads
+  // — after that the admin is free to switch languages here to edit a
+  // different one without this snapping back.
+  const [lang, setLang] = useState("en");
+  const [langSeeded, setLangSeeded] = useState(false);
+  useEffect(() => {
+    if (!langSeeded && me) {
+      setLang(me.preferred_language || "en");
+      setLangSeeded(true);
+    }
+  }, [me, langSeeded]);
+  const { data, isLoading } = useOrgUIStrings(lang);
+  const update = useUpdateOrgUIStrings();
   const updateMyLanguage = useUpdatePreferredLanguage();
   const [values, setValues] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
