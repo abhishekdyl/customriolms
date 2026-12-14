@@ -105,7 +105,11 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
   };
   // Language Customisation (see lib/ui-strings.ts) for this page's own
   // stat-tile labels and Settings-tab section headers.
-  const str = (key: string) => resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+  const str = (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
   // Who may change a Participants row's Teacher/Learner label — same
   // population as canModerateReviews (mirrors the backend's
   // can_manage_participant_roles).
@@ -270,10 +274,10 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
   const coverDirty = pendingCoverFile !== null || pendingCoverRemoved;
 
   const saveSettings = async () => {
-    if (!settingsDraft.title.trim()) { setSettingsError("Course name can't be empty."); return; }
-    if (!settingsDraft.opens_at) { setSettingsError("Pick an open/create date."); return; }
+    if (!settingsDraft.title.trim()) { setSettingsError(str("course.course_name_empty_error")); return; }
+    if (!settingsDraft.opens_at) { setSettingsError(str("course.pick_open_date_error")); return; }
     if (settingsDraft.closes_at && settingsDraft.closes_at <= settingsDraft.opens_at) {
-      setSettingsError("Close date must be after the open date.");
+      setSettingsError(str("admin_courses.close_after_open_error"));
       return;
     }
     setSettingsError(null);
@@ -301,7 +305,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
       setSettingsSaved(true);
       setTimeout(() => setSettingsSaved(false), 2000);
     } catch (err) {
-      setSettingsError(err instanceof ApiError ? err.message : "Couldn't save — try again.");
+      setSettingsError(err instanceof ApiError ? err.message : str("profile_common.save_generic_error"));
     }
   };
 
@@ -309,7 +313,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
     setRulesError(null);
     updateCourse.mutate(rulesDraft, {
       onSuccess: () => { setRulesSaved(true); setTimeout(() => setRulesSaved(false), 2000); },
-      onError: (err) => setRulesError(err instanceof ApiError ? err.message : "Couldn't save — try again."),
+      onError: (err) => setRulesError(err instanceof ApiError ? err.message : str("profile_common.save_generic_error")),
     });
   };
 
@@ -384,7 +388,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
   return (
     <div className="p-8 max-w-3xl">
       <Link href={`/${org}/courses`} className="mb-5 inline-flex items-center gap-1.5 text-xs text-ink-soft">
-        <ArrowLeft className="h-3.5 w-3.5" /> Courses
+        <ArrowLeft className="h-3.5 w-3.5" /> {str("course.breadcrumb_courses")}
       </Link>
 
       <div className="mb-1 flex items-start justify-between gap-3">
@@ -394,16 +398,16 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
         <div className="flex flex-shrink-0 items-center gap-2">
           <Link
             href={`/${org}/courses/${id}/preview`}
-            title="Walk through this course exactly like a learner would — module completion, quizzes, locks, certificates — without needing to be assigned. Your own progress never affects any real learner's gradebook or leaderboard."
+            title={str("course.view_course_tooltip_full")}
             className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-[11.5px] font-medium text-ink-soft"
           >
-            <Eye className="h-3.5 w-3.5" /> View Course
+            <Eye className="h-3.5 w-3.5" /> {str("admin_courses.view_course")}
           </Link>
           <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5">
             <div className="text-right">
-              <p className="text-[11px] font-medium text-ink">{course.published ? "Published" : "Draft"}</p>
+              <p className="text-[11px] font-medium text-ink">{course.published ? str("course.status_published") : str("course.status_draft")}</p>
               <p className="text-[10px] text-ink-faint">
-                {course.published ? "Visible to assigned learners" : "Hidden from every learner"}
+                {course.published ? str("course.visible_to_assigned") : str("course.hidden_from_all")}
               </p>
             </div>
             <Switch
@@ -416,7 +420,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
 
       {isClosed(course.closes_at) && (
         <p className="mb-3 flex items-center gap-1.5 text-xs text-danger">
-          <Lock className="h-3.5 w-3.5" /> This course closed on {new Date(course.closes_at!).toLocaleDateString()} — no new assignments or learner progress.
+          <Lock className="h-3.5 w-3.5" /> {str("course.closed_notice", { date: new Date(course.closes_at!).toLocaleDateString() })}
         </p>
       )}
 
@@ -464,17 +468,21 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
             <p className="mb-1 text-xs font-medium text-ink-faint">{str("course.completes_when_heading")}</p>
             <p className="text-[12.5px] text-ink">
               {course.completion_module_ids.length > 0
-                ? `${course.completion_mode === "any" ? "Any one" : "All"} of ${course.completion_module_ids.length} selected module(s) ${course.completion_mode === "any" ? "is" : "are"} done`
-                : "Every module in the course is done"}
-              {course.sequential_unlock && " · modules unlock one at a time, in order"}
+                ? str("course.completes_selected_summary", {
+                    mode: course.completion_mode === "any" ? str("course.completes_mode_any") : str("course.completes_mode_all"),
+                    count: course.completion_module_ids.length,
+                    verb: course.completion_mode === "any" ? str("course.completes_is") : str("course.completes_are"),
+                  })
+                : str("course.completes_every_module")}
+              {course.sequential_unlock && ` ${str("course.sequential_unlock_note")}`}
             </p>
-            <p className="mt-1 text-[11px] text-ink-faint">Change this under the More tab.</p>
+            <p className="mt-1 text-[11px] text-ink-faint">{str("course.change_under_more_tab")}</p>
           </div>
 
           {/* Section 3 — the module list itself: add, reorder, edit, delete. */}
           <div id="course-section-modules" className="course-section course-section-modules">
             <div className="mb-3 flex items-center justify-between">
-              <span className="font-head text-sm text-ink">Modules ({modules.length})</span>
+              <span className="font-head text-sm text-ink">{str("course.modules_heading", { count: modules.length })}</span>
             </div>
 
             <div className="mb-4 flex flex-col gap-2">
@@ -491,7 +499,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                       allModules={modules}
                       groups={groups ?? []}
                       onChange={(patch) => patchModule(m.id, patch)}
-                      onDelete={() => { if (confirm("Remove this module?")) deleteModule.mutate(m.id); }}
+                      onDelete={() => { if (confirm(str("course.remove_module_confirm"))) deleteModule.mutate(m.id); }}
                       isDirty={dirtyIds.has(m.id)}
                       saving={savingId === m.id}
                       onSave={() => saveModule(m.id)}
@@ -513,7 +521,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
               }}
               className="flex gap-2"
             >
-              <Input placeholder="New module title" value={newModuleTitle} onChange={(e) => setNewModuleTitle(e.target.value)} />
+              <Input placeholder={str("course.new_module_placeholder")} value={newModuleTitle} onChange={(e) => setNewModuleTitle(e.target.value)} />
               <select
                 value={newModuleType}
                 onChange={(e) => setNewModuleType(e.target.value as keyof typeof MODULE_TYPE_LABEL)}
@@ -534,35 +542,35 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
               <p className="text-xs font-medium text-ink-faint">{str("course.final_step_certificate_heading")}</p>
             </div>
             <div className="mb-3 flex items-center justify-between">
-              <span className="text-sm text-ink">Issue a certificate when the course is completed</span>
+              <span className="text-sm text-ink">{str("course.issue_cert_label")}</span>
               <Switch checked={course.certificate_enabled} onCheckedChange={(v) => updateCourse.mutate({ certificate_enabled: v })} />
             </div>
             {course.certificate_enabled && (
               <div className="mb-3 grid grid-cols-2 gap-2">
                 <div>
-                  <p className="mb-1 text-[10.5px] text-ink-faint">Template</p>
+                  <p className="mb-1 text-[10.5px] text-ink-faint">{str("course.cert_template_label")}</p>
                   <select
                     value={course.certificate_template_id ?? ""}
                     onChange={(e) => updateCourse.mutate({ certificate_template_id: e.target.value || null })}
                     className="w-full rounded-md border border-line px-2 py-1.5 text-xs"
                   >
-                    <option value="">Select…</option>
+                    <option value="">{str("course.cert_select_placeholder")}</option>
                     {certTemplates?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                   </select>
                 </div>
                 <div>
-                  <p className="mb-1 text-[10.5px] text-ink-faint">Certification name</p>
+                  <p className="mb-1 text-[10.5px] text-ink-faint">{str("course.cert_name_label")}</p>
                   <Input defaultValue={course.certificate_name ?? course.title} onBlur={(e) => updateCourse.mutate({ certificate_name: e.target.value })} className="h-7 text-xs" />
                 </div>
               </div>
             )}
             <p className="mb-3 text-[11px] text-ink-faint">
-              A learner only sees this on their Progress page once every required module is done — never before.
+              {str("course.cert_learner_sees_note")}
             </p>
 
             {(badges?.length ?? 0) > 0 && (
               <div className="border-t border-line-soft pt-3">
-                <p className="mb-1.5 text-[11px] text-ink-soft">Badge on completing this course</p>
+                <p className="mb-1.5 text-[11px] text-ink-soft">{str("course.badge_on_completion_label")}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {badges!.map((b) => {
                     const active = course.badge_ids.includes(b.id);
@@ -590,44 +598,43 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
             <p className="mb-3 text-xs font-medium text-ink-faint">{str("course.settings_section_details")}</p>
 
             <div className="mb-3">
-              <p className="mb-1 text-[10.5px] text-ink-faint">Course name</p>
+              <p className="mb-1 text-[10.5px] text-ink-faint">{str("course.course_name_label")}</p>
               <Input value={settingsDraft.title} onChange={(e) => setSettingsDraft((d) => ({ ...d, title: e.target.value }))} />
             </div>
 
             <div className="mb-3">
-              <p className="mb-1 text-[10.5px] text-ink-faint">Description</p>
+              <p className="mb-1 text-[10.5px] text-ink-faint">{str("course.description_label")}</p>
               <textarea
                 value={settingsDraft.description}
                 onChange={(e) => setSettingsDraft((d) => ({ ...d, description: e.target.value }))}
-                placeholder="What's this course about?"
+                placeholder={str("course.description_placeholder")}
                 className="w-full resize-none rounded-lg border border-line bg-surface p-2.5 text-sm text-ink outline-none focus-visible:border-primary"
                 rows={3}
               />
             </div>
 
             <div>
-              <p className="mb-1 text-[10.5px] text-ink-faint">Category</p>
+              <p className="mb-1 text-[10.5px] text-ink-faint">{str("course.category_label")}</p>
               <select
                 value={settingsDraft.category_id}
                 onChange={(e) => setSettingsDraft((d) => ({ ...d, category_id: e.target.value }))}
                 className="h-9 w-full rounded-lg border border-line bg-surface px-2.5 text-sm outline-none focus-visible:border-primary"
               >
-                <option value="">No category</option>
+                <option value="">{str("admin_courses.no_category_option")}</option>
                 {categories?.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
               </select>
             </div>
             <p className="mt-3 text-[11px] text-ink-faint">
-              This course's Instructor(s) are set from the Participants tab, not here — see the Instructor/Learner
-              toggle next to each person's name.
+              {str("course.instructor_set_note")}
             </p>
           </div>
 
           <div className="rounded-xl border border-line bg-surface p-4">
             <p className="mb-3 text-xs font-medium text-ink-faint">{str("course.settings_section_cover_image")}</p>
             <p className="mb-3 text-[11px] text-ink-faint">
-              Choose or remove an image, then click Save below — nothing is uploaded or deleted until you do.
+              {str("course.cover_choose_note")}
             </p>
             {(() => {
               const displayUrl = pendingCoverRemoved ? null : (pendingCoverPreviewUrl ?? course.cover_image_url);
@@ -639,11 +646,11 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                     variant="secondary" size="sm"
                     onClick={() => { setPendingCoverRemoved(true); setPendingCoverFile(null); }}
                   >
-                    <X className="h-3.5 w-3.5" /> Remove
+                    <X className="h-3.5 w-3.5" /> {str("course.remove_button")}
                   </Button>
                 </div>
               ) : (
-                <p className="mb-3 text-[11px] text-ink-faint">No cover image yet — shown on the course card and preview.</p>
+                <p className="mb-3 text-[11px] text-ink-faint">{str("course.no_cover_note")}</p>
               );
             })()}
             <input
@@ -656,16 +663,16 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
             />
             <Button variant="secondary" size="sm" onClick={() => coverInputRef.current?.click()}>
               <ImagePlus className="h-3.5 w-3.5" />
-              {pendingCoverRemoved || !course.cover_image_url ? "Upload image" : "Replace image"}
+              {pendingCoverRemoved || !course.cover_image_url ? str("course.upload_image_button") : str("course.replace_image_button")}
             </Button>
-            {coverDirty && <p className="mt-2 text-[11px] text-amber">Not saved yet — click Save below to apply.</p>}
+            {coverDirty && <p className="mt-2 text-[11px] text-amber">{str("course.cover_not_saved_note")}</p>}
           </div>
 
           <div className="rounded-xl border border-line bg-surface p-4">
             <p className="mb-3 text-xs font-medium text-ink-faint">{str("course.settings_section_dates")}</p>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <p className="mb-1 text-[10.5px] text-ink-faint">Opens / create date *</p>
+                <p className="mb-1 text-[10.5px] text-ink-faint">{str("course.opens_date_label")}</p>
                 <input
                   type="datetime-local"
                   value={settingsDraft.opens_at}
@@ -675,7 +682,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                 />
               </div>
               <div>
-                <p className="mb-1 text-[10.5px] text-ink-faint">Closes (optional)</p>
+                <p className="mb-1 text-[10.5px] text-ink-faint">{str("course.closes_date_label")}</p>
                 <input
                   type="datetime-local"
                   value={settingsDraft.closes_at}
@@ -686,7 +693,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
               </div>
             </div>
             <p className="mt-2 text-[11px] text-ink-faint">
-              The open date can&apos;t be in the past, and a close date (if set) must be later than it.
+              {str("course.date_rule_note")}
             </p>
           </div>
 
@@ -710,22 +717,22 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
               <p className="text-xs font-medium text-ink-faint">
                 {str("course.stat_enrolled_learners")} {enrolled ? `(${enrolled.length})` : ""}
               </p>
-              <p className="text-[10.5px] text-ink-faint">Click a due date to set a personal one for that learner · * = personal override</p>
+              <p className="text-[10.5px] text-ink-faint">{str("course.due_date_hint")}</p>
             </div>
             <div className="flex items-center gap-2">
               {canManageParticipantRoles && (
                 <Button size="sm" variant="secondary" onClick={() => setNotifying(true)}>
-                  <MessageCircle className="h-3.5 w-3.5" /> Notify via WhatsApp
+                  <MessageCircle className="h-3.5 w-3.5" /> {str("course.notify_whatsapp_button")}
                 </Button>
               )}
               <Button size="sm" variant="secondary" onClick={() => setAssigning(true)}>
-                <Users className="h-3.5 w-3.5" /> Assign ({course.assigned_team_count} teams)
+                <Users className="h-3.5 w-3.5" /> {str("course.assign_teams_button", { count: course.assigned_team_count })}
               </Button>
             </div>
           </div>
-          {enrolledLoading && <p className="text-xs text-ink-faint">Loading…</p>}
+          {enrolledLoading && <p className="text-xs text-ink-faint">{str("common.loading")}</p>}
           {!enrolledLoading && (enrolled?.length ?? 0) === 0 && (
-            <p className="text-xs text-ink-faint">No one's enrolled yet — assign a team or a learner above.</p>
+            <p className="text-xs text-ink-faint">{str("course.no_one_enrolled")}</p>
           )}
           {(enrolled?.length ?? 0) > 0 && (
             <div className="flex flex-col divide-y divide-line-soft">
@@ -759,8 +766,8 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                                     draft === "teacher" ? "bg-primary-soft text-primary" : "bg-line-soft text-ink-faint"
                                   }`}
                                 >
-                                  <option value="learner">Learner</option>
-                                  <option value="teacher">Instructor</option>
+                                  <option value="learner">{str("course.role_learner")}</option>
+                                  <option value="teacher">{str("course.role_instructor")}</option>
                                 </select>
                                 <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-2.5 w-2.5 -translate-y-1/2 opacity-60" />
                               </div>
@@ -776,7 +783,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                                   }
                                   className="flex-shrink-0 rounded-full bg-primary px-2 py-0.5 text-[9.5px] font-medium text-white disabled:opacity-60"
                                 >
-                                  {saving ? "Saving…" : "Save"}
+                                  {saving ? str("common.saving") : str("common.save")}
                                 </button>
                               )}
                             </>
@@ -788,19 +795,19 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                             e.as_role === "teacher" ? "bg-primary-soft text-primary" : "bg-line-soft text-ink-faint"
                           }`}
                         >
-                          {e.as_role === "teacher" ? "Instructor" : "Learner"}
+                          {e.as_role === "teacher" ? str("course.role_instructor") : str("course.role_learner")}
                         </span>
                       )}
                     </div>
                     <p className="truncate text-[11px] text-ink-faint">
                       {e.email} ·{" "}
                       {e.via === "team"
-                        ? (e.team_name ?? "via team")
+                        ? (e.team_name ?? str("course.via_team_fallback"))
                         : e.via === "admin"
-                          ? "Org Admin"
+                          ? str("course.via_org_admin")
                           : e.via === "teacher"
-                            ? "Course Instructor"
-                            : "assigned directly"}
+                            ? str("course.via_course_instructor")
+                            : str("course.via_assigned_directly")}
                     </p>
                     {e.group_names.length > 0 && (
                       <div className="mt-0.5 flex flex-wrap gap-1">
@@ -839,7 +846,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                             className="text-[10.5px] text-ink-faint underline"
                             onClick={() => { setDueOverride.mutate({ userId: e.user_id, dueAt: null }); setEditingDueFor(null); }}
                           >
-                            Reset
+                            {str("course.reset_button")}
                           </button>
                         )}
                       </div>
@@ -850,13 +857,13 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                         className="text-[11px] text-ink-faint underline-offset-2 hover:text-ink-soft hover:underline"
                         title={e.due_overridden ? "Personal due date (overridden) — click to change" : "Course default due date — click to set a personal one"}
                       >
-                        {e.due_at ? new Date(e.due_at).toLocaleDateString() : "No due date"}
+                        {e.due_at ? new Date(e.due_at).toLocaleDateString() : str("course.no_due_date")}
                         {e.due_overridden && " *"}
                       </button>
                     )}
                     <span className="text-xs text-ink-soft">{e.progress_pct}%</span>
                     {e.completed && (
-                      <span className="rounded-full bg-success-soft px-2 py-0.5 text-[10.5px] text-success">Done</span>
+                      <span className="rounded-full bg-success-soft px-2 py-0.5 text-[10.5px] text-success">{str("course.done_badge")}</span>
                     )}
                   </div>
                 </div>
@@ -896,15 +903,15 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                   }))}
                   className="text-[11px] text-primary"
                 >
-                  {rulesDraft.completion_module_ids.length === modules.length ? "Select none" : "Select all"}
+                  {rulesDraft.completion_module_ids.length === modules.length ? str("course.select_none") : str("course.select_all")}
                 </button>
               )}
             </div>
 
             <p className="mb-1.5 text-[10.5px] text-ink-faint">
-              Condition: Activity completion — choose which modules the course completes on.
+              {str("course.condition_note")}
             </p>
-            {modules.length === 0 && <p className="text-xs text-ink-faint">Add modules under the Course tab first.</p>}
+            {modules.length === 0 && <p className="text-xs text-ink-faint">{str("course.add_modules_first_note")}</p>}
             <div className="mb-3 flex flex-col gap-1.5">
               {modules.map((m) => {
                 const checked = rulesDraft.completion_module_ids.includes(m.id);
@@ -927,37 +934,36 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
               })}
             </div>
             <p className="mb-3 text-[11px] text-ink-faint">
-              Leaving every module unchecked means the course completes once all of them are done.
+              {str("course.unchecked_note")}
             </p>
 
             {rulesDraft.completion_module_ids.length > 0 && (
               <div className="mb-3 flex items-center gap-2 border-t border-line-soft pt-3">
-                <p className="text-xs text-ink">Condition requires:</p>
+                <p className="text-xs text-ink">{str("course.condition_requires_label")}</p>
                 <select
                   value={rulesDraft.completion_mode}
                   onChange={(e) => setRulesDraft((d) => ({ ...d, completion_mode: e.target.value as "all" | "any" }))}
                   className="h-8 rounded-md border border-line bg-surface px-2 text-xs outline-none focus-visible:border-primary"
                 >
-                  <option value="all">ALL selected modules to be completed</option>
-                  <option value="any">ANY selected module to be completed</option>
+                  <option value="all">{str("course.mode_all_option")}</option>
+                  <option value="any">{str("course.mode_any_option")}</option>
                 </select>
               </div>
             )}
 
             <div className="flex items-center justify-between border-t border-line-soft pt-3">
               <div>
-                <span className="text-sm text-ink">Lock modules in order</span>
-                <p className="text-[11px] text-ink-faint">A learner must finish each module before the next one (by the order under the Course tab) unlocks.</p>
+                <span className="text-sm text-ink">{str("course.lock_modules_label")}</span>
+                <p className="text-[11px] text-ink-faint">{str("course.lock_modules_note")}</p>
               </div>
               <Switch checked={rulesDraft.sequential_unlock} onCheckedChange={(v) => setRulesDraft((d) => ({ ...d, sequential_unlock: v }))} />
             </div>
 
             <div className="flex items-center justify-between border-t border-line-soft pt-3">
               <div>
-                <span className="text-sm text-ink">Gradebook pass mark</span>
+                <span className="text-sm text-ink">{str("course.pass_mark_label")}</span>
                 <p className="text-[11px] text-ink-faint">
-                  The weighted course grade (Grades tab) must reach this to show as Passed. Set a module&apos;s own
-                  weight under its editor on the Course tab.
+                  {str("course.pass_mark_note")}
                 </p>
               </div>
               <div className="flex items-center gap-1.5">
@@ -972,13 +978,12 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
             </div>
 
             <div className="border-t border-line-soft pt-3">
-              <span className="text-sm text-ink">Prerequisite courses</span>
+              <span className="text-sm text-ink">{str("course.prerequisite_label")}</span>
               <p className="mb-2 mt-0.5 text-[11px] text-ink-faint">
-                A learner can&apos;t start this course until every course picked here is 100% complete. They&apos;ll
-                see it on their course list, locked, with the reason shown.
+                {str("course.prerequisite_note")}
               </p>
               {(allCourses ?? []).filter((c) => c.id !== id).length === 0 ? (
-                <p className="text-xs text-ink-faint">No other courses in this organization yet.</p>
+                <p className="text-xs text-ink-faint">{str("course.no_other_courses")}</p>
               ) : (
                 <div className="flex flex-col gap-1.5">
                   {(allCourses ?? []).filter((c) => c.id !== id).map((c) => {
@@ -1019,16 +1024,14 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
           <div className="rounded-xl border border-line bg-surface p-4">
             <p className="mb-1 text-xs font-medium text-ink-faint">{str("course.copy_move_heading")}</p>
             <p className="mb-3 text-[11.5px] text-ink-faint">
-              Duplicate makes an exact copy here (same modules, restrictions, grading, real files) as a new draft —
-              good for a new category or cohort. Export downloads its configuration as a file for another
-              org/environment; real files aren&apos;t included there, so re-upload them after importing.
+              {str("course.duplicate_move_note")}
             </p>
             <div className="flex gap-2">
               <Button
                 variant="secondary" disabled={duplicateCourse.isPending}
                 onClick={() => duplicateCourse.mutate({ courseId: id }, { onSuccess: (nc) => router.push(`/${org}/courses/${nc.id}`) })}
               >
-                {duplicateCourse.isPending ? "Duplicating…" : "Duplicate"}
+                {duplicateCourse.isPending ? str("course.duplicating") : str("course.duplicate_button")}
               </Button>
               <Button
                 variant="secondary" disabled={exportCourse.isPending}
@@ -1044,29 +1047,28 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                   },
                 })}
               >
-                {exportCourse.isPending ? "Exporting…" : "Export"}
+                {exportCourse.isPending ? str("course.exporting") : str("course.export_button")}
               </Button>
             </div>
-            {exportCourse.isError && <p className="mt-2 text-[11px] text-danger">Couldn&apos;t export this course.</p>}
+            {exportCourse.isError && <p className="mt-2 text-[11px] text-danger">{str("course.export_error")}</p>}
           </div>
 
           <div className="rounded-xl border border-danger/30 bg-surface p-4">
-            <p className="mb-1 text-xs font-medium text-danger">Danger zone</p>
+            <p className="mb-1 text-xs font-medium text-danger">{str("course.danger_zone_heading")}</p>
             <p className="mb-3 text-[11.5px] text-ink-faint">
-              Deleting a course removes it for every assigned learner — their progress, attempts, and certificates on
-              it are gone too. This can't be undone.
+              {str("course.danger_zone_note")}
             </p>
             <Button
               variant="secondary"
               onClick={() => {
-                if (!confirm(`Delete "${course.title}" permanently? This can't be undone.`)) return;
+                if (!confirm(str("course.delete_confirm_template", { title: course.title }))) return;
                 deleteCourse.mutate(course.id, { onSuccess: () => router.push(`/${org}/courses`) });
               }}
               disabled={deleteCourse.isPending}
               className="border-danger/40 text-danger hover:bg-danger-soft"
             >
               {deleteCourse.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-              Delete course
+              {str("course.delete_course_button")}
             </Button>
           </div>
         </div>
@@ -1076,9 +1078,9 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
       <WhatsAppNotifyModal
         open={notifying}
         onClose={() => setNotifying(false)}
-        heading={`Notify about "${course.title}"`}
-        helperText="Tells recipients this course has launched, with a link to view it."
-        courseOptionLabel="This course's enrolled users"
+        heading={str("course.notify_launch_heading", { title: course.title })}
+        helperText={str("course.notify_launch_helper")}
+        courseOptionLabel={str("course.notify_course_option_label")}
         defaultScope="course"
         preview={previewNotify}
         send={sendNotify}

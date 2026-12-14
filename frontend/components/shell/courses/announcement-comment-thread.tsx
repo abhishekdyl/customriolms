@@ -5,6 +5,17 @@ import {
   useAnnouncementComments, useCreateAnnouncementComment, useDeleteAnnouncementComment,
 } from "@/lib/hooks/use-course-announcements";
 import { cn } from "@/lib/utils";
+import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 /** Shared by both the course-manage Announcements admin panel and the
  * learner/teacher-facing Announcements tab — same thread, same rules,
@@ -20,6 +31,7 @@ export function AnnouncementCommentThread({
   const { data: comments = [], isLoading } = useAnnouncementComments(courseId, open ? announcementId : "");
   const create = useCreateAnnouncementComment(courseId, announcementId);
   const remove = useDeleteAnnouncementComment(courseId, announcementId);
+  const str = useStr();
 
   const submit = () => {
     const body = draft.trim();
@@ -34,21 +46,21 @@ export function AnnouncementCommentThread({
         className="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-faint hover:text-ink"
       >
         <MessageSquare size={12} />
-        {commentCount > 0 ? `${commentCount} comment${commentCount === 1 ? "" : "s"}` : "No comments yet"}
-        {!commentsEnabled && <span className="rounded-full bg-line-soft px-2 py-0.5 text-[10px] text-ink-faint">Comments off</span>}
+        {commentCount > 0 ? str("course.announce_comment_count", { count: commentCount }) : str("course.announce_comment_no_comments")}
+        {!commentsEnabled && <span className="rounded-full bg-line-soft px-2 py-0.5 text-[10px] text-ink-faint">{str("course.announce_comments_off_badge")}</span>}
       </button>
 
       {open && (
         <div className="mt-2 flex flex-col gap-2 pl-1">
-          {isLoading && <p className="text-[11.5px] text-ink-faint">Loading…</p>}
+          {isLoading && <p className="text-[11.5px] text-ink-faint">{str("common.loading")}</p>}
           {comments.map((c) => (
             <div key={c.id} className="flex items-start gap-2 rounded-md bg-bg-soft px-2.5 py-2">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[11.5px] font-medium text-ink">{c.author_name ?? "Unknown"}</span>
+                  <span className="text-[11.5px] font-medium text-ink">{c.author_name ?? str("course.announce_comment_unknown_author")}</span>
                   {c.is_manager && (
                     <span className="flex items-center gap-0.5 rounded-full bg-primary-soft px-1.5 py-0.5 text-[9.5px] font-medium text-primary">
-                      <ShieldCheck size={9} /> Staff
+                      <ShieldCheck size={9} /> {str("course.announce_comment_staff_badge")}
                     </span>
                   )}
                   <span className="text-[10.5px] text-ink-faint">{new Date(c.created_at).toLocaleString()}</span>
@@ -57,7 +69,7 @@ export function AnnouncementCommentThread({
               </div>
               {canDelete && (
                 <button
-                  type="button" title="Delete comment"
+                  type="button" title={str("course.announce_comment_delete_tooltip")}
                   onClick={() => remove.mutate(c.id)}
                   className="shrink-0 rounded p-1 hover:bg-line-soft"
                 >
@@ -71,7 +83,7 @@ export function AnnouncementCommentThread({
             <div className="flex items-center gap-2">
               <input
                 className="flex-1 rounded-md border border-line-soft bg-surface px-2.5 py-1.5 text-[12px] outline-none focus:border-primary"
-                placeholder="Write a comment…" value={draft}
+                placeholder={str("course.announce_comment_placeholder")} value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") submit(); }}
               />
@@ -83,7 +95,7 @@ export function AnnouncementCommentThread({
               </button>
             </div>
           ) : (
-            <p className="text-[11.5px] text-ink-faint">Comments are turned off for this announcement.</p>
+            <p className="text-[11.5px] text-ink-faint">{str("course.announce_comments_off_note")}</p>
           )}
         </div>
       )}

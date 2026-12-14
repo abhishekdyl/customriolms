@@ -6,7 +6,17 @@ import { cn } from "@/lib/utils";
 import { AttemptAnswers } from "@/components/shell/courses/quiz-attempts";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { QuizAttempt } from "@/lib/types";
-import { useUIString } from "@/lib/hooks/use-ui-strings";
+import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 const TYPE_ICON: Record<string, string> = {
   watch: "🎬", read: "📄", quiz: "❓", manual: "✍️", scorm: "📦",
@@ -27,6 +37,7 @@ const TYPE_ICON: Record<string, string> = {
  * questions, etc.) has nothing to drill into, so it stays a static tick. */
 export function ModuleProgressMatrix({ courseId }: { courseId: string }) {
   const heading = useUIString("course.module_completion_heading");
+  const str = useStr();
   const { data, isLoading } = useModuleProgress(courseId);
   const { data: attempts } = useQuizAttempts(courseId);
   const [openCell, setOpenCell] = useState<{ userId: string; moduleId: string } | null>(null);
@@ -48,14 +59,14 @@ export function ModuleProgressMatrix({ courseId }: { courseId: string }) {
   return (
     <div className="mb-6 rounded-xl border border-line bg-surface p-4">
       <p className="mb-3 text-xs font-medium text-ink-faint">
-        {heading} {data ? `(${data.learners.length} learner${data.learners.length === 1 ? "" : "s"})` : ""}
+        {heading} {data ? str("course.matrix_learner_count", { count: data.learners.length }) : ""}
       </p>
-      {isLoading && <p className="text-xs text-ink-faint">Loading…</p>}
+      {isLoading && <p className="text-xs text-ink-faint">{str("common.loading")}</p>}
       {!isLoading && (data?.modules.length ?? 0) === 0 && (
-        <p className="text-xs text-ink-faint">Add a module to this course to see completion here.</p>
+        <p className="text-xs text-ink-faint">{str("course.matrix_add_module_note")}</p>
       )}
       {!isLoading && (data?.learners.length ?? 0) === 0 && (data?.modules.length ?? 0) > 0 && (
-        <p className="text-xs text-ink-faint">No one's enrolled yet.</p>
+        <p className="text-xs text-ink-faint">{str("course.matrix_no_one_enrolled")}</p>
       )}
       {data && data.modules.length > 0 && data.learners.length > 0 && (
         <div className="overflow-x-auto">
@@ -63,18 +74,18 @@ export function ModuleProgressMatrix({ courseId }: { courseId: string }) {
             <thead>
               <tr>
                 <th className="sticky left-0 z-10 min-w-[180px] border-b border-line-soft bg-surface px-2 py-2 text-left text-[11px] font-medium text-ink-faint">
-                  Learner
+                  {str("course.matrix_col_learner")}
                 </th>
                 {data.modules.map((m) => (
                   <th
-                    key={m.id} title={`${m.title}${m.required ? " (required)" : " (optional)"}`}
+                    key={m.id} title={`${m.title}${m.required ? str("course.matrix_required_suffix") : str("course.matrix_optional_suffix")}`}
                     className="min-w-[72px] max-w-[96px] border-b border-line-soft px-1.5 py-2 text-center text-[10.5px] font-medium text-ink-faint"
                   >
                     <div className="truncate" title={m.title}>{TYPE_ICON[m.type] ?? ""} {m.title}</div>
                   </th>
                 ))}
                 <th className="min-w-[72px] border-b border-line-soft px-1.5 py-2 text-center text-[10.5px] font-medium text-ink-faint">
-                  Course
+                  {str("course.matrix_col_course")}
                 </th>
               </tr>
             </thead>
@@ -94,14 +105,14 @@ export function ModuleProgressMatrix({ courseId }: { courseId: string }) {
                             <button
                               type="button"
                               onClick={() => setOpenCell({ userId: l.user_id, moduleId: c.module_id })}
-                              title={`${graded.score}% — click for the question-by-question breakdown`}
+                              title={str("course.matrix_score_breakdown_tooltip", { score: graded.score })}
                               className="mx-auto flex h-4 w-4 items-center justify-center rounded bg-success-soft ring-1 ring-success/40 hover:ring-success"
                             >
                               <Check className="h-3 w-3 text-success" />
                             </button>
                           ) : (
                             <span
-                              title={c.score !== null ? `Completed — ${c.score}%` : "Completed"}
+                              title={c.score !== null ? str("course.matrix_completed_score_tooltip", { score: c.score }) : str("course.matrix_completed_tooltip")}
                               className="mx-auto flex h-4 w-4 items-center justify-center rounded bg-success-soft"
                             >
                               <Check className="h-3 w-3 text-success" />
@@ -115,7 +126,7 @@ export function ModuleProgressMatrix({ courseId }: { courseId: string }) {
                   })}
                   <td className="border-b border-line-soft px-1.5 py-2 text-center">
                     {l.course_completed ? (
-                      <span title="Course completed" className="mx-auto flex h-4 w-4 items-center justify-center rounded bg-primary-soft">
+                      <span title={str("course.matrix_course_completed_tooltip")} className="mx-auto flex h-4 w-4 items-center justify-center rounded bg-primary-soft">
                         <Check className="h-3 w-3 text-primary" />
                       </span>
                     ) : (
@@ -139,14 +150,14 @@ export function ModuleProgressMatrix({ courseId }: { courseId: string }) {
             {openAttempt && (
               <p className="mt-1 text-xs text-ink-faint">
                 {openAttempt.score}%
-                {openAttempt.total_points !== null && ` · ${openAttempt.earned_points}/${openAttempt.total_points} marks`} ·{" "}
-                <span className={openAttempt.passed ? "text-success" : "text-danger"}>{openAttempt.passed ? "Passed" : "Failed"}</span>
+                {openAttempt.total_points !== null && ` · ${str("course.quiz_grading_marks_summary", { earned: openAttempt.earned_points ?? 0, total: openAttempt.total_points })}`} ·{" "}
+                <span className={openAttempt.passed ? "text-success" : "text-danger"}>{openAttempt.passed ? str("course.quiz_grading_passed") : str("course.quiz_grading_failed")}</span>
                 {" · "}{new Date(openAttempt.created_at).toLocaleString()}
               </p>
             )}
           </DialogHeader>
           <div className="p-4">
-            {openAttempt ? <AttemptAnswers answers={openAttempt.answers} /> : <p className="text-xs text-ink-faint">Loading…</p>}
+            {openAttempt ? <AttemptAnswers answers={openAttempt.answers} str={str} /> : <p className="text-xs text-ink-faint">{str("common.loading")}</p>}
           </div>
         </DialogContent>
       </Dialog>

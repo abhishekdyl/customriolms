@@ -6,7 +6,17 @@ import {
 } from "@/lib/hooks/use-courses";
 import { isoToLocal, localToIso } from "@/lib/utils";
 import type { CourseGroup, EnrolledLearner } from "@/lib/types";
-import { useUIString } from "@/lib/hooks/use-ui-strings";
+import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 /** One group's own card — rename, member picker, optional group-wide due
  * date, delete. Every field change saves immediately (PATCH), same
@@ -25,6 +35,7 @@ function GroupCard({
   const [name, setName] = useState(group.name);
   const [pickerOpen, setPickerOpen] = useState(false);
   const members = new Set(group.member_user_ids);
+  const str = useStr();
 
   return (
     <div className="rounded-lg border border-line-soft bg-paper p-3">
@@ -35,21 +46,21 @@ function GroupCard({
           onBlur={() => { if (name.trim() && name !== group.name) onUpdate({ name: name.trim() }); }}
           className="h-7 flex-1 rounded-md border border-line bg-surface px-2 text-[12.5px] font-medium text-ink outline-none focus-visible:border-primary"
         />
-        <button onClick={onDelete} className="rounded-md p-1 text-ink-faint hover:text-danger" title="Delete group">
+        <button onClick={onDelete} className="rounded-md p-1 text-ink-faint hover:text-danger" title={str("course.group_delete_tooltip")}>
           <Trash2 className="h-3.5 w-3.5" />
         </button>
       </div>
 
       <div className="mb-2 flex items-center justify-between">
-        <p className="text-[10.5px] text-ink-faint">{group.member_count} member{group.member_count === 1 ? "" : "s"}</p>
+        <p className="text-[10.5px] text-ink-faint">{str("course.group_member_count", { count: group.member_count })}</p>
         <button onClick={() => setPickerOpen((v) => !v)} className="text-[11px] text-primary">
-          {pickerOpen ? "Done" : "Edit members"}
+          {pickerOpen ? str("course.group_done_button") : str("course.group_edit_members_button")}
         </button>
       </div>
 
       {pickerOpen && (
         <div className="mb-2 max-h-40 overflow-y-auto rounded-md border border-line-soft">
-          {enrolled.length === 0 && <p className="p-2 text-[11px] text-ink-faint">No one's enrolled in this course yet.</p>}
+          {enrolled.length === 0 && <p className="p-2 text-[11px] text-ink-faint">{str("course.group_no_one_enrolled")}</p>}
           {enrolled.map((e) => {
             const checked = members.has(e.user_id);
             return (
@@ -71,8 +82,8 @@ function GroupCard({
 
       <div className="flex items-center justify-between border-t border-line-soft pt-2">
         <div>
-          <p className="text-[11px] text-ink">Group due date</p>
-          <p className="text-[10px] text-ink-faint">Applies to every member without their own personal due-date override.</p>
+          <p className="text-[11px] text-ink">{str("course.group_due_date_label")}</p>
+          <p className="text-[10px] text-ink-faint">{str("course.group_due_date_note")}</p>
         </div>
         <div className="flex items-center gap-1.5">
           <input
@@ -82,11 +93,11 @@ function GroupCard({
             className="h-7 rounded-md border border-line px-1.5 text-[11px]"
           />
           {group.due_at && (
-            <button onClick={() => onUpdate({ due_at: null })} className="text-[10.5px] text-primary">Clear</button>
+            <button onClick={() => onUpdate({ due_at: null })} className="text-[10.5px] text-primary">{str("course.group_clear_button")}</button>
           )}
         </div>
       </div>
-      {saving && <p className="mt-1.5 text-[10px] text-ink-faint">Saving…</p>}
+      {saving && <p className="mt-1.5 text-[10px] text-ink-faint">{str("common.saving")}</p>}
     </div>
   );
 }
@@ -96,6 +107,7 @@ function GroupCard({
  * tab, Org Admin only (see courses.py's group routes). */
 export function GroupsPanel({ courseId, enrolled }: { courseId: string; enrolled: EnrolledLearner[] }) {
   const heading = useUIString("course.groups_heading");
+  const str = useStr();
   const { data: groups, isLoading } = useCourseGroups(courseId);
   const createGroup = useCreateCourseGroup(courseId);
   const updateGroup = useUpdateCourseGroup(courseId);
@@ -112,11 +124,10 @@ export function GroupsPanel({ courseId, enrolled }: { courseId: string; enrolled
     <div className="rounded-xl border border-line bg-surface p-4">
       <p className="mb-1 text-xs font-medium text-ink-faint">{heading}</p>
       <p className="mb-3 text-[10.5px] text-ink-faint">
-        Split enrolled learners into sub-groups — e.g. "Batch A", "Morning cohort" — to scope reporting, gate a
-        module to just that group (module restrictions, below), or give the group its own due date.
+        {str("course.groups_desc")}
       </p>
 
-      {isLoading && <p className="text-xs text-ink-faint">Loading…</p>}
+      {isLoading && <p className="text-xs text-ink-faint">{str("common.loading")}</p>}
 
       <div className="mb-3 flex flex-col gap-2">
         {(groups ?? []).map((g) => (
@@ -126,11 +137,11 @@ export function GroupsPanel({ courseId, enrolled }: { courseId: string; enrolled
             enrolled={enrolled}
             saving={savingId === g.id}
             onUpdate={(patch) => update(g.id, patch)}
-            onDelete={() => { if (confirm(`Delete "${g.name}"? Any module restriction or due date tied to it stops applying.`)) deleteGroup.mutate(g.id); }}
+            onDelete={() => { if (confirm(str("course.group_delete_confirm", { name: g.name }))) deleteGroup.mutate(g.id); }}
           />
         ))}
         {groups && groups.length === 0 && (
-          <p className="text-xs text-ink-faint">No groups yet — add one below.</p>
+          <p className="text-xs text-ink-faint">{str("course.groups_none_yet")}</p>
         )}
       </div>
 
@@ -145,7 +156,7 @@ export function GroupsPanel({ courseId, enrolled }: { courseId: string; enrolled
         <input
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
-          placeholder="New group name, e.g. Batch A"
+          placeholder={str("course.group_new_name_placeholder")}
           className="h-8 flex-1 rounded-md border border-line px-2 text-xs outline-none focus-visible:border-primary"
         />
         <button
@@ -153,7 +164,7 @@ export function GroupsPanel({ courseId, enrolled }: { courseId: string; enrolled
           disabled={!newName.trim() || createGroup.isPending}
           className="flex items-center gap-1 rounded-md bg-primary px-3 text-xs font-medium text-white disabled:opacity-40"
         >
-          <Plus className="h-3.5 w-3.5" /> Add group
+          <Plus className="h-3.5 w-3.5" /> {str("course.group_add_button")}
         </button>
       </form>
     </div>

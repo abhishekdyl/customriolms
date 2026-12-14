@@ -4,14 +4,26 @@ import { ChevronDown, ChevronRight, Check, X, Plus } from "lucide-react";
 import { useAttemptOverrides, useQuizAttempts, useSetAttemptOverride } from "@/lib/hooks/use-courses";
 import type { QuizAttempt, QuizAttemptAnswer } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { useUIString } from "@/lib/hooks/use-ui-strings";
+import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 /** The per-question right/wrong breakdown of one attempt — what the
  * learner answered vs. the correct answer, for every question on that
  * submission. Shared between the flat attempt list below and the
  * per-cell popup on ModuleProgressMatrix, so both read grading the same
  * way from the same snapshot data. */
-export function AttemptAnswers({ answers }: { answers: QuizAttemptAnswer[] }) {
+export function AttemptAnswers({ answers, str: strProp }: { answers: QuizAttemptAnswer[]; str?: ReturnType<typeof useStr> }) {
+  const strLocal = useStr();
+  const str = strProp ?? strLocal;
   return (
     <div className="flex flex-col gap-2">
       {answers.map((a, i) => (
@@ -24,16 +36,16 @@ export function AttemptAnswers({ answers }: { answers: QuizAttemptAnswer[] }) {
             )}
             <p className="text-[12.5px] text-ink">
               {i + 1}. {a.question_text ?? "(image question)"}
-              {a.points !== null && <span className="ml-1 text-[10.5px] text-ink-faint">({a.points} mark{a.points === 1 ? "" : "s"})</span>}
+              {a.points !== null && <span className="ml-1 text-[10.5px] text-ink-faint">({a.points} {str("course.quiz_grading_marks_suffix")})</span>}
             </p>
           </div>
           <div className="ml-5 mt-1 flex flex-col gap-0.5">
             <p className="text-[11.5px] text-ink-faint">
-              Answered: <span className={a.correct ? "text-ink" : "text-danger"}>{a.picked_option_text ?? a.picked_text ?? "— no answer —"}</span>
+              {str("course.quiz_grading_answered_label")} <span className={a.correct ? "text-ink" : "text-danger"}>{a.picked_option_text ?? a.picked_text ?? str("course.quiz_grading_no_answer")}</span>
             </p>
             {!a.correct && (
               <p className="text-[11.5px] text-ink-faint">
-                Correct answer: <span className="text-success">{a.correct_option_text ?? a.accepted_answers.join(" / ") ?? "—"}</span>
+                {str("course.quiz_grading_correct_answer_label")} <span className="text-success">{a.correct_option_text ?? a.accepted_answers.join(" / ") ?? "—"}</span>
               </p>
             )}
           </div>
@@ -48,6 +60,7 @@ function AttemptRow({
 }: { attempt: QuizAttempt; courseId: string; extraAttempts: number }) {
   const [open, setOpen] = useState(false);
   const setOverride = useSetAttemptOverride(courseId);
+  const str = useStr();
 
   return (
     <div className="border-b border-line-soft last:border-0">
@@ -63,7 +76,7 @@ function AttemptRow({
         </button>
         <div className="flex flex-shrink-0 items-center gap-2">
           <span className="text-xs text-ink-soft">
-            {attempt.score}%{attempt.total_points !== null && ` · ${attempt.earned_points}/${attempt.total_points} marks`}
+            {attempt.score}%{attempt.total_points !== null && ` · ${str("course.quiz_grading_marks_summary", { earned: attempt.earned_points ?? 0, total: attempt.total_points })}`}
           </span>
           <span
             className={cn(
@@ -71,7 +84,7 @@ function AttemptRow({
               attempt.passed ? "bg-success-soft text-success" : "bg-danger-soft text-danger",
             )}
           >
-            {attempt.passed ? "Passed" : "Failed"}
+            {attempt.passed ? str("course.quiz_grading_passed") : str("course.quiz_grading_failed")}
           </span>
           {/* Grants THIS learner one more attempt on THIS module, on top
            * of whatever its retake_limit already allows everyone else —
@@ -79,33 +92,33 @@ function AttemptRow({
            * extraAttempts > 0) shows what's currently granted; clicking
            * "Reset" clears it back to the module's own default. */}
           {extraAttempts > 0 && (
-            <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[10.5px] text-primary" title="Extra attempts granted to this learner on this module">
-              +{extraAttempts} extra
+            <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[10.5px] text-primary" title={str("course.quiz_grading_extra_tooltip")}>
+              {str("course.quiz_grading_extra_badge", { count: extraAttempts })}
             </span>
           )}
           <button
             type="button"
-            title="Grant this learner one more attempt on this module"
+            title={str("course.quiz_grading_grant_tooltip")}
             onClick={() => setOverride.mutate({ moduleId: attempt.module_id, userId: attempt.user_id, extraAttempts: extraAttempts + 1 })}
             disabled={setOverride.isPending}
             className="flex items-center gap-0.5 rounded-md border border-line px-1.5 py-0.5 text-[10.5px] text-ink-soft disabled:opacity-50"
           >
-            <Plus className="h-3 w-3" /> attempt
+            <Plus className="h-3 w-3" /> {str("course.quiz_grading_grant_button")}
           </button>
           {extraAttempts > 0 && (
             <button
               type="button"
-              title="Revoke the extra attempts granted to this learner on this module"
+              title={str("course.quiz_grading_revoke_tooltip")}
               onClick={() => setOverride.mutate({ moduleId: attempt.module_id, userId: attempt.user_id, extraAttempts: 0 })}
               disabled={setOverride.isPending}
               className="text-[10.5px] text-ink-faint underline disabled:opacity-50"
             >
-              Reset
+              {str("course.reset_button")}
             </button>
           )}
         </div>
       </div>
-      {open && <div className="mb-3">{<AttemptAnswers answers={attempt.answers} />}</div>}
+      {open && <div className="mb-3">{<AttemptAnswers answers={attempt.answers} str={str} />}</div>}
     </div>
   );
 }
@@ -120,6 +133,7 @@ function AttemptRow({
  * ke grade" instead of one long mixed list. */
 export function QuizAttemptsSection({ courseId }: { courseId: string }) {
   const heading = useUIString("course.quiz_grading_heading");
+  const str = useStr();
   const { data: attempts, isLoading } = useQuizAttempts(courseId);
   const { data: overrides } = useAttemptOverrides(courseId);
   const [moduleFilter, setModuleFilter] = useState<string>("all");
@@ -145,24 +159,24 @@ export function QuizAttemptsSection({ courseId }: { courseId: string }) {
     <div className="mb-6 rounded-xl border border-line bg-surface p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
         <p className="text-xs font-medium text-ink-faint">
-          {heading} {attempts ? `(${filtered.length}${moduleFilter === "all" ? "" : ` of ${attempts.length}`})` : ""}
+          {heading} {attempts ? str("course.quiz_grading_count", { shown: filtered.length, of_total: moduleFilter === "all" ? "" : str("course.quiz_grading_of_total", { total: attempts.length }) }) : ""}
         </p>
         {moduleOptions.length > 1 && (
           <select
             value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)}
             className="h-7 rounded-md border border-line px-1.5 text-[11px]"
           >
-            <option value="all">All modules</option>
+            <option value="all">{str("course.quiz_grading_all_modules_option")}</option>
             {moduleOptions.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
           </select>
         )}
       </div>
-      {isLoading && <p className="text-xs text-ink-faint">Loading…</p>}
+      {isLoading && <p className="text-xs text-ink-faint">{str("common.loading")}</p>}
       {!isLoading && (attempts?.length ?? 0) === 0 && (
-        <p className="text-xs text-ink-faint">No quiz or in-video question has been submitted on this course yet.</p>
+        <p className="text-xs text-ink-faint">{str("course.quiz_grading_none_yet")}</p>
       )}
       {!isLoading && (attempts?.length ?? 0) > 0 && filtered.length === 0 && (
-        <p className="text-xs text-ink-faint">No submissions for this module yet.</p>
+        <p className="text-xs text-ink-faint">{str("course.quiz_grading_no_submissions")}</p>
       )}
       {filtered.length > 0 && (
         <div className="flex flex-col">

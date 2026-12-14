@@ -6,7 +6,17 @@ import { Switch } from "@/components/ui/switch";
 import { useCourses, useUpdateCourse } from "@/lib/hooks/use-courses";
 import { ApiError } from "@/lib/api-client";
 import type { Course } from "@/lib/types";
-import { useUIString } from "@/lib/hooks/use-ui-strings";
+import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 function rupeesFromPaise(paise: number | null): string {
   return paise == null ? "" : String(paise / 100);
@@ -27,6 +37,7 @@ function paiseFromRupees(rupees: string): number | null {
  */
 export function EnrolmentSettingsPanel({ courseId, course }: { courseId: string; course: Course }) {
   const heading = useUIString("course.enrolment_methods_heading");
+  const str = useStr();
   const updateCourse = useUpdateCourse(courseId);
   const { data: allCourses = [] } = useCourses();
   const otherCourses = allCourses.filter((c) => c.id !== courseId);
@@ -61,7 +72,7 @@ export function EnrolmentSettingsPanel({ courseId, course }: { courseId: string;
   const save = () => {
     setError(null);
     if (d.paid_enrol_enabled && !paiseFromRupees(d.paid_enrol_price)) {
-      setError("Set a price before turning paid enrolment on.");
+      setError(str("course.enrol_price_required_error"));
       return;
     }
     updateCourse.mutate(
@@ -72,7 +83,7 @@ export function EnrolmentSettingsPanel({ courseId, course }: { courseId: string;
         paid_enrol_enabled: d.paid_enrol_enabled,
         paid_enrol_price: paiseFromRupees(d.paid_enrol_price),
       },
-      { onSuccess: () => setDraft(null), onError: (err) => setError(err instanceof ApiError ? err.message : "Couldn't save — try again.") },
+      { onSuccess: () => setDraft(null), onError: (err) => setError(err instanceof ApiError ? err.message : str("profile_common.save_generic_error")) },
     );
   };
 
@@ -83,8 +94,7 @@ export function EnrolmentSettingsPanel({ courseId, course }: { courseId: string;
       <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-primary-soft px-3 py-2.5">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
         <p className="text-[11.5px] text-ink-soft">
-          <span className="font-medium text-ink">Manual</span> is always available — assign any user or team with the
-          button below, regardless of what&apos;s set here. Self and paid enrolment are additional, optional ways in.
+          {str("course.enrol_manual_note")}
         </p>
       </div>
 
@@ -92,15 +102,15 @@ export function EnrolmentSettingsPanel({ courseId, course }: { courseId: string;
       <div className="mb-4 rounded-lg border border-line p-3">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-[12.5px] font-medium text-ink">Self enrolment</p>
-            <p className="text-[11px] text-ink-faint">A learner can enrol themselves — an open course, optionally restricted below.</p>
+            <p className="text-[12.5px] font-medium text-ink">{str("course.enrol_self_title")}</p>
+            <p className="text-[11px] text-ink-faint">{str("course.enrol_self_desc")}</p>
           </div>
           <Switch checked={d.self_enrol_enabled} onCheckedChange={(v) => setDraft({ ...d, self_enrol_enabled: v })} />
         </div>
         {d.self_enrol_enabled && (
           <div className="mt-3 flex flex-col gap-3 border-t border-line-soft pt-3">
             <div>
-              <p className="mb-1 text-[10.5px] text-ink-faint">Restrict to countries (optional — blank = anyone)</p>
+              <p className="mb-1 text-[10.5px] text-ink-faint">{str("course.enrol_restrict_countries_label")}</p>
               <div className="mb-1.5 flex flex-wrap gap-1.5">
                 {d.self_enrol_allowed_countries.map((c) => (
                   <span key={c} className="flex items-center gap-1 rounded-full bg-line-soft px-2 py-1 text-[11px] text-ink">
@@ -113,19 +123,19 @@ export function EnrolmentSettingsPanel({ courseId, course }: { courseId: string;
                 <input
                   value={countryInput} onChange={(e) => setCountryInput(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCountry(); } }}
-                  placeholder="e.g. India" className="h-8 flex-1 rounded-md border border-line bg-paper px-2 text-xs outline-none focus-visible:border-primary"
+                  placeholder={str("course.enrol_country_placeholder")} className="h-8 flex-1 rounded-md border border-line bg-paper px-2 text-xs outline-none focus-visible:border-primary"
                 />
-                <Button size="sm" variant="secondary" onClick={addCountry}>Add</Button>
+                <Button size="sm" variant="secondary" onClick={addCountry}>{str("course.enrol_add_button")}</Button>
               </div>
             </div>
             <div>
-              <p className="mb-1 text-[10.5px] text-ink-faint">Require a completed course first (optional)</p>
+              <p className="mb-1 text-[10.5px] text-ink-faint">{str("course.enrol_require_course_label")}</p>
               <select
                 value={d.self_enrol_required_course_id}
                 onChange={(e) => setDraft({ ...d, self_enrol_required_course_id: e.target.value })}
                 className="h-8 w-full rounded-md border border-line bg-paper px-2 text-xs outline-none focus-visible:border-primary"
               >
-                <option value="">-- No requirement --</option>
+                <option value="">{str("course.enrol_no_requirement_option")}</option>
                 {otherCourses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
               </select>
             </div>
@@ -137,14 +147,14 @@ export function EnrolmentSettingsPanel({ courseId, course }: { courseId: string;
       <div className="mb-1 rounded-lg border border-line p-3">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-[12.5px] font-medium text-ink">Paid enrolment</p>
-            <p className="text-[11px] text-ink-faint">A learner enrols after paying, via Razorpay Checkout.</p>
+            <p className="text-[12.5px] font-medium text-ink">{str("course.enrol_paid_title")}</p>
+            <p className="text-[11px] text-ink-faint">{str("course.enrol_paid_desc")}</p>
           </div>
           <Switch checked={d.paid_enrol_enabled} onCheckedChange={(v) => setDraft({ ...d, paid_enrol_enabled: v })} />
         </div>
         {d.paid_enrol_enabled && (
           <div className="mt-3 border-t border-line-soft pt-3">
-            <p className="mb-1 text-[10.5px] text-ink-faint">Price (₹)</p>
+            <p className="mb-1 text-[10.5px] text-ink-faint">{str("course.enrol_price_label")}</p>
             <input
               type="number" min={1} value={d.paid_enrol_price}
               onChange={(e) => setDraft({ ...d, paid_enrol_price: e.target.value })}
@@ -158,8 +168,8 @@ export function EnrolmentSettingsPanel({ courseId, course }: { courseId: string;
 
       {dirty && (
         <div className="mt-3 flex items-center gap-2">
-          <Button size="sm" disabled={updateCourse.isPending} onClick={save}>{updateCourse.isPending ? "Saving…" : "Save enrolment settings"}</Button>
-          <button type="button" className="text-[11.5px] text-ink-faint" onClick={() => { setDraft(null); setError(null); }}>Cancel</button>
+          <Button size="sm" disabled={updateCourse.isPending} onClick={save}>{updateCourse.isPending ? str("common.saving") : str("course.enrol_save_button")}</Button>
+          <button type="button" className="text-[11.5px] text-ink-faint" onClick={() => { setDraft(null); setError(null); }}>{str("admin_courses.cancel")}</button>
         </div>
       )}
     </div>

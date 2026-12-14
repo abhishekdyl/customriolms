@@ -4,6 +4,17 @@ import type { UseMutationResult } from "@tanstack/react-query";
 import { MessageCircle, Loader2, Send, X } from "lucide-react";
 import { useTeams } from "@/lib/hooks/use-teams";
 import type { BroadcastPreview, BroadcastResult, BroadcastScope, BroadcastTarget } from "@/lib/notifications";
+import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 const inputCls = "w-full text-[13px] border border-line rounded-md px-2.5 py-2 outline-none focus:border-primary bg-surface";
 
@@ -31,6 +42,7 @@ export function WhatsAppNotifyModal({
   send: UseMutationResult<BroadcastResult, unknown, BroadcastTarget>;
 }) {
   const { data: teams = [] } = useTeams();
+  const str = useStr();
   const [scope, setScope] = useState<BroadcastScope>(defaultScope);
   const [teamId, setTeamId] = useState<string>("");
   const [result, setResult] = useState<BroadcastResult | null>(null);
@@ -70,15 +82,15 @@ export function WhatsAppNotifyModal({
 
         {result ? (
           <div className="rounded-md bg-primary-soft px-3 py-3 text-[13px] text-ink">
-            Sent {result.sent}, failed {result.failed}, skipped {result.skipped} (no usable phone number).
+            {str("course.whatsapp_sent_summary", { sent: result.sent, failed: result.failed, skipped: result.skipped })}
           </div>
         ) : (
           <>
             <div className="mb-3">
-              <label className="mb-1 block text-[11.5px] text-ink-soft">Send to</label>
+              <label className="mb-1 block text-[11.5px] text-ink-soft">{str("course.whatsapp_send_to_label")}</label>
               <select className={inputCls} value={scope} onChange={(e) => { setScope(e.target.value as BroadcastScope); setResult(null); preview.reset(); }}>
-                <option value="all">All active users in the org</option>
-                <option value="team" disabled={teams.length === 0}>One team{teams.length === 0 ? " (no teams yet)" : ""}</option>
+                <option value="all">{str("course.whatsapp_all_users_option")}</option>
+                <option value="team" disabled={teams.length === 0}>{str("course.whatsapp_one_team_option")}{teams.length === 0 ? str("course.whatsapp_no_teams_suffix") : ""}</option>
                 {courseOptionLabel && <option value="course">{courseOptionLabel}</option>}
                 {individualOption && <option value="individual">{individualOption.label}</option>}
               </select>
@@ -86,7 +98,7 @@ export function WhatsAppNotifyModal({
             {scope === "team" && (
               <div className="mb-3">
                 <select className={inputCls} value={teamId} onChange={(e) => { setTeamId(e.target.value); setResult(null); preview.reset(); }}>
-                  <option value="" disabled>Choose a team…</option>
+                  <option value="" disabled>{str("course.whatsapp_choose_team_option")}</option>
                   {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
               </div>
@@ -96,29 +108,29 @@ export function WhatsAppNotifyModal({
               type="button" onClick={doPreview} disabled={!canPreview || preview.isPending}
               className="mb-3 w-full rounded-md border border-line py-2 text-[12.5px] font-medium text-ink-soft disabled:opacity-60"
             >
-              {preview.isPending ? "Checking…" : "Check recipients"}
+              {preview.isPending ? str("course.whatsapp_checking") : str("course.whatsapp_check_recipients_button")}
             </button>
 
             {preview.data && (
               <div className="mb-4 rounded-md bg-paper px-3 py-2.5 text-[12.5px] text-ink">
-                <strong>{preview.data.recipient_count}</strong> {preview.data.recipient_count === 1 ? "user" : "users"} will be messaged.
+                <strong>{preview.data.recipient_count}</strong> {preview.data.recipient_count === 1 ? str("course.whatsapp_recipient_user") : str("course.whatsapp_recipient_users")} {str("course.whatsapp_will_be_messaged")}
                 {preview.data.without_phone_count > 0 && (
-                  <span className="text-ink-faint"> {preview.data.without_phone_count} of them have no phone number on file and will be skipped.</span>
+                  <span className="text-ink-faint">{str("course.whatsapp_no_phone_note", { count: preview.data.without_phone_count })}</span>
                 )}
               </div>
             )}
 
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={onClose} className="px-3.5 py-2 text-[12.5px] text-ink-soft">Cancel</button>
+              <button type="button" onClick={onClose} className="px-3.5 py-2 text-[12.5px] text-ink-soft">{str("course.whatsapp_cancel_button")}</button>
               <button
                 type="button" onClick={doSend} disabled={!preview.data || send.isPending}
                 className="flex items-center gap-1.5 rounded-md bg-primary px-3.5 py-2 text-[12.5px] font-medium text-white disabled:opacity-60"
               >
                 {send.isPending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
-                {send.isPending ? "Sending…" : "Send WhatsApp notification"}
+                {send.isPending ? str("course.whatsapp_sending") : str("course.whatsapp_send_button")}
               </button>
             </div>
-            {send.isError && <p className="mt-2 text-[11.5px] text-danger">Couldn&apos;t send — try again.</p>}
+            {send.isError && <p className="mt-2 text-[11.5px] text-danger">{str("course.whatsapp_send_error")}</p>}
           </>
         )}
       </div>

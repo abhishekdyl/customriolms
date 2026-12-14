@@ -5,6 +5,17 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { useTeams } from "@/lib/hooks/use-teams";
 import { useUsers } from "@/lib/hooks/use-users";
 import { useCourses, useAssignCourse, useBulkAssignCourses } from "@/lib/hooks/use-courses";
+import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 /**
  * Ported from AssignCourseModal in lms_screens.jsx — single course,
@@ -29,6 +40,7 @@ export function AssignModal({
   const { data: allCourses } = useCourses();
   const { data: teams } = useTeams();
   const { data: users } = useUsers();
+  const str = useStr();
 
   const bulkIds = courseIds && courseIds.length > 1 ? courseIds : null;
   const hasPreselection = !!(courseIds && courseIds.length > 0) || !!courseId;
@@ -75,9 +87,9 @@ export function AssignModal({
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-success-soft">
               <Check className="h-5 w-5 text-success" />
             </div>
-            <div className="mb-1 font-head text-base text-ink">Assigned</div>
+            <div className="mb-1 font-head text-base text-ink">{str("course.assign_modal_done_heading")}</div>
             <div className="text-xs text-ink-faint">
-              {bulkIds ? `${bulkIds.length} courses` : course?.title} now assigned to {recipientCount} recipient{recipientCount !== 1 ? "s" : ""}.
+              {str("course.assign_modal_done_summary", { what: bulkIds ? str("course.assign_modal_done_summary_bulk", { count: bulkIds.length }) : (course?.title ?? ""), count: recipientCount })}
             </div>
           </div>
         </DialogContent>
@@ -89,12 +101,12 @@ export function AssignModal({
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{bulkIds ? `Assign ${bulkIds.length} courses` : "Assign course"}</DialogTitle>
+          <DialogTitle>{bulkIds ? str("course.assign_modal_title_bulk", { count: bulkIds.length }) : str("course.assign_modal_title_single")}</DialogTitle>
         </DialogHeader>
         <div className="p-6">
           {showCoursePicker && (
             <div className="mb-4">
-              <p className="mb-1.5 text-[11.5px] text-ink-soft">Course</p>
+              <p className="mb-1.5 text-[11.5px] text-ink-soft">{str("course.assign_modal_course_label")}</p>
               <select
                 value={pickedCourseId}
                 onChange={(e) => setPickedCourseId(e.target.value)}
@@ -130,7 +142,7 @@ export function AssignModal({
                 onClick={() => setTarget(id)}
                 className={`flex-1 rounded-md py-2 text-[12.5px] ${target === id ? "bg-surface font-semibold text-ink" : "text-ink-faint"}`}
               >
-                {id === "teams" ? "Teams" : "Individuals"}
+                {id === "teams" ? str("course.assign_modal_teams_tab") : str("course.assign_modal_individuals_tab")}
               </button>
             ))}
           </div>
@@ -148,7 +160,7 @@ export function AssignModal({
                   {t.name}
                 </button>
               ))}
-              {teams?.length === 0 && <p className="text-xs text-ink-faint">No teams yet.</p>}
+              {teams?.length === 0 && <p className="text-xs text-ink-faint">{str("course.assign_modal_no_teams")}</p>}
             </div>
           ) : (
             <div className="mb-5 flex max-h-[200px] flex-col gap-1.5 overflow-auto">
@@ -168,12 +180,12 @@ export function AssignModal({
                   {u.team_name && <span className="text-[11px] text-ink-faint">· {u.team_name}</span>}
                 </button>
               ))}
-              {users?.length === 0 && <p className="text-xs text-ink-faint">No learners yet.</p>}
+              {users?.length === 0 && <p className="text-xs text-ink-faint">{str("course.assign_modal_no_learners")}</p>}
             </div>
           )}
 
           <div className="mb-6">
-            <p className="mb-1.5 text-[11.5px] text-ink-soft">Due date (optional)</p>
+            <p className="mb-1.5 text-[11.5px] text-ink-soft">{str("course.assign_modal_due_date_label")}</p>
             <input
               type="date"
               value={dueDate}
@@ -187,7 +199,7 @@ export function AssignModal({
             disabled={recipientCount === 0 || isPending}
             className={`w-full rounded-lg py-3 text-[13.5px] font-semibold text-white ${recipientCount === 0 ? "bg-line text-ink-faint" : "bg-primary"}`}
           >
-            {isPending ? "Assigning…" : `Assign to ${recipientCount || ""} ${target === "teams" ? "team" : "learner"}${recipientCount !== 1 ? "s" : ""}`}
+            {isPending ? str("course.assign_modal_assigning") : str("course.assign_modal_assign_button", { count: recipientCount || "", unit: target === "teams" ? str("course.assign_modal_unit_team") : str("course.assign_modal_unit_learner") })}
           </button>
         </div>
       </DialogContent>
