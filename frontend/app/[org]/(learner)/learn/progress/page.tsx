@@ -6,13 +6,22 @@ import { LearnerPage } from "@/components/learner/shell";
 import { SkillRadar } from "@/components/learner/widgets";
 import { useLearnLeaderboard, useLearnProgress } from "@/lib/hooks/use-learn";
 import { usePointLevels } from "@/lib/hooks/use-point-levels";
-import { badgeCriteriaLabel } from "@/lib/recognition";
 import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
 import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import type { BadgeCriteria } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const medalColor: Record<number, string> = { 1: "#FFC542", 2: "#C7CBDB", 3: "#E0A672" };
+
+// Badge criteria label text, as registry keys (Language Customisation)
+// — mirrors badges-tab.tsx's own badgeCriteriaLabelKey.
+const badgeCriteriaLabelKey: Record<BadgeCriteria, string> = {
+  streak: "recognition.criteria_streak",
+  category_complete: "recognition.criteria_category_complete",
+  perfect_scores: "recognition.criteria_perfect_scores",
+  team_rank_pct: "recognition.criteria_team_rank_pct",
+  course_complete: "recognition.criteria_course_complete",
+};
 
 // Every renameable/translatable string on this page goes through this
 // local `str()` resolver — same pattern as the Home/Calendar pages —
@@ -130,7 +139,7 @@ function BadgesBlock({ badges, str }: { badges: { id: string; name: string; crit
               <Award size={22} color={b.earned ? b.color : "var(--color-ink-faint)"} />
               <span className={cn("text-[11.5px] text-center font-medium", b.earned ? "text-ink" : "text-ink-soft")}>{b.name}</span>
               <span className="text-[10px] text-ink-faint text-center">
-                {badgeCriteriaLabel[b.criteria as BadgeCriteria] ?? b.criteria} {b.value}
+                {str(badgeCriteriaLabelKey[b.criteria as BadgeCriteria] ?? "") || b.criteria} {b.value}
               </span>
             </div>
           ))}

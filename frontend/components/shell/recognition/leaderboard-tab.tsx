@@ -6,6 +6,17 @@ import { useAdminLeaderboard } from "@/lib/hooks/use-point-rules";
 import { usePointLevels } from "@/lib/hooks/use-point-levels";
 import { PointsRulesPanel } from "./points-rules-panel";
 import { LevelsPanel } from "./levels-panel";
+import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 const medal: Record<number, string> = { 0: "#FFC542", 1: "#C7CBDB", 2: "#E0A672" };
 
@@ -13,10 +24,11 @@ function SettingsPanel() {
   // Levels/Tiers is what the admin lands on — Points rules is a step
   // away via the toggle, since levels is the more frequent edit.
   const [tab, setTab] = useState<"levels" | "rules">("levels");
+  const str = useStr();
   return (
     <div className="mb-4 bg-surface border border-line rounded-[10px] p-4">
       <div className="flex items-center gap-1 mb-4 border-b border-line pb-2">
-        {([["levels", "Levels/Tiers"], ["rules", "Points rules"]] as const).map(([id, label]) => (
+        {([["levels", str("recognition.levels_tiers")], ["rules", str("recognition.points_rules")]] as const).map(([id, label]) => (
           <button
             key={id} type="button" onClick={() => setTab(id)}
             className={`px-2.5 py-1 rounded-md text-[12px] font-medium ${tab === id ? "bg-primary/10 text-primary" : "text-ink-soft"}`}
@@ -38,6 +50,7 @@ export function LeaderboardTab({ query = "" }: { query?: string }) {
   const [scope, setScope] = useState<"global" | "country">("global");
   const [countryFilter, setCountryFilter] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const str = useStr();
 
   if (isLoading) return <PageLoader />;
 
@@ -53,13 +66,13 @@ export function LeaderboardTab({ query = "" }: { query?: string }) {
     <div className="max-w-[640px]">
       <div className="flex items-center justify-between gap-3 mb-3">
         <p className="text-[12.5px] text-ink-faint max-w-[280px]">
-          Ranked by total points — earned per the points rules set below.
+          {str("recognition.ranked_by_points")}
         </p>
         <button
           type="button" onClick={() => setSettingsOpen((v) => !v)}
           className="flex items-center gap-1.5 text-[12px] text-ink-soft border border-line rounded-md px-2.5 py-1.5 active:opacity-70 shrink-0"
         >
-          <Settings2 size={13} /> Points settings
+          <Settings2 size={13} /> {str("recognition.points_settings")}
         </button>
       </div>
 
@@ -86,16 +99,16 @@ export function LeaderboardTab({ query = "" }: { query?: string }) {
       )}
 
       <div className="flex items-center gap-1.5 mb-3 flex-wrap">
-        <button type="button" onClick={() => setScope("global")} title="Global" className={`flex items-center gap-1 text-[11.5px] px-2 py-1 rounded-md ${scope === "global" ? "bg-primary/10 text-primary" : "text-ink-faint"}`}><Globe2 size={13} /> Global</button>
-        <button type="button" onClick={() => setScope("country")} title="Country" className={`flex items-center gap-1 text-[11.5px] px-2 py-1 rounded-md ${scope === "country" ? "bg-primary/10 text-primary" : "text-ink-faint"}`}><MapPin size={13} /> Country</button>
+        <button type="button" onClick={() => setScope("global")} title={str("recognition.global_scope")} className={`flex items-center gap-1 text-[11.5px] px-2 py-1 rounded-md ${scope === "global" ? "bg-primary/10 text-primary" : "text-ink-faint"}`}><Globe2 size={13} /> {str("recognition.global_scope")}</button>
+        <button type="button" onClick={() => setScope("country")} title={str("recognition.country_scope")} className={`flex items-center gap-1 text-[11.5px] px-2 py-1 rounded-md ${scope === "country" ? "bg-primary/10 text-primary" : "text-ink-faint"}`}><MapPin size={13} /> {str("recognition.country_scope")}</button>
         {scope === "country" && (
           <select value={countryFilter} onChange={(e) => setCountryFilter(e.target.value)} className="text-[11.5px] border border-line rounded-md px-1.5 py-1 bg-surface">
-            <option value="">All countries</option>
+            <option value="">{str("recognition.all_countries")}</option>
             {countries.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         )}
         {(tierFilter || (scope === "country" && countryFilter)) && (
-          <button type="button" onClick={() => { setTierFilter(null); setScope("global"); setCountryFilter(""); }} className="text-[11px] text-primary underline ml-1">Clear filter</button>
+          <button type="button" onClick={() => { setTierFilter(null); setScope("global"); setCountryFilter(""); }} className="text-[11px] text-primary underline ml-1">{str("recognition.clear_filter")}</button>
         )}
       </div>
 
@@ -111,7 +124,7 @@ export function LeaderboardTab({ query = "" }: { query?: string }) {
             )}
             <div className="flex-1 min-w-0">
               <div className="text-[13px] text-ink font-medium">{u.name}</div>
-              <div className="text-[11px] text-ink-faint">{u.team_name ?? "No team"}{u.country ? ` · ${u.country}` : ""}</div>
+              <div className="text-[11px] text-ink-faint">{u.team_name ?? str("recognition.no_team")}{u.country ? ` · ${u.country}` : ""}</div>
             </div>
             {u.tier_name && (
               <span className="text-[10.5px] px-2 py-0.5 rounded-full shrink-0" style={{ background: (u.tier_color ?? "#778899") + "22", color: u.tier_color ?? "#778899" }}>

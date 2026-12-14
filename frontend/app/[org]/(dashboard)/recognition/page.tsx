@@ -34,6 +34,7 @@ export default function RecognitionPage() {
   const [tab, setTab] = useState<TabId>("skills");
   const [search, setSearch] = useState("");
   const pageTitle = useUIString("nav.recognition");
+  const searchPlaceholder = useUIString("recognition.search_placeholder");
   const { data: resolvedStrings } = useResolvedUIStrings();
   const tabLabel = (id: TabId, fallback: string) => {
     const key = TAB_LABEL_KEYS[id];
@@ -42,7 +43,7 @@ export default function RecognitionPage() {
 
   return (
     <div className="flex flex-col h-screen min-w-0 flex-1">
-      <Topbar title={pageTitle} search={search} onSearch={setSearch} placeholder="Search…" />
+      <Topbar title={pageTitle} search={search} onSearch={setSearch} placeholder={searchPlaceholder} />
       <div className="p-5 md:p-8 overflow-auto flex-1">
         <div className="flex flex-col md:flex-row md:flex-wrap gap-1.5 md:gap-0 p-1 mb-6 bg-line-soft rounded-[10px] w-full md:w-[620px]">
           {tabs.map(([id, label, Icon]) => (

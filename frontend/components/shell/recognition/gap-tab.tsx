@@ -9,13 +9,25 @@ import { useCourses } from "@/lib/hooks/use-courses";
 import { useSkills } from "@/lib/hooks/use-skills";
 import { useTeams } from "@/lib/hooks/use-teams";
 import { heatValue } from "@/lib/sample-data";
+import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import type { Course } from "@/lib/types";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 export function GapAnalysisTab() {
   const { data: teams = [], isLoading: teamsLoading } = useTeams();
   const { data: skills = [], isLoading: skillsLoading } = useSkills();
   const { data: list = [], isLoading: coursesLoading } = useCourses();
   const [assignCourse, setAssignCourse] = useState<string | null>(null);
+  const str = useStr();
 
   const results = useQueries({
     queries: list.map((c) => ({ queryKey: ["courses", c.id], queryFn: () => api.get<Course>(`/api/v1/courses/${c.id}`) })),
@@ -39,11 +51,11 @@ export function GapAnalysisTab() {
   return (
     <div className="max-w-[640px]">
       <p className="text-[12.5px] text-ink-faint mb-4">
-        Every team/skill combination scoring below 60, ranked worst first, with a course that already has a module tagged for that skill — the same idea behind the &quot;AI insight&quot; callouts on the Dashboard, applied consistently across every team and skill instead of one hand-written example.
+        {str("recognition.gaps_desc")}
       </p>
       {gaps.length === 0 ? (
         <div className="p-6 text-center bg-surface border border-line rounded-[10px] text-[13px] text-ink-faint">
-          No gaps below the 60 threshold right now.
+          {str("recognition.no_gaps")}
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
@@ -55,15 +67,15 @@ export function GapAnalysisTab() {
               <div className="flex-1 min-w-0">
                 <div className="text-[13.5px] text-ink font-medium">{g.team.name} · {g.skill.name}</div>
                 <div className="text-[11.5px] text-ink-faint">
-                  Scoring {g.score} ·{" "}
+                  {str("recognition.gap_scoring", { score: g.score })}{" "}
                   {g.course
-                    ? `"${g.course.title}" would close most of the gap`
-                    : "No course tags this skill yet — tag a module under Courses → Manage → module → Skills"}
+                    ? str("recognition.gap_course_closes", { course: g.course.title })
+                    : str("recognition.gap_no_course")}
                 </div>
               </div>
               {g.course && (
                 <button type="button" onClick={() => setAssignCourse(g.course!.id)} className="px-3 py-1.5 shrink-0 bg-primary rounded-md text-[11.5px] text-white font-medium">
-                  Assign
+                  {str("admin_courses.assign")}
                 </button>
               )}
             </div>
