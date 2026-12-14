@@ -5,6 +5,8 @@ import { Bell, ChevronRight, Flame, MessageCircleQuestion, Sparkles } from "luci
 import { CourseCard } from "@/components/learner/course-card";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
 import { useMyCourses } from "@/lib/hooks/use-my-courses";
+import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import { cn } from "@/lib/utils";
 import type { MyCourse } from "@/lib/types";
 
@@ -13,12 +15,25 @@ import type { MyCourse } from "@/lib/types";
 // prototype; swap for a real endpoint once activity is recorded.
 const WEEK = { trained: 3, of: 5, streak: 7, days: ["M", "T", "W", "T", "F"] };
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+// Every renameable/translatable string on this page goes through this
+// local `str()` resolver — same pattern as
+// app/[org]/(dashboard)/courses/[id]/page.tsx — rather than a separate
+// useUIString() call per label, since this page has many of them.
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
 }
 
-function StreakCard() {
+function greeting(str: ReturnType<typeof useStr>) {
+  const h = new Date().getHours();
+  return h < 12 ? str("learner_home.greeting_morning") : h < 17 ? str("learner_home.greeting_afternoon") : str("learner_home.greeting_evening");
+}
+
+function StreakCard({ str }: { str: ReturnType<typeof useStr> }) {
   return (
     <div
       className="h-full rounded-[14px] p-4"
@@ -26,9 +41,9 @@ function StreakCard() {
     >
       <div className="mb-3 flex items-center justify-between">
         <div>
-          <div className="text-[11.5px] text-white/70">This week</div>
+          <div className="text-[11.5px] text-white/70">{str("learner_home.this_week")}</div>
           <div className="font-head text-[17px] text-white">
-            {WEEK.trained} of {WEEK.of} days trained
+            {str("learner_home.days_trained", { trained: WEEK.trained, of: WEEK.of })}
           </div>
         </div>
         <div className="flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-1.5">
@@ -48,7 +63,7 @@ function StreakCard() {
   );
 }
 
-function NudgeCard({ course }: { course: MyCourse }) {
+function NudgeCard({ course, str }: { course: MyCourse; str: ReturnType<typeof useStr> }) {
   const started = course.progress_pct > 0;
   const href = `/learn/courses/${course.id}`;
   return (
@@ -62,7 +77,8 @@ function NudgeCard({ course }: { course: MyCourse }) {
           <Sparkles size={16} color="#fff" />
         </div>
         <span className="flex-1 text-[12.5px] leading-snug text-ink">
-          {started ? "Pick up" : "Start"} <strong>{course.title}</strong> — {course.module_count} modules
+          {started ? str("learner_home.pick_up") : str("learner_home.start")} <strong>{course.title}</strong> —{" "}
+          {str("course_status.modules_suffix", { count: course.module_count })}
         </span>
         <ChevronRight size={16} color="var(--color-primary)" />
       </Link>
@@ -77,12 +93,12 @@ function NudgeCard({ course }: { course: MyCourse }) {
             <Sparkles size={16} color="#fff" />
           </div>
           <div className="text-[11.5px] text-ink-soft">
-            {started ? "Pick up where you left off" : "Start your next course"}
+            {started ? str("learner_home.pick_up_where_left_off") : str("learner_home.start_next_course")}
           </div>
           <div className="mt-0.5 font-head text-[15px] text-ink">{course.title}</div>
         </div>
         <div className="mt-3 flex items-center gap-1.5">
-          <span className="text-xs font-semibold text-primary">{started ? "Resume" : "Start"}</span>
+          <span className="text-xs font-semibold text-primary">{started ? str("learner_home.resume") : str("learner_home.start")}</span>
           <ChevronRight size={14} color="var(--color-primary)" />
         </div>
       </Link>
@@ -90,13 +106,13 @@ function NudgeCard({ course }: { course: MyCourse }) {
   );
 }
 
-function StatCard({ assigned, inProgress }: { assigned: number; inProgress: number }) {
+function StatCard({ assigned, inProgress, str }: { assigned: number; inProgress: number; str: ReturnType<typeof useStr> }) {
   return (
     <div className="flex h-full flex-col justify-between rounded-[14px] border border-line bg-surface p-4">
-      <div className="text-[11.5px] text-ink-soft">Assigned to you</div>
+      <div className="text-[11.5px] text-ink-soft">{str("learner_home.assigned_to_you")}</div>
       <div>
         <div className="font-head text-[26px] text-ink">{assigned}</div>
-        <div className="text-[11.5px] text-ink-faint">{inProgress} in progress</div>
+        <div className="text-[11.5px] text-ink-faint">{str("learner_home.in_progress_suffix", { count: inProgress })}</div>
       </div>
     </div>
   );
@@ -105,6 +121,7 @@ function StatCard({ assigned, inProgress }: { assigned: number; inProgress: numb
 export default function LearnerHomePage() {
   const { data: user } = useCurrentUser();
   const { data: courses, isLoading, isError } = useMyCourses();
+  const str = useStr();
   const prefix = user?.org_slug ? `/${user.org_slug}` : "";
 
   const assigned = courses ?? [];
@@ -118,8 +135,8 @@ export default function LearnerHomePage() {
       {/* header: greeting + bell */}
       <div className="mb-5 flex items-center justify-between">
         <div>
-          <div className="text-[12.5px] text-ink-faint">{greeting()}</div>
-          <div className="font-head text-[20px] text-ink md:text-[24px]">{user?.full_name ?? "\u00A0"}</div>
+          <div className="text-[12.5px] text-ink-faint">{greeting(str)}</div>
+          <div className="font-head text-[20px] text-ink md:text-[24px]">{user?.full_name ?? " "}</div>
         </div>
         <Link href={`${prefix}/learn/notifications`} className="relative active:opacity-60" aria-label="Notifications">
           <Bell size={20} color="var(--color-ink)" />
@@ -129,17 +146,17 @@ export default function LearnerHomePage() {
 
       {/* top row: streak / nudge / assigned */}
       <div className="mb-6 grid gap-4 md:grid-cols-[1.4fr_1fr_0.8fr]">
-        <StreakCard />
-        {nudge ? <NudgeCard course={nudge} /> : <div className="hidden md:block" />}
+        <StreakCard str={str} />
+        {nudge ? <NudgeCard course={nudge} str={str} /> : <div className="hidden md:block" />}
         <div className="hidden md:block">
-          <StatCard assigned={assigned.length} inProgress={startedCount} />
+          <StatCard assigned={assigned.length} inProgress={startedCount} str={str} />
         </div>
       </div>
 
       {/* continue learning */}
       <div className="mb-3 flex items-center justify-between">
-        <span className="font-head text-[14.5px] text-ink md:text-[17px]">Continue learning</span>
-        <span className="text-xs text-ink-faint">{inProgress.length} active</span>
+        <span className="font-head text-[14.5px] text-ink md:text-[17px]">{str("learner_home.continue_learning")}</span>
+        <span className="text-xs text-ink-faint">{str("learner_home.active_suffix", { count: inProgress.length })}</span>
       </div>
 
       {isLoading && (
@@ -150,14 +167,12 @@ export default function LearnerHomePage() {
         </div>
       )}
 
-      {isError && <p className="text-[13px] text-danger">Couldn’t load your courses. Please refresh.</p>}
+      {isError && <p className="text-[13px] text-danger">{str("common.load_error")}</p>}
 
       {!isLoading && !isError && assigned.length === 0 && (
         <div className="rounded-[14px] border border-line bg-surface p-6 text-center">
-          <div className="font-head text-[14.5px] text-ink">No courses assigned yet</div>
-          <p className="mt-1 text-[12.5px] text-ink-faint">
-            When your team lead or admin assigns you a course, it will show up here.
-          </p>
+          <div className="font-head text-[14.5px] text-ink">{str("learner_home.no_courses_title")}</div>
+          <p className="mt-1 text-[12.5px] text-ink-faint">{str("learner_home.no_courses_body")}</p>
         </div>
       )}
 
@@ -167,7 +182,7 @@ export default function LearnerHomePage() {
             key={c.id}
             course={c}
             index={i}
-            subtitle={c.progress_pct >= 100 ? "Completed" : `${c.module_count} modules`}
+            subtitle={c.progress_pct >= 100 ? str("course_status.completed") : str("course_status.modules_suffix", { count: c.module_count })}
           />
         ))}
       </div>
@@ -178,7 +193,7 @@ export default function LearnerHomePage() {
         className="fixed bottom-[84px] right-6 z-10 flex items-center gap-2 rounded-3xl bg-ink px-4 py-3 shadow-[0_8px_20px_rgba(20,20,43,0.3)] transition-transform active:scale-95 md:bottom-6"
       >
         <MessageCircleQuestion size={16} color="#fff" />
-        <span className="text-[12.5px] font-medium text-white">Ask AI</span>
+        <span className="text-[12.5px] font-medium text-white">{str("learner_home.ask_ai")}</span>
       </Link>
     </div>
   );

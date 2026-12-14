@@ -7,40 +7,54 @@ import { SkillRadar } from "@/components/learner/widgets";
 import { useLearnLeaderboard, useLearnProgress } from "@/lib/hooks/use-learn";
 import { usePointLevels } from "@/lib/hooks/use-point-levels";
 import { badgeCriteriaLabel } from "@/lib/recognition";
+import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import type { BadgeCriteria } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const medalColor: Record<number, string> = { 1: "#FFC542", 2: "#C7CBDB", 3: "#E0A672" };
 
-function StatsRow({ streak, completed, rank }: { streak: number; completed: number; rank: number }) {
+// Every renameable/translatable string on this page goes through this
+// local `str()` resolver — same pattern as the Home/Calendar pages —
+// rather than a separate useUIString() call per label.
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
+
+function StatsRow({ streak, completed, rank, str }: { streak: number; completed: number; rank: number; str: ReturnType<typeof useStr> }) {
   return (
     <div className="flex items-center justify-around p-4 bg-surface border border-line rounded-xl">
       <div className="text-center">
         <div className="font-head text-[22px] text-ink">{streak}</div>
-        <div className="text-[11px] text-ink-faint">Day streak</div>
+        <div className="text-[11px] text-ink-faint">{str("learner_progress.day_streak")}</div>
       </div>
       <div className="w-px h-8 bg-line-soft" />
       <div className="text-center">
         <div className="font-head text-[22px] text-ink">{completed}</div>
-        <div className="text-[11px] text-ink-faint">Completed</div>
+        <div className="text-[11px] text-ink-faint">{str("course_status.completed")}</div>
       </div>
       <div className="w-px h-8 bg-line-soft" />
       <div className="text-center">
         <div className="font-head text-[22px] text-ink">{rank > 0 ? rank : "—"}</div>
-        <div className="text-[11px] text-ink-faint">Org rank</div>
+        <div className="text-[11px] text-ink-faint">{str("learner_progress.org_rank")}</div>
       </div>
     </div>
   );
 }
 
-function SkillCard({ axes }: { axes: { label: string; value: number }[] }) {
+function SkillCard({ axes, str }: { axes: { label: string; value: number }[]; str: ReturnType<typeof useStr> }) {
   const weakest = axes.length
     ? axes.reduce((min, a) => (a.value < min.value ? a : min), axes[0])
     : null;
   return (
     <div className="flex flex-col items-center p-4 bg-surface border border-line rounded-xl">
       <div className="flex items-center justify-between w-full mb-1">
-        <span className="font-head text-[14.5px] text-ink">Skill profile</span>
+        <span className="font-head text-[14.5px] text-ink">{str("learner_progress.skill_profile")}</span>
       </div>
       {axes.length ? (
         <>
@@ -49,24 +63,24 @@ function SkillCard({ axes }: { axes: { label: string; value: number }[] }) {
             <div className="flex items-start gap-2 px-3 py-2.5 w-full bg-amber-soft rounded-lg">
               <Sparkles size={13} className="text-amber mt-0.5 shrink-0" />
               <span className="text-[11.5px] text-ink leading-relaxed">
-                {weakest.label} is your lowest area — check My Courses for one that builds it.
+                {str("learner_progress.weakest_skill_hint", { label: weakest.label })}
               </span>
             </div>
           )}
         </>
       ) : (
         <div className="py-8 text-[12.5px] text-ink-faint text-center">
-          Complete a few courses to build your skill profile.
+          {str("learner_progress.skill_profile_empty")}
         </div>
       )}
     </div>
   );
 }
 
-function CertsBlock({ certs }: { certs: { id: string; course_title: string; issued_at: string }[] }) {
+function CertsBlock({ certs, str }: { certs: { id: string; course_title: string; issued_at: string }[]; str: ReturnType<typeof useStr> }) {
   return (
     <div>
-      <div className="font-head text-[14.5px] text-ink mb-2.5">Certificates</div>
+      <div className="font-head text-[14.5px] text-ink mb-2.5">{str("learner_progress.certificates")}</div>
       <div className="flex flex-col gap-2">
         {certs.map((c) => (
           <Link
@@ -79,7 +93,9 @@ function CertsBlock({ certs }: { certs: { id: string; course_title: string; issu
             <div className="flex-1 min-w-0">
               <div className="text-[13px] text-ink font-medium truncate">{c.course_title}</div>
               <div className="text-[11px] text-ink-faint">
-                Earned {new Date(c.issued_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                {str("learner_progress.earned_on", {
+                  date: new Date(c.issued_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+                })}
               </div>
             </div>
             <ChevronRight size={15} className="text-ink-faint shrink-0" />
@@ -89,17 +105,17 @@ function CertsBlock({ certs }: { certs: { id: string; course_title: string; issu
           <div className="w-10 h-10 rounded-[9px] bg-line-soft flex items-center justify-center shrink-0">
             <Lock size={16} className="text-ink-faint" />
           </div>
-          <span className="text-[12px] text-ink-faint">Complete an assigned course to unlock a certificate</span>
+          <span className="text-[12px] text-ink-faint">{str("learner_progress.cert_locked")}</span>
         </div>
       </div>
     </div>
   );
 }
 
-function BadgesBlock({ badges }: { badges: { id: string; name: string; criteria: string; value: string; color: string; earned: boolean }[] }) {
+function BadgesBlock({ badges, str }: { badges: { id: string; name: string; criteria: string; value: string; color: string; earned: boolean }[]; str: ReturnType<typeof useStr> }) {
   return (
     <div>
-      <div className="font-head text-[14.5px] text-ink mb-2.5">Badges</div>
+      <div className="font-head text-[14.5px] text-ink mb-2.5">{str("learner_progress.badges")}</div>
       {badges.length ? (
         <div className="grid grid-cols-2 gap-2.5">
           {badges.map((b) => (
@@ -121,17 +137,22 @@ function BadgesBlock({ badges }: { badges: { id: string; name: string; criteria:
         </div>
       ) : (
         <div className="py-8 text-[12.5px] text-ink-faint text-center bg-surface border border-line rounded-xl">
-          No badges have been set up for your org yet.
+          {str("learner_progress.no_badges")}
         </div>
       )}
     </div>
   );
 }
 
-function LeaderboardTab() {
+// Internal sentinel for "no team filter applied" — kept as a fixed,
+// non-translated value so the filter's own comparison logic never
+// depends on which language the dropdown's label happens to render in.
+const ALL_TEAMS = "__all_teams__";
+
+function LeaderboardTab({ str }: { str: ReturnType<typeof useStr> }) {
   const { data: rows = [], isLoading } = useLearnLeaderboard();
   const { data: levels = [] } = usePointLevels();
-  const [teamFilter, setTeamFilter] = useState("All teams");
+  const [teamFilter, setTeamFilter] = useState(ALL_TEAMS);
   const [tierFilter, setTierFilter] = useState<string | null>(null);
   const [scope, setScope] = useState<"global" | "country">("global");
 
@@ -149,7 +170,7 @@ function LeaderboardTab() {
   // A learner only ever sees Global or their own country — not an
   // open-ended country picker, which is an admin-only concern.
   const ranked = rows
-    .filter((r) => teamFilter === "All teams" || r.team_name === teamFilter)
+    .filter((r) => teamFilter === ALL_TEAMS || r.team_name === teamFilter)
     .filter((r) => !tierFilter || r.tier_name === tierFilter)
     .filter((r) => scope === "global" || (!!me?.country && r.country === me.country))
     .sort((a, b) => (b.points || 0) - (a.points || 0));
@@ -158,14 +179,14 @@ function LeaderboardTab() {
     <div className="max-w-[560px]">
       <div className="flex items-center justify-between mb-4 gap-3">
         <div className="text-[12.5px] text-ink-faint max-w-[300px]">
-          Ranked by total points — earned per your org's points rules.
+          {str("learner_progress.leaderboard_description")}
         </div>
         <select
           value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)}
           className="text-[12.5px] border border-line rounded-md px-2 py-1.5 bg-surface shrink-0"
         >
-          <option>All teams</option>
-          {teams.map((t) => <option key={t}>{t}</option>)}
+          <option value={ALL_TEAMS}>{str("learner_progress.all_teams")}</option>
+          {teams.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
       </div>
 
@@ -189,28 +210,28 @@ function LeaderboardTab() {
       )}
 
       <div className="flex items-center gap-1.5 mb-4 flex-wrap">
-        <button type="button" onClick={() => setScope("global")} title="Global" className={cn("flex items-center gap-1 text-[11.5px] px-2 py-1 rounded-md", scope === "global" ? "bg-primary/10 text-primary" : "text-ink-faint")}><Globe2 size={13} /> Global</button>
+        <button type="button" onClick={() => setScope("global")} title={str("learner_progress.global")} className={cn("flex items-center gap-1 text-[11.5px] px-2 py-1 rounded-md", scope === "global" ? "bg-primary/10 text-primary" : "text-ink-faint")}><Globe2 size={13} /> {str("learner_progress.global")}</button>
         <button
           type="button" onClick={() => me?.country && setScope("country")} disabled={!me?.country}
-          title={me?.country ? "Country" : "Your country isn't set"}
+          title={me?.country ? str("learner_progress.country") : str("learner_progress.country_not_set")}
           className={cn("flex items-center gap-1 text-[11.5px] px-2 py-1 rounded-md disabled:opacity-40", scope === "country" ? "bg-primary/10 text-primary" : "text-ink-faint")}
         >
-          <MapPin size={13} /> Country
+          <MapPin size={13} /> {str("learner_progress.country")}
         </button>
         {tierFilter && (
-          <button type="button" onClick={() => { setTierFilter(null); setScope("global"); }} className="text-[11px] text-primary underline ml-1">Clear filter</button>
+          <button type="button" onClick={() => { setTierFilter(null); setScope("global"); }} className="text-[11px] text-primary underline ml-1">{str("learner_progress.clear_filter")}</button>
         )}
       </div>
 
       {me && (
         <div className="p-4 bg-surface border border-line rounded-xl mb-4">
           <div className="flex items-center gap-4 mb-2">
-            <div className="text-[12.5px] text-ink-faint">Your rank: <span className="font-head text-[14px] text-ink">{myRank || "—"}</span></div>
-            <div className="flex items-center gap-1 text-[13px] text-ink"><Award size={13} className="text-[#FFC542]" />{me.points.toLocaleString()} Points</div>
+            <div className="text-[12.5px] text-ink-faint">{str("learner_progress.your_rank")} <span className="font-head text-[14px] text-ink">{myRank || "—"}</span></div>
+            <div className="flex items-center gap-1 text-[13px] text-ink"><Award size={13} className="text-[#FFC542]" />{me.points.toLocaleString()} {str("learner_progress.points_suffix")}</div>
           </div>
           {nextLevel && pointsToNext !== null && (
             <>
-              <div className="text-[11px] text-ink-faint mb-1">Progress: <span className="font-medium text-ink">{pointsToNext}</span> pts to {nextLevel.name}</div>
+              <div className="text-[11px] text-ink-faint mb-1">{str("learner_progress.progress_colon")} <span className="font-medium text-ink">{pointsToNext}</span> {str("learner_progress.pts_to", { name: nextLevel.name })}</div>
               <div className="h-1.5 bg-line-soft rounded-full overflow-hidden">
                 <div className="h-full bg-primary" style={{ width: `${Math.min(100, (me.points / nextLevel.min_points) * 100)}%` }} />
               </div>
@@ -219,7 +240,7 @@ function LeaderboardTab() {
         </div>
       )}
 
-      {isLoading && <div className="text-[12.5px] text-ink-faint">Loading…</div>}
+      {isLoading && <div className="text-[12.5px] text-ink-faint">{str("common.loading")}</div>}
       <div className="flex flex-col gap-2">
         {ranked.map((u, i) => (
           <div
@@ -247,7 +268,7 @@ function LeaderboardTab() {
             <span className="font-head text-[14px] text-ink shrink-0">{(u.points || 0).toLocaleString()}</span>
           </div>
         ))}
-        {!isLoading && ranked.length === 0 && <div className="text-[12.5px] text-ink-faint">No one on the leaderboard yet.</div>}
+        {!isLoading && ranked.length === 0 && <div className="text-[12.5px] text-ink-faint">{str("learner_progress.no_one_yet")}</div>}
       </div>
     </div>
   );
@@ -256,11 +277,13 @@ function LeaderboardTab() {
 export default function ProgressPage() {
   const [tab, setTab] = useState<"me" | "board">("me");
   const { data: progress, isLoading } = useLearnProgress();
+  const str = useStr();
+  const pageTitle = useUIString("learner_progress.page_title");
 
   return (
-    <LearnerPage title="Progress">
+    <LearnerPage title={pageTitle}>
       <div className="flex p-1 mb-5 bg-line-soft rounded-[10px] w-full md:w-[320px]">
-        {([["me", "My progress"], ["board", "Leaderboard"]] as const).map(([id, label]) => (
+        {([["me", str("learner_progress.tab_my_progress")], ["board", str("learner_progress.tab_leaderboard")]] as const).map(([id, label]) => (
           <button
             key={id} type="button" onClick={() => setTab(id)}
             className={cn("flex-1 py-2 rounded-lg", tab === id && "bg-surface")}
@@ -271,18 +294,18 @@ export default function ProgressPage() {
       </div>
 
       {tab === "board" ? (
-        <LeaderboardTab />
+        <LeaderboardTab str={str} />
       ) : isLoading || !progress ? (
-        <div className="text-[12.5px] text-ink-faint">Loading…</div>
+        <div className="text-[12.5px] text-ink-faint">{str("common.loading")}</div>
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
           <div className="flex flex-col gap-5">
-            <StatsRow streak={progress.streak} completed={progress.completed_courses} rank={progress.rank} />
-            <SkillCard axes={progress.skills.map((s) => ({ label: s.name, value: s.value }))} />
+            <StatsRow streak={progress.streak} completed={progress.completed_courses} rank={progress.rank} str={str} />
+            <SkillCard axes={progress.skills.map((s) => ({ label: s.name, value: s.value }))} str={str} />
           </div>
           <div className="flex flex-col gap-5">
-            <CertsBlock certs={progress.certificates.map((c) => ({ id: c.id, course_title: c.course_title, issued_at: c.issued_at }))} />
-            <BadgesBlock badges={progress.badges} />
+            <CertsBlock certs={progress.certificates.map((c) => ({ id: c.id, course_title: c.course_title, issued_at: c.issued_at }))} str={str} />
+            <BadgesBlock badges={progress.badges} str={str} />
           </div>
         </div>
       )}

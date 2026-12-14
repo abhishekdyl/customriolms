@@ -181,6 +181,135 @@ UI_STRINGS: list[UIString] = [
     UIString("users.qr_scan_heading", "Users & Access", "Scan to join"),
     UIString("users.all_users_label", "Users & Access", "All users"),
     UIString("users.active_label", "Users & Access", "active"),
+
+    # Learner pages (app/[org]/(learner)/learn/*) — deliberately wider
+    # coverage than the rest of this registry (this section includes
+    # empty-state copy, error text and small template strings too, not
+    # just nav/headings/buttons): a learner's own screens are what an
+    # org actually wants fully localised, per the conversation that
+    # expanded this registry to them. A template string's {placeholder}
+    # is substituted by the page itself after resolving the key — keep
+    # the same {name} tokens in every language's translation.
+    UIString("common.load_error", "Common (learner)", "Couldn't load your courses. Please refresh."),
+    UIString("common.loading", "Common (learner)", "Loading…"),
+    UIString("common.locked", "Common (learner)", "Locked"),
+
+    # Course status labels — shared by Home's "Continue learning" cards,
+    # My Courses' filter chips, and the Progress page's stats row, so
+    # translating one key updates every place that status word appears.
+    UIString("course_status.all", "Course status", "All"),
+    UIString("course_status.in_progress", "Course status", "In progress"),
+    UIString("course_status.completed", "Course status", "Completed"),
+    UIString("course_status.not_started", "Course status", "Not started"),
+    UIString("course_status.modules_suffix", "Course status", "{count} modules"),
+
+    # Learner Home (learn/page.tsx)
+    UIString("learner_home.greeting_morning", "Learner Home", "Good morning"),
+    UIString("learner_home.greeting_afternoon", "Learner Home", "Good afternoon"),
+    UIString("learner_home.greeting_evening", "Learner Home", "Good evening"),
+    UIString("learner_home.this_week", "Learner Home", "This week"),
+    UIString("learner_home.days_trained", "Learner Home", "{trained} of {of} days trained"),
+    UIString("learner_home.pick_up", "Learner Home", "Pick up"),
+    UIString("learner_home.start", "Learner Home", "Start"),
+    UIString("learner_home.resume", "Learner Home", "Resume"),
+    UIString("learner_home.pick_up_where_left_off", "Learner Home", "Pick up where you left off"),
+    UIString("learner_home.start_next_course", "Learner Home", "Start your next course"),
+    UIString("learner_home.assigned_to_you", "Learner Home", "Assigned to you"),
+    UIString("learner_home.in_progress_suffix", "Learner Home", "{count} in progress"),
+    UIString("learner_home.continue_learning", "Learner Home", "Continue learning"),
+    UIString("learner_home.active_suffix", "Learner Home", "{count} active"),
+    UIString("learner_home.no_courses_title", "Learner Home", "No courses assigned yet"),
+    UIString("learner_home.no_courses_body", "Learner Home", "When your team lead or admin assigns you a course, it will show up here."),
+    UIString("learner_home.ask_ai", "Learner Home", "Ask AI"),
+
+    # Learner My Courses (learn/courses/page.tsx)
+    UIString("learner_courses.tab_catalog", "Learner My Courses", "All Courses"),
+    UIString("learner_courses.empty_no_courses", "Learner My Courses", "No courses assigned to you yet"),
+    UIString("learner_courses.empty_nothing_here", "Learner My Courses", "Nothing here yet"),
+
+    # Learner Calendar (learn/calendar/page.tsx)
+    UIString(
+        "learner_calendar.description", "Learner Calendar",
+        "Every assigned course, by when it's due — your own due date if your admin set one, otherwise the "
+        "course's own close date.",
+    ),
+    UIString("learner_calendar.overdue_suffix", "Learner Calendar", "{count} overdue."),
+    UIString("learner_calendar.today", "Learner Calendar", "Today"),
+    UIString("learner_calendar.weekday_sun", "Learner Calendar", "Sun"),
+    UIString("learner_calendar.weekday_mon", "Learner Calendar", "Mon"),
+    UIString("learner_calendar.weekday_tue", "Learner Calendar", "Tue"),
+    UIString("learner_calendar.weekday_wed", "Learner Calendar", "Wed"),
+    UIString("learner_calendar.weekday_thu", "Learner Calendar", "Thu"),
+    UIString("learner_calendar.weekday_fri", "Learner Calendar", "Fri"),
+    UIString("learner_calendar.weekday_sat", "Learner Calendar", "Sat"),
+    UIString("learner_calendar.nothing_due", "Learner Calendar", "Nothing due on this date."),
+    UIString("learner_calendar.no_due_date_set", "Learner Calendar", "No due date set"),
+    UIString("learner_calendar.no_due_date_badge", "Learner Calendar", "No due date"),
+    UIString("learner_calendar.due_label", "Learner Calendar", "Due"),
+    UIString("learner_calendar.not_set", "Learner Calendar", "Not set"),
+    UIString("learner_calendar.opens_label", "Learner Calendar", "Opens"),
+    UIString("learner_calendar.progress_label", "Learner Calendar", "Progress"),
+    UIString("learner_calendar.open_course", "Learner Calendar", "Open course →"),
+    UIString("learner_calendar.overdue_by_hours", "Learner Calendar", "Overdue by {h}h"),
+    UIString("learner_calendar.overdue_by_days", "Learner Calendar", "Overdue by {n} day(s)"),
+    UIString("learner_calendar.due_today", "Learner Calendar", "Due today, {h}h left"),
+    UIString("learner_calendar.due_tomorrow", "Learner Calendar", "Due tomorrow"),
+    UIString("learner_calendar.due_in_days", "Learner Calendar", "Due in {n} days"),
+    UIString("learner_calendar.live_now", "Learner Calendar", "Live now"),
+    UIString("learner_calendar.ended", "Learner Calendar", "Ended"),
+    UIString("learner_calendar.scheduled", "Learner Calendar", "Scheduled"),
+    UIString("learner_calendar.opening", "Learner Calendar", "Opening…"),
+    UIString("learner_calendar.join", "Learner Calendar", "Join"),
+    UIString("learner_calendar.view_recording", "Learner Calendar", "View recording"),
+    UIString(
+        "learner_calendar.join_error", "Learner Calendar",
+        "Couldn't get a join link — it may not have started yet.",
+    ),
+
+    # Learner Progress (learn/progress/page.tsx)
+    UIString("learner_progress.page_title", "Learner Progress", "Progress"),
+    UIString("learner_progress.tab_my_progress", "Learner Progress", "My progress"),
+    UIString("learner_progress.tab_leaderboard", "Learner Progress", "Leaderboard"),
+    UIString("learner_progress.day_streak", "Learner Progress", "Day streak"),
+    UIString("learner_progress.org_rank", "Learner Progress", "Org rank"),
+    UIString("learner_progress.skill_profile", "Learner Progress", "Skill profile"),
+    UIString(
+        "learner_progress.weakest_skill_hint", "Learner Progress",
+        "{label} is your lowest area — check My Courses for one that builds it.",
+    ),
+    UIString("learner_progress.skill_profile_empty", "Learner Progress", "Complete a few courses to build your skill profile."),
+    UIString("learner_progress.certificates", "Learner Progress", "Certificates"),
+    UIString("learner_progress.earned_on", "Learner Progress", "Earned {date}"),
+    UIString("learner_progress.cert_locked", "Learner Progress", "Complete an assigned course to unlock a certificate"),
+    UIString("learner_progress.badges", "Learner Progress", "Badges"),
+    UIString("learner_progress.no_badges", "Learner Progress", "No badges have been set up for your org yet."),
+    UIString(
+        "learner_progress.leaderboard_description", "Learner Progress",
+        "Ranked by total points — earned per your org's points rules.",
+    ),
+    UIString("learner_progress.all_teams", "Learner Progress", "All teams"),
+    UIString("learner_progress.global", "Learner Progress", "Global"),
+    UIString("learner_progress.country", "Learner Progress", "Country"),
+    UIString("learner_progress.country_not_set", "Learner Progress", "Your country isn't set"),
+    UIString("learner_progress.clear_filter", "Learner Progress", "Clear filter"),
+    UIString("learner_progress.your_rank", "Learner Progress", "Your rank:"),
+    UIString("learner_progress.points_suffix", "Learner Progress", "Points"),
+    UIString("learner_progress.progress_colon", "Learner Progress", "Progress:"),
+    UIString("learner_progress.pts_to", "Learner Progress", "pts to {name}"),
+    UIString("learner_progress.no_one_yet", "Learner Progress", "No one on the leaderboard yet."),
+
+    # Learner Payments (learn/payments/page.tsx)
+    UIString("learner_payments.page_title", "Learner Payments", "Payments"),
+    UIString("learner_payments.description", "Learner Payments", "Every course you've paid to enrol in, with a downloadable invoice."),
+    UIString("learner_payments.load_error", "Learner Payments", "Couldn't load your payments."),
+    UIString("learner_payments.download_error", "Learner Payments", "Couldn't download that invoice. Try again in a moment."),
+    UIString("learner_payments.empty", "Learner Payments", "You haven't paid for any course enrolment yet."),
+    UIString("learner_payments.invoice", "Learner Payments", "Invoice"),
+    UIString("learner_payments.downloading", "Learner Payments", "Downloading…"),
+    UIString("learner_payments.paid_suffix", "Learner Payments", "Paid {date}"),
+    UIString("payment_status.pending", "Learner Payments", "Pending"),
+    UIString("payment_status.paid", "Learner Payments", "Paid"),
+    UIString("payment_status.failed", "Learner Payments", "Failed"),
 ]
 
 UI_STRING_DEFAULTS: dict[str, str] = {s.key: s.default for s in UI_STRINGS}

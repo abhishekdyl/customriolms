@@ -4,9 +4,10 @@ import { useState } from "react";
 import { CourseCard } from "@/components/learner/course-card";
 import { CatalogList } from "@/components/learner/catalog-list";
 import { Topbar } from "@/components/shell/topbar";
-import { COURSE_FILTERS, courseStatus, type CourseFilter } from "@/lib/learner-courses";
+import { COURSE_FILTERS, COURSE_FILTER_KEYS, courseStatus, type CourseFilter } from "@/lib/learner-courses";
 import { useMyCourses } from "@/lib/hooks/use-my-courses";
-import { useUIString } from "@/lib/hooks/use-ui-strings";
+import { useUIString, useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import { cn } from "@/lib/utils";
 
 export default function MyCoursesPage() {
@@ -15,6 +16,13 @@ export default function MyCoursesPage() {
   const [filter, setFilter] = useState<CourseFilter>("All");
   const [search, setSearch] = useState("");
   const pageTitle = useUIString("learner_nav.my_courses");
+  const tabCatalog = useUIString("learner_courses.tab_catalog");
+  const loadError = useUIString("common.load_error");
+  const emptyNoCourses = useUIString("learner_courses.empty_no_courses");
+  const emptyNothingHere = useUIString("learner_courses.empty_nothing_here");
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  const str = (key: string) => resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+  const filterLabel = (f: CourseFilter) => str(COURSE_FILTER_KEYS[f]);
 
   const q = search.trim().toLowerCase();
   // Keep each course's original index so its cover colour stays the same
@@ -30,7 +38,7 @@ export default function MyCoursesPage() {
 
       <div className="mx-auto w-full max-w-[1080px] flex-1 px-4 pb-6 pt-3 md:px-8 md:pt-6">
         <div className="mb-4 flex p-1 bg-line-soft rounded-[10px] w-full md:w-[320px]">
-          {([["mine", "My Courses"], ["catalog", "All Courses"]] as const).map(([id, label]) => (
+          {([["mine", pageTitle], ["catalog", tabCatalog]] as const).map(([id, label]) => (
             <button
               key={id} type="button" onClick={() => setView(id)}
               className={cn("flex-1 py-2 rounded-lg", view === id && "bg-surface")}
@@ -54,7 +62,7 @@ export default function MyCoursesPage() {
                 filter === f ? "border-ink bg-ink text-white" : "border-line bg-transparent text-ink-soft"
               )}
             >
-              {f}
+              {filterLabel(f)}
             </button>
           ))}
         </div>
@@ -67,7 +75,7 @@ export default function MyCoursesPage() {
           </div>
         )}
 
-        {isError && <p className="text-[13px] text-danger">Couldn’t load your courses. Please refresh.</p>}
+        {isError && <p className="text-[13px] text-danger">{loadError}</p>}
 
         {!isLoading && !isError && (
           <div className="grid grid-cols-1 gap-2 md:grid-cols-[repeat(auto-fill,minmax(260px,1fr))] md:gap-3">
@@ -76,13 +84,13 @@ export default function MyCoursesPage() {
                 key={course.id}
                 course={course}
                 index={index}
-                subtitle={`${courseStatus(course)} · ${course.module_count} modules`}
-                mobileSubtitle={courseStatus(course)}
+                subtitle={`${filterLabel(courseStatus(course))} · ${str("course_status.modules_suffix").replace("{count}", String(course.module_count))}`}
+                mobileSubtitle={filterLabel(courseStatus(course))}
               />
             ))}
             {shown.length === 0 && (
               <div className="col-span-full py-10 text-center text-[13px] text-ink-faint">
-                {(courses ?? []).length === 0 ? "No courses assigned to you yet" : "Nothing here yet"}
+                {(courses ?? []).length === 0 ? emptyNoCourses : emptyNothingHere}
               </div>
             )}
           </div>

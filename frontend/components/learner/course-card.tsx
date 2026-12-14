@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Lock, Star } from "lucide-react";
 import { ProgressRing } from "@/components/learner/progress-ring";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 import { cn } from "@/lib/utils";
 import type { MyCourse } from "@/lib/types";
 
@@ -38,6 +39,7 @@ export function CourseCard({
   mobileSubtitle?: string;
 }) {
   const { org } = useParams<{ org: string }>();
+  const lockedLabel = useUIString("common.locked");
   const cover = COVER_BG[index % COVER_BG.length];
   const ringColor = course.progress_pct >= 100 ? "var(--color-success)" : "var(--color-primary)";
   const href = `/${org}/learn/courses/${course.id}`;
@@ -70,7 +72,7 @@ export function CourseCard({
           <div className="text-[13.5px] font-medium text-ink">{course.title}</div>
           {locked ? (
             <div className="mt-0.5 flex items-center gap-1 text-[11.5px] text-ink-faint">
-              <Lock size={11} /> <span className="truncate">{course.locked_reason ?? "Locked"}</span>
+              <Lock size={11} /> <span className="truncate">{course.locked_reason ?? lockedLabel}</span>
             </div>
           ) : (
             <div className="mt-0.5 text-[11.5px] text-ink-faint">{mobileSubtitle ?? subtitle}</div>
@@ -106,7 +108,7 @@ export function CourseCard({
           </div>
           {locked ? (
             <div className="mt-2 flex items-center gap-1 text-[11.5px] text-ink-faint">
-              <Lock size={11} /> <span className="truncate">{course.locked_reason ?? "Locked"}</span>
+              <Lock size={11} /> <span className="truncate">{course.locked_reason ?? lockedLabel}</span>
             </div>
           ) : (
             <div className="mt-2 text-[11.5px] text-ink-faint">{subtitle}</div>

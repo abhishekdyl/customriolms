@@ -6,11 +6,28 @@ import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, V
 import { Topbar } from "@/components/shell/topbar";
 import { useMyCalendar } from "@/lib/hooks/use-courses";
 import { useJoinLiveClass, useMyLiveClasses } from "@/lib/hooks/use-live-classes";
-import { useUIString } from "@/lib/hooks/use-ui-strings";
+import { useUIString, useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import type { CalendarItem, LiveClass } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WEEKDAY_KEYS = [
+  "learner_calendar.weekday_sun", "learner_calendar.weekday_mon", "learner_calendar.weekday_tue",
+  "learner_calendar.weekday_wed", "learner_calendar.weekday_thu", "learner_calendar.weekday_fri",
+  "learner_calendar.weekday_sat",
+];
+
+// Every renameable/translatable string on this page goes through this
+// local `str()` resolver — same pattern as the Home page — rather than
+// a separate useUIString() call per label, since this page has many.
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 function dateKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -45,21 +62,27 @@ const DAY_MS_ = 24 * 60 * 60 * 1000;
  * Uses calendar-day difference (not exact 24h blocks) for the headline,
  * so a due date 26 hours out reads as "Due tomorrow" rather than the
  * more technically-correct but confusing "Due in 2 days". */
-function dueStatus(item: CalendarItem, now: Date): { label: string; tone: "danger" | "warning" | "success" | "muted" } {
-  if (item.completed) return { label: "Completed", tone: "success" };
-  if (!item.due_at) return { label: "No due date", tone: "muted" };
+function dueStatus(
+  item: CalendarItem, now: Date, str: ReturnType<typeof useStr>,
+): { label: string; tone: "danger" | "warning" | "success" | "muted" } {
+  if (item.completed) return { label: str("course_status.completed"), tone: "success" };
+  if (!item.due_at) return { label: str("learner_calendar.no_due_date_badge"), tone: "muted" };
   const due = new Date(item.due_at);
   const diffMs = due.getTime() - now.getTime();
   const calendarDiffDays = Math.round((startOfDay(due).getTime() - startOfDay(now).getTime()) / DAY_MS_);
 
   if (diffMs < 0) {
-    if (calendarDiffDays === 0) return { label: `Overdue by ${Math.max(1, Math.round(-diffMs / (60 * 60 * 1000)))}h`, tone: "danger" };
+    if (calendarDiffDays === 0) {
+      return { label: str("learner_calendar.overdue_by_hours", { h: Math.max(1, Math.round(-diffMs / (60 * 60 * 1000))) }), tone: "danger" };
+    }
     const overdueDays = Math.abs(calendarDiffDays);
-    return { label: `Overdue by ${overdueDays} day${overdueDays === 1 ? "" : "s"}`, tone: "danger" };
+    return { label: str("learner_calendar.overdue_by_days", { n: overdueDays }), tone: "danger" };
   }
-  if (calendarDiffDays === 0) return { label: `Due today, ${Math.max(1, Math.round(diffMs / (60 * 60 * 1000)))}h left`, tone: "warning" };
-  if (calendarDiffDays === 1) return { label: "Due tomorrow", tone: "warning" };
-  return { label: `Due in ${calendarDiffDays} days`, tone: "warning" };
+  if (calendarDiffDays === 0) {
+    return { label: str("learner_calendar.due_today", { h: Math.max(1, Math.round(diffMs / (60 * 60 * 1000))) }), tone: "warning" };
+  }
+  if (calendarDiffDays === 1) return { label: str("learner_calendar.due_tomorrow"), tone: "warning" };
+  return { label: str("learner_calendar.due_in_days", { n: calendarDiffDays }), tone: "warning" };
 }
 
 const TONE_CLASSES: Record<string, string> = {
@@ -73,10 +96,10 @@ const TONE_CLASSES: Record<string, string> = {
  * — not just a link to the course, but everything relevant to the due
  * date itself: how overdue/how much time is left, the exact due and
  * open dates, and current progress. */
-function EventCard({ item, now }: { item: CalendarItem; now: Date }) {
+function EventCard({ item, now, str }: { item: CalendarItem; now: Date; str: ReturnType<typeof useStr> }) {
   const router = useRouter();
   const { org } = useParams<{ org: string }>();
-  const status = dueStatus(item, now);
+  const status = dueStatus(item, now, str);
   return (
     <button
       type="button"
@@ -92,14 +115,14 @@ function EventCard({ item, now }: { item: CalendarItem; now: Date }) {
 
       <div className="flex flex-col gap-1 text-[11px] text-ink-faint">
         <div className="flex justify-between">
-          <span>Due</span>
+          <span>{str("learner_calendar.due_label")}</span>
           <span className="text-ink-soft">
-            {item.due_at ? new Date(item.due_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Not set"}
+            {item.due_at ? new Date(item.due_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : str("learner_calendar.not_set")}
           </span>
         </div>
         {item.opens_at && (
           <div className="flex justify-between">
-            <span>Opens</span>
+            <span>{str("learner_calendar.opens_label")}</span>
             <span className="text-ink-soft">{new Date(item.opens_at).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>
           </div>
         )}
@@ -107,7 +130,7 @@ function EventCard({ item, now }: { item: CalendarItem; now: Date }) {
 
       <div>
         <div className="mb-1 flex items-center justify-between text-[11px]">
-          <span className="text-ink-faint">Progress</span>
+          <span className="text-ink-faint">{str("learner_calendar.progress_label")}</span>
           <span className="font-medium text-ink-soft">{item.progress_pct}%</span>
         </div>
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-line-soft">
@@ -118,14 +141,14 @@ function EventCard({ item, now }: { item: CalendarItem; now: Date }) {
         </div>
       </div>
 
-      <span className="self-end text-[10.5px] font-medium text-primary">Open course →</span>
+      <span className="self-end text-[10.5px] font-medium text-primary">{str("learner_calendar.open_course")}</span>
     </button>
   );
 }
 
 /** One live-class on the selected date — a Join/Start button instead of
  * a link to a course, since there's nothing else to "open". */
-function LiveClassCard({ lc }: { lc: LiveClass }) {
+function LiveClassCard({ lc, str }: { lc: LiveClass; str: ReturnType<typeof useStr> }) {
   const join = useJoinLiveClass();
   const ended = lc.status === "ended";
   return (
@@ -139,7 +162,7 @@ function LiveClassCard({ lc }: { lc: LiveClass }) {
           "flex-shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium",
           lc.status === "live" ? "bg-success-soft text-success" : ended ? "bg-line-soft text-ink-faint" : "bg-amber-soft text-amber",
         )}>
-          {lc.status === "live" ? "Live now" : ended ? "Ended" : "Scheduled"}
+          {lc.status === "live" ? str("learner_calendar.live_now") : ended ? str("learner_calendar.ended") : str("learner_calendar.scheduled")}
         </span>
       </div>
       <p className="text-[11px] text-ink-faint">
@@ -151,15 +174,15 @@ function LiveClassCard({ lc }: { lc: LiveClass }) {
           onClick={() => join.mutate(lc.id, { onSuccess: (r) => window.open(r.join_url, "_blank") })}
           className="flex items-center justify-center gap-1.5 self-start rounded-md bg-primary px-2.5 py-1.5 text-[11.5px] font-medium text-white disabled:opacity-60"
         >
-          <ExternalLink className="h-3 w-3" /> {join.isPending ? "Opening…" : "Join"}
+          <ExternalLink className="h-3 w-3" /> {join.isPending ? str("learner_calendar.opening") : str("learner_calendar.join")}
         </button>
       )}
       {ended && lc.recording_url && (
         <a href={lc.recording_url} target="_blank" rel="noreferrer" className="self-start text-[11.5px] font-medium text-primary">
-          View recording
+          {str("learner_calendar.view_recording")}
         </a>
       )}
-      {join.isError && <p className="text-[11px] text-danger">Couldn&apos;t get a join link — it may not have started yet.</p>}
+      {join.isError && <p className="text-[11px] text-danger">{str("learner_calendar.join_error")}</p>}
     </div>
   );
 }
@@ -174,6 +197,7 @@ export default function CalendarPage() {
   const { data, isLoading } = useMyCalendar();
   const { data: liveClasses } = useMyLiveClasses();
   const pageTitle = useUIString("learner_nav.calendar");
+  const str = useStr();
   const now = new Date();
   const today = startOfDay(now);
   const [cursor, setCursor] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
@@ -226,14 +250,13 @@ export default function CalendarPage() {
       <div className="mx-auto w-full max-w-[1080px] flex-1 px-4 pb-6 pt-3 md:px-8 md:pt-6">
         <div className="mb-4 flex items-center justify-between">
           <p className="max-w-[500px] text-[11.5px] text-ink-faint">
-            Every assigned course, by when it&apos;s due — your own due date if your admin set one, otherwise the
-            course&apos;s own close date. {overdueCount > 0 && (
-              <span className="font-medium text-danger"> {overdueCount} overdue.</span>
+            {str("learner_calendar.description")} {overdueCount > 0 && (
+              <span className="font-medium text-danger"> {str("learner_calendar.overdue_suffix", { count: overdueCount })}</span>
             )}
           </p>
         </div>
 
-        {isLoading && <p className="text-xs text-ink-faint">Loading…</p>}
+        {isLoading && <p className="text-xs text-ink-faint">{str("common.loading")}</p>}
 
         {!isLoading && (
           <div className="flex flex-col gap-5 md:flex-row">
@@ -254,7 +277,7 @@ export default function CalendarPage() {
                     onClick={() => { setCursor(new Date(today.getFullYear(), today.getMonth(), 1)); setSelected(today); }}
                     className="rounded-md border border-line px-2 py-1 text-[11px] text-ink-soft hover:bg-paper"
                   >
-                    Today
+                    {str("learner_calendar.today")}
                   </button>
                   <button
                     type="button"
@@ -267,8 +290,8 @@ export default function CalendarPage() {
               </div>
 
               <div className="grid grid-cols-7 gap-1">
-                {WEEKDAYS.map((w) => (
-                  <div key={w} className="py-1 text-center text-[10px] font-medium text-ink-faint">{w}</div>
+                {WEEKDAY_KEYS.map((k) => (
+                  <div key={k} className="py-1 text-center text-[10px] font-medium text-ink-faint">{str(k)}</div>
                 ))}
                 {grid.map(({ date, inMonth }) => {
                   const items = byDate.get(dateKey(date)) ?? [];
@@ -305,25 +328,25 @@ export default function CalendarPage() {
               </p>
               {selectedLiveClasses.length > 0 && (
                 <div className="flex flex-col gap-2">
-                  {selectedLiveClasses.map((lc) => <LiveClassCard key={lc.id} lc={lc} />)}
+                  {selectedLiveClasses.map((lc) => <LiveClassCard key={lc.id} lc={lc} str={str} />)}
                 </div>
               )}
 
               {selectedItems.length === 0 && selectedLiveClasses.length === 0 ? (
-                <p className="text-[11.5px] text-ink-faint">Nothing due on this date.</p>
+                <p className="text-[11.5px] text-ink-faint">{str("learner_calendar.nothing_due")}</p>
               ) : (
                 <div className="flex flex-col gap-2">
-                  {selectedItems.map((i) => <EventCard key={i.course_id} item={i} now={now} />)}
+                  {selectedItems.map((i) => <EventCard key={i.course_id} item={i} now={now} str={str} />)}
                 </div>
               )}
 
               {noDueDate.length > 0 && (
                 <div className="mt-3">
                   <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-ink-faint">
-                    <AlertTriangle className="h-3.5 w-3.5" /> No due date set
+                    <AlertTriangle className="h-3.5 w-3.5" /> {str("learner_calendar.no_due_date_set")}
                   </p>
                   <div className="flex flex-col gap-2">
-                    {noDueDate.map((i) => <EventCard key={i.course_id} item={i} now={now} />)}
+                    {noDueDate.map((i) => <EventCard key={i.course_id} item={i} now={now} str={str} />)}
                   </div>
                 </div>
               )}
