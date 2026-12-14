@@ -10,6 +10,7 @@ import { PreferredLanguageCard } from "@/components/shell/preferred-language-car
 import { useChangePassword, useCurrentUser, useUpdateProfile } from "@/lib/hooks/use-auth";
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import { useMyCustomFields, useUpdateMyCustomFields } from "@/lib/hooks/use-profile-fields";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 import { roleHome } from "@/lib/role-home";
 import { ApiError } from "@/lib/api-client";
 import { ALL_COUNTRIES } from "@/lib/countries";
@@ -35,6 +36,17 @@ function TeamLeadAccountCard() {
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [saved, setSaved] = useState(false);
+  const fullNameLabel = useUIString("profile_common.full_name");
+  const emailLabel = useUIString("profile_common.email");
+  const emailHint = useUIString("profile_common.email_hint");
+  const usernameLabel = useUIString("profile_common.username");
+  const usernameHintCustom = useUIString("profile_common.username_hint_custom");
+  const usernameHintMirrors = useUIString("profile_common.username_hint_mirrors");
+  const teamLabel = useUIString("profile_common.team");
+  const saveGenericError = useUIString("profile_common.save_generic_error");
+  const savingText = useUIString("common.saving");
+  const saveText = useUIString("common.save");
+  const savedText = useUIString("common.saved");
 
   useEffect(() => {
     if (user) {
@@ -63,36 +75,34 @@ function TeamLeadAccountCard() {
   return (
     <form onSubmit={submit} className="mb-6 flex flex-col gap-4 rounded-[14px] border border-line bg-surface p-6">
       <div>
-        <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">Full name</Label>
+        <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">{fullNameLabel}</Label>
         <Input value={name} maxLength={200} onChange={(e) => { setName(e.target.value); setSaved(false); }} />
       </div>
       <div>
-        <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">Email</Label>
+        <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">{emailLabel}</Label>
         <Input value={user.email} disabled readOnly />
-        <p className="mt-1 text-[11.5px] text-ink-faint">This is your login. Ask your admin if it needs to change.</p>
+        <p className="mt-1 text-[11.5px] text-ink-faint">{emailHint}</p>
       </div>
       <div>
-        <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">Username</Label>
+        <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">{usernameLabel}</Label>
         <Input
           value={username} maxLength={255} disabled={!org?.allow_custom_username}
           onChange={(e) => { setUsername(e.target.value); setSaved(false); }}
         />
         <p className="mt-1 text-[11.5px] text-ink-faint">
-          {org?.allow_custom_username
-            ? "You can log in with this username instead of your email."
-            : "Your organization hasn't turned on custom usernames yet — this mirrors your email."}
+          {org?.allow_custom_username ? usernameHintCustom : usernameHintMirrors}
         </p>
       </div>
       <div>
-        <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">Team</Label>
+        <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">{teamLabel}</Label>
         <Input value={user.team_name ?? "—"} disabled readOnly />
       </div>
-      {update.isError && <p className="text-[12.5px] text-danger">{errorText(update.error, "Couldn't save — try again.")}</p>}
+      {update.isError && <p className="text-[12.5px] text-danger">{errorText(update.error, saveGenericError)}</p>}
       <div className="flex items-center gap-3 border-t border-line-soft pt-4">
         <Button type="submit" disabled={!dirty || !clean || update.isPending}>
-          {update.isPending ? "Saving…" : "Save"}
+          {update.isPending ? savingText : saveText}
         </Button>
-        {saved && !update.isError && <span className="text-xs text-success">Saved.</span>}
+        {saved && !update.isError && <span className="text-xs text-success">{savedText}</span>}
       </div>
     </form>
   );
@@ -112,12 +122,23 @@ function TeamLeadPasswordCard() {
   const [show, setShow] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const titleText = useUIString("profile_common.password_title");
+  const hintText = useUIString("profile_common.password_hint");
+  const currentLabel = useUIString("profile_common.current_password");
+  const newLabel = useUIString("profile_common.new_password");
+  const confirmLabel = useUIString("profile_common.confirm_password");
+  const tooShortError = useUIString("profile_common.password_too_short");
+  const mismatchError = useUIString("profile_common.password_mismatch");
+  const updateErrorText = useUIString("profile_common.password_update_error");
+  const changePasswordText = useUIString("profile_common.change_password");
+  const passwordUpdatedText = useUIString("profile_common.password_updated");
+  const savingText = useUIString("common.saving");
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setDone(false);
-    if (next.length < 8) return setLocalError("New password must be at least 8 characters.");
-    if (next !== confirm) return setLocalError("New passwords don't match.");
+    if (next.length < 8) return setLocalError(tooShortError);
+    if (next !== confirm) return setLocalError(mismatchError);
     setLocalError(null);
     change.mutate(
       { current_password: current, new_password: next },
@@ -127,10 +148,10 @@ function TeamLeadPasswordCard() {
 
   return (
     <form onSubmit={submit} className="mb-6 flex flex-col gap-4 rounded-[14px] border border-line bg-surface p-6">
-      <h2 className="font-head text-[14.5px] text-ink">Password</h2>
-      <p className="-mt-2 text-[12px] text-ink-faint">Changing it signs you out on your other devices.</p>
+      <h2 className="font-head text-[14.5px] text-ink">{titleText}</h2>
+      <p className="-mt-2 text-[12px] text-ink-faint">{hintText}</p>
       <div>
-        <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">Current password</Label>
+        <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">{currentLabel}</Label>
         <div className="relative">
           <Input type={show ? "text" : "password"} value={current} onChange={(e) => setCurrent(e.target.value)} />
           <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-faint">
@@ -140,22 +161,22 @@ function TeamLeadPasswordCard() {
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">New password</Label>
+          <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">{newLabel}</Label>
           <Input type={show ? "text" : "password"} value={next} minLength={8} required onChange={(e) => setNext(e.target.value)} />
         </div>
         <div>
-          <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">Confirm new password</Label>
+          <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">{confirmLabel}</Label>
           <Input type={show ? "text" : "password"} value={confirm} minLength={8} required onChange={(e) => setConfirm(e.target.value)} />
         </div>
       </div>
       {(localError || change.isError) && (
-        <p className="text-[12.5px] text-danger">{localError ?? errorText(change.error, "Couldn't change your password.")}</p>
+        <p className="text-[12.5px] text-danger">{localError ?? errorText(change.error, updateErrorText)}</p>
       )}
       <div className="flex items-center gap-3 border-t border-line-soft pt-4">
         <Button type="submit" disabled={!current || !next || !confirm || change.isPending}>
-          {change.isPending ? "Saving…" : "Change password"}
+          {change.isPending ? savingText : changePasswordText}
         </Button>
-        {done && !change.isError && <span className="text-xs text-success">Password changed.</span>}
+        {done && !change.isError && <span className="text-xs text-success">{passwordUpdatedText}</span>}
       </div>
     </form>
   );
@@ -181,6 +202,20 @@ function CommonProfileFieldsCard() {
   const [country, setCountry] = useState("");
   const [pincode, setPincode] = useState("");
   const [saved, setSaved] = useState(false);
+  const phoneLabel = useUIString("profile_common.phone");
+  const locationLabel = useUIString("profile_common.location");
+  const locationHint = useUIString("profile_common.location_hint");
+  const cityLabel = useUIString("profile_common.city");
+  const cityHint = useUIString("profile_common.city_hint");
+  const countryLabel = useUIString("profile_common.country");
+  const selectCountryText = useUIString("profile_common.select_country");
+  const pincodeLabel = useUIString("profile_common.pincode");
+  const pincodeHint = useUIString("profile_common.pincode_hint");
+  const pincodeRequiredError = useUIString("profile_common.pincode_required_error");
+  const saveGenericError = useUIString("profile_common.save_generic_error");
+  const savingText = useUIString("common.saving");
+  const saveText = useUIString("common.save");
+  const savedText = useUIString("common.saved");
 
   useEffect(() => {
     if (!user) return;
@@ -214,47 +249,47 @@ function CommonProfileFieldsCard() {
     <form onSubmit={submit} className="mb-6 flex flex-col gap-4 rounded-[14px] border border-line bg-surface p-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">Phone</Label>
+          <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">{phoneLabel}</Label>
           <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210" />
         </div>
         <div>
-          <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">Location</Label>
-          <Input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Head Office, Sector 5" />
+          <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">{locationLabel}</Label>
+          <Input value={location} onChange={(e) => setLocation(e.target.value)} placeholder={locationHint} />
         </div>
         <div>
-          <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">City</Label>
-          <Input value={city} onChange={(e) => setCity(e.target.value)} placeholder="e.g. Bengaluru" />
+          <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">{cityLabel}</Label>
+          <Input value={city} onChange={(e) => setCity(e.target.value)} placeholder={cityHint} />
         </div>
         <div>
-          <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">Country</Label>
+          <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">{countryLabel}</Label>
           <select
             className="h-9 w-full rounded-md border border-line-soft bg-surface px-2.5 text-[13px]"
             value={country} onChange={(e) => setCountry(e.target.value)}
           >
-            <option value="">Select country…</option>
+            <option value="">{selectCountryText}</option>
             {ALL_COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
         {pincodeRequired && (
           <div>
             <Label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">
-              Pincode <span className="text-danger">*</span>
+              {pincodeLabel} <span className="text-danger">*</span>
             </Label>
-            <Input value={pincode} onChange={(e) => setPincode(e.target.value)} placeholder="e.g. 560001" />
-            {missingPincode && <p className="mt-1 text-[11.5px] text-danger">Pincode is required for your role.</p>}
+            <Input value={pincode} onChange={(e) => setPincode(e.target.value)} placeholder={pincodeHint} />
+            {missingPincode && <p className="mt-1 text-[11.5px] text-danger">{pincodeRequiredError}</p>}
           </div>
         )}
       </div>
       {update.isError && (
         <p className="text-[12.5px] text-danger">
-          {update.error instanceof ApiError ? update.error.message : "Couldn't save — try again."}
+          {update.error instanceof ApiError ? update.error.message : saveGenericError}
         </p>
       )}
       <div className="flex items-center gap-3 border-t border-line-soft pt-4">
         <Button type="submit" disabled={!dirty || missingPincode || update.isPending}>
-          {update.isPending ? "Saving…" : "Save"}
+          {update.isPending ? savingText : saveText}
         </Button>
-        {saved && !update.isError && <span className="text-xs text-success">Saved.</span>}
+        {saved && !update.isError && <span className="text-xs text-success">{savedText}</span>}
       </div>
     </form>
   );
@@ -280,6 +315,14 @@ export function ProfileFieldsPage() {
   const update = useUpdateMyCustomFields();
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
+  const headingText = useUIString("profile_common.heading");
+  const descriptionText = useUIString("profile_common.description");
+  const noCustomFieldsText = useUIString("profile_common.no_custom_fields");
+  const requiredFieldsNotice = useUIString("profile_common.required_fields_notice");
+  const saveGenericError = useUIString("profile_common.save_generic_error");
+  const savingText = useUIString("common.saving");
+  const saveText = useUIString("common.save");
+  const savedText = useUIString("common.saved");
 
   useEffect(() => {
     if (fields) setDraft(Object.fromEntries(fields.map((f) => [f.shortname, f.value ?? ""])));
@@ -311,22 +354,22 @@ export function ProfileFieldsPage() {
   if (!fields || fields.length === 0) {
     return (
       <div className="max-w-[560px] overflow-auto p-5 md:p-8">
-        <h1 className="mb-1 font-head text-xl text-ink">Your profile</h1>
-        <p className="mb-6 text-sm text-ink-faint">Contact and location details, kept up to date for your organization.</p>
+        <h1 className="mb-1 font-head text-xl text-ink">{headingText}</h1>
+        <p className="mb-6 text-sm text-ink-faint">{descriptionText}</p>
         {isTeamLead && <TeamLeadAccountCard />}
         <CommonProfileFieldsCard />
         <PreferredLanguageCard />
         {isTeamLead && <TeamLeadPasswordCard />}
-        <p className="text-sm text-ink-faint">Your org hasn&apos;t defined any custom profile fields yet.</p>
+        <p className="text-sm text-ink-faint">{noCustomFieldsText}</p>
       </div>
     );
   }
 
   return (
     <div className="max-w-[560px] overflow-auto p-5 md:p-8">
-      <h1 className="mb-1 font-head text-xl text-ink">Your profile</h1>
+      <h1 className="mb-1 font-head text-xl text-ink">{headingText}</h1>
       <p className="mb-6 text-sm text-ink-faint">
-        Extra details your organization asks every user for, beyond name and email.
+        {descriptionText}
       </p>
 
       {isTeamLead && <TeamLeadAccountCard />}
@@ -336,10 +379,7 @@ export function ProfileFieldsPage() {
       {cameHereForced && (
         <div className="mb-5 flex items-start gap-2.5 rounded-lg border border-amber/30 bg-amber/10 p-4">
           <ShieldAlert className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber" />
-          <p className="text-[13px] text-ink">
-            Your organization requires the field(s) marked <span className="text-danger">*</span> below before you
-            can continue.
-          </p>
+          <p className="text-[13px] text-ink">{requiredFieldsNotice}</p>
         </div>
       )}
 
@@ -359,15 +399,15 @@ export function ProfileFieldsPage() {
 
         {update.isError && (
           <p className="text-[12.5px] text-danger">
-            {update.error instanceof ApiError ? update.error.message : "Couldn't save — try again."}
+            {update.error instanceof ApiError ? update.error.message : saveGenericError}
           </p>
         )}
 
         <div className="flex items-center gap-3 border-t border-line-soft pt-4">
           <Button type="submit" disabled={missingRequired.length > 0 || update.isPending}>
-            {update.isPending ? "Saving…" : "Save"}
+            {update.isPending ? savingText : saveText}
           </Button>
-          {saved && !update.isError && !cameHereForced && <span className="text-xs text-success">Saved.</span>}
+          {saved && !update.isError && !cameHereForced && <span className="text-xs text-success">{savedText}</span>}
         </div>
       </form>
 

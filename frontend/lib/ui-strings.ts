@@ -12,7 +12,6 @@ export interface UIStringDef {
 }
 
 export const UI_STRINGS: UIStringDef[] = [
-  // Org Admin / Team Lead / custom-role sidebar (components/shell/sidebar.tsx)
   { key: "nav.dashboard", section: "Navigation", default: "Dashboard" },
   { key: "nav.my_team", section: "Navigation", default: "My Team" },
   { key: "nav.teams", section: "Navigation", default: "Teams" },
@@ -29,51 +28,23 @@ export const UI_STRINGS: UIStringDef[] = [
   { key: "nav.support", section: "Navigation", default: "Support" },
   { key: "nav.landing_page", section: "Navigation", default: "Landing Page" },
   { key: "nav.org_settings", section: "Navigation", default: "Org Settings" },
-  // Learner's own nav (components/learner/learner-nav.tsx)
   { key: "learner_nav.home", section: "Learner navigation", default: "Home" },
   { key: "learner_nav.my_courses", section: "Learner navigation", default: "My Courses" },
   { key: "learner_nav.calendar", section: "Learner navigation", default: "Calendar" },
   { key: "learner_nav.progress", section: "Learner navigation", default: "Progress" },
   { key: "learner_nav.payments", section: "Learner navigation", default: "Payments" },
   { key: "learner_nav.profile", section: "Learner navigation", default: "Profile" },
-  // Page headings with no identical nav label to reuse
   { key: "page.org_dashboard", section: "Page headings", default: "Organization dashboard" },
   { key: "page.reports_analytics", section: "Page headings", default: "Reports & Analytics" },
-  // The explanatory paragraph directly under a page's own heading (only
-  // the handful of pages that actually have one fixed subtitle — not
-  // every page has this).
-  {
-    key: "page.reports_description", section: "Page descriptions",
-    default: "How the org is actually doing — completion, grades and certificates, computed live from course and quiz "
-      + "data. A Team Lead sees every team they manage here (by default every team in the org).",
-  },
-  {
-    key: "page.audit_log_description", section: "Page descriptions",
-    default: "Who changed a course, graded an attempt, or edited a user's role — every admin-meaningful write in this "
-      + "org, newest first. Written automatically; nothing here can be edited or deleted.",
-  },
-  {
-    key: "page.question_banks_description", section: "Page descriptions",
-    default: "Reusable pools of quiz questions — build once, import into any quiz module across any course.",
-  },
-  {
-    key: "page.billing_description", section: "Page descriptions",
-    default: "Your organization's subscription payments to Riosmart — every checkout attempt, newest first. A GST "
-      + "invoice is emailed automatically as soon as a payment is confirmed, and you can re-download any of them "
-      + "here any time.",
-  },
-  {
-    key: "page.roles_description", section: "Page descriptions",
-    default: "Define custom roles with exactly the capabilities they need. Super Admin and Org Admin always have "
-      + "every capability and can't be changed; Team Lead and Learner's own capabilities can be customized below.",
-  },
-  // Learner course view — tabs and buttons
+  { key: "page.reports_description", section: "Page descriptions", default: "How the org is actually doing — completion, grades and certificates, computed live from course and quiz data. A Team Lead sees every team they manage here (by default every team in the org)." },
+  { key: "page.audit_log_description", section: "Page descriptions", default: "Who changed a course, graded an attempt, or edited a user's role — every admin-meaningful write in this org, newest first. Written automatically; nothing here can be edited or deleted." },
+  { key: "page.question_banks_description", section: "Page descriptions", default: "Reusable pools of quiz questions — build once, import into any quiz module across any course." },
+  { key: "page.billing_description", section: "Page descriptions", default: "Your organization's subscription payments to Riosmart — every checkout attempt, newest first. A GST invoice is emailed automatically as soon as a payment is confirmed, and you can re-download any of them here any time." },
+  { key: "page.roles_description", section: "Page descriptions", default: "Define custom roles with exactly the capabilities they need. Super Admin and Org Admin always have every capability and can't be changed; Team Lead and Learner's own capabilities can be customized below." },
   { key: "learn.tab_modules", section: "Course view", default: "Modules" },
   { key: "learn.tab_quiz", section: "Course view", default: "Quiz" },
   { key: "learn.submit_quiz_button", section: "Course view", default: "Submit quiz" },
   { key: "learn.mark_complete_button", section: "Course view", default: "Mark complete" },
-  // Org Admin's own course-management page's stat tiles and
-  // Settings-tab section headers.
   { key: "course.stat_modules", section: "Course management", default: "Modules" },
   { key: "course.stat_enrolled_learners", section: "Course management", default: "Enrolled learners" },
   { key: "course.stat_avg_progress", section: "Course management", default: "Avg. progress" },
@@ -91,7 +62,6 @@ export const UI_STRINGS: UIStringDef[] = [
   { key: "course.final_step_certificate_heading", section: "Course management", default: "Final step — certificate (optional)" },
   { key: "course.copy_move_heading", section: "Course management", default: "Copy / move this course" },
   { key: "course.add_module_button", section: "Course management", default: "Add module" },
-  // Org Admin's own course-management page (courses/[id]/page.tsx)
   { key: "course.tab_course", section: "Course management", default: "Course" },
   { key: "course.tab_settings", section: "Course management", default: "Settings" },
   { key: "course.tab_participants", section: "Course management", default: "Participants" },
@@ -100,22 +70,18 @@ export const UI_STRINGS: UIStringDef[] = [
   { key: "course.tab_reviews", section: "Course management", default: "Reviews" },
   { key: "course.tab_activity", section: "Course management", default: "Activity" },
   { key: "course.tab_more", section: "Course management", default: "More" },
-  // Org Admin's "preview as a learner" page (courses/[id]/preview/page.tsx)
   { key: "course_preview.tab_summary", section: "Course preview", default: "AI summary" },
-  // Notifications page tabs
   { key: "notifications.tab_smtp", section: "Notifications tabs", default: "Email delivery" },
   { key: "notifications.tab_templates", section: "Notifications tabs", default: "Templates" },
   { key: "notifications.tab_rules", section: "Notifications tabs", default: "Reminder rules" },
   { key: "notifications.tab_log", section: "Notifications tabs", default: "Sent mail log" },
   { key: "notifications.tab_whatsapp", section: "Notifications tabs", default: "WhatsApp" },
   { key: "notifications.tab_whatsapp_log", section: "Notifications tabs", default: "WhatsApp log" },
-  // Recognition page tabs
   { key: "recognition.tab_skills", section: "Recognition tabs", default: "Skills" },
   { key: "recognition.tab_badges", section: "Recognition tabs", default: "Badges" },
   { key: "recognition.tab_certificates", section: "Recognition tabs", default: "Certificates" },
   { key: "recognition.tab_leaderboard", section: "Recognition tabs", default: "Leaderboard" },
   { key: "recognition.tab_gaps", section: "Recognition tabs", default: "Gap analysis" },
-  // Org Settings page's own card headings
   { key: "settings.billing_details", section: "Org Settings", default: "Billing details" },
   { key: "settings.razorpay_gateway", section: "Org Settings", default: "Payment gateway (Razorpay)" },
   { key: "settings.language_customisation", section: "Org Settings", default: "Language customisation" },
@@ -123,7 +89,6 @@ export const UI_STRINGS: UIStringDef[] = [
   { key: "settings.bigbluebutton_heading", section: "Org Settings", default: "BigBlueButton" },
   { key: "settings.zoom_heading", section: "Org Settings", default: "Zoom (Server-to-Server OAuth app)" },
   { key: "settings.danger_zone", section: "Org Settings", default: "Danger zone" },
-  // Users & Access page
   { key: "users.create_user_heading", section: "Users & Access", default: "Create a user" },
   { key: "users.qr_scan_heading", section: "Users & Access", default: "Scan to join" },
   { key: "users.all_users_label", section: "Users & Access", default: "All users" },
@@ -278,6 +243,73 @@ export const UI_STRINGS: UIStringDef[] = [
   { key: "learner_profile.cancel", section: "Learner Profile", default: "Cancel" },
   { key: "learner_profile.logout_all_devices", section: "Learner Profile", default: "Log out of all devices" },
   { key: "learner_profile.logout_error", section: "Learner Profile", default: "Couldn't log out. Please try again." },
+  { key: "profile_common.heading", section: "Profile (common)", default: "Your profile" },
+  { key: "profile_common.description", section: "Profile (common)", default: "Extra details your organization asks every user for, beyond name and email." },
+  { key: "profile_common.no_custom_fields", section: "Profile (common)", default: "Your org hasn't defined any custom profile fields yet." },
+  { key: "profile_common.required_fields_notice", section: "Profile (common)", default: "Your organization requires the field(s) marked * below before you can continue." },
+  { key: "profile_common.full_name", section: "Profile (common)", default: "Full name" },
+  { key: "profile_common.email", section: "Profile (common)", default: "Email" },
+  { key: "profile_common.email_hint", section: "Profile (common)", default: "This is your login. Ask your admin if it needs to change." },
+  { key: "profile_common.username", section: "Profile (common)", default: "Username" },
+  { key: "profile_common.username_hint_custom", section: "Profile (common)", default: "You can log in with this username instead of your email." },
+  { key: "profile_common.username_hint_mirrors", section: "Profile (common)", default: "Your organization hasn't turned on custom usernames yet — this mirrors your email." },
+  { key: "profile_common.team", section: "Profile (common)", default: "Team" },
+  { key: "profile_common.save_generic_error", section: "Profile (common)", default: "Couldn't save — try again." },
+  { key: "profile_common.password_title", section: "Profile (common)", default: "Password" },
+  { key: "profile_common.password_hint", section: "Profile (common)", default: "Changing it signs you out on your other devices." },
+  { key: "profile_common.current_password", section: "Profile (common)", default: "Current password" },
+  { key: "profile_common.new_password", section: "Profile (common)", default: "New password" },
+  { key: "profile_common.confirm_password", section: "Profile (common)", default: "Confirm new password" },
+  { key: "profile_common.password_too_short", section: "Profile (common)", default: "New password must be at least 8 characters." },
+  { key: "profile_common.password_mismatch", section: "Profile (common)", default: "New passwords don't match." },
+  { key: "profile_common.password_update_error", section: "Profile (common)", default: "Couldn't change your password." },
+  { key: "profile_common.change_password", section: "Profile (common)", default: "Change password" },
+  { key: "profile_common.password_updated", section: "Profile (common)", default: "Password changed." },
+  { key: "profile_common.phone", section: "Profile (common)", default: "Phone" },
+  { key: "profile_common.location", section: "Profile (common)", default: "Location" },
+  { key: "profile_common.location_hint", section: "Profile (common)", default: "e.g. Head Office, Sector 5" },
+  { key: "profile_common.city", section: "Profile (common)", default: "City" },
+  { key: "profile_common.city_hint", section: "Profile (common)", default: "e.g. Bengaluru" },
+  { key: "profile_common.country", section: "Profile (common)", default: "Country" },
+  { key: "profile_common.select_country", section: "Profile (common)", default: "Select country…" },
+  { key: "profile_common.pincode", section: "Profile (common)", default: "Pincode" },
+  { key: "profile_common.pincode_hint", section: "Profile (common)", default: "e.g. 560001" },
+  { key: "profile_common.pincode_required_error", section: "Profile (common)", default: "Pincode is required for your role." },
+  { key: "dashboard.search_placeholder", section: "Instructor Dashboard", default: "Search teams, skills…" },
+  { key: "dashboard.active_learners", section: "Instructor Dashboard", default: "Active learners" },
+  { key: "dashboard.org_completion", section: "Instructor Dashboard", default: "Org completion" },
+  { key: "dashboard.not_started", section: "Instructor Dashboard", default: "Not started" },
+  { key: "dashboard.lowest_completion", section: "Instructor Dashboard", default: "Lowest completion" },
+  { key: "dashboard.lowest_completion_detail", section: "Instructor Dashboard", default: "{team} is at {pct}% average course completion — the lowest of any team with members." },
+  { key: "dashboard.team_performance", section: "Instructor Dashboard", default: "Team performance" },
+  { key: "dashboard.col_team", section: "Instructor Dashboard", default: "Team" },
+  { key: "dashboard.col_members", section: "Instructor Dashboard", default: "Members" },
+  { key: "dashboard.col_completion", section: "Instructor Dashboard", default: "Completion" },
+  { key: "dashboard.no_teams", section: "Instructor Dashboard", default: "No teams yet." },
+  { key: "dashboard.no_teams_match", section: "Instructor Dashboard", default: "No teams match \"{query}\"." },
+  { key: "dashboard.skill_coverage", section: "Instructor Dashboard", default: "Skill coverage by team" },
+  { key: "dashboard.no_skills", section: "Instructor Dashboard", default: "No skills defined yet." },
+  { key: "dashboard.no_results", section: "Instructor Dashboard", default: "No results for \"{query}\"." },
+  { key: "dashboard.scroll_hint", section: "Instructor Dashboard", default: "Scroll to see all skills →" },
+  { key: "dashboard.view_report", section: "Instructor Dashboard", default: "View report" },
+  { key: "dashboard.assign_course", section: "Instructor Dashboard", default: "Assign course" },
+  { key: "dashboard.members_count", section: "Instructor Dashboard", default: "{count} members" },
+  { key: "dashboard.no_team_members", section: "Instructor Dashboard", default: "No one is on this team yet — add someone below." },
+  { key: "dashboard.add_to_team", section: "Instructor Dashboard", default: "Add to this team" },
+  { key: "dashboard.adding", section: "Instructor Dashboard", default: "Adding…" },
+  { key: "dashboard.add_selected", section: "Instructor Dashboard", default: "Add {count} selected" },
+  { key: "dashboard.remove_from_team", section: "Instructor Dashboard", default: "Remove from team" },
+  { key: "dashboard.assign_course_to", section: "Instructor Dashboard", default: "Assign a course to {team}" },
+  { key: "dashboard.loading_courses", section: "Instructor Dashboard", default: "Loading courses…" },
+  { key: "dashboard.no_published_courses", section: "Instructor Dashboard", default: "No published courses yet — ask your Org Admin to publish one first." },
+  { key: "dashboard.assigned_check", section: "Instructor Dashboard", default: "Assigned ✓" },
+  { key: "dashboard.close", section: "Instructor Dashboard", default: "Close" },
+  { key: "dashboard.team_members", section: "Instructor Dashboard", default: "Team members" },
+  { key: "dashboard.team_completion", section: "Instructor Dashboard", default: "Team completion" },
+  { key: "dashboard.nudge_notice", section: "Instructor Dashboard", default: "{n} of {total} learners haven't started any assigned course yet — a nudge is suggested." },
+  { key: "dashboard.your_teams", section: "Instructor Dashboard", default: "Your teams" },
+  { key: "dashboard.view_combined_report", section: "Instructor Dashboard", default: "View combined report" },
+  { key: "dashboard.no_managed_teams", section: "Instructor Dashboard", default: "You don't manage any team yet — ask your Org Admin to create one, or to give you access to an existing one under Users & Access." },
 ];
 
 export const UI_STRING_DEFAULTS: Record<string, string> = Object.fromEntries(
