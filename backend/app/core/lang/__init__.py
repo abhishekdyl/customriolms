@@ -21,10 +21,14 @@ UI_STRINGS (same key strings, e.g. "nav.dashboard"), import it below,
 and add it to BASE_TRANSLATIONS. Nothing else (no migration, no API
 change) needs to change for that.
 """
-from app.core.lang import bn, en, hi
+from app.core.lang import bn, en, hi, kn, mr, ta, te
 
 BASE_TRANSLATIONS: dict[str, dict[str, str]] = {
     "en": en.STRINGS,
     "hi": hi.STRINGS,
     "bn": bn.STRINGS,
+    "mr": mr.STRINGS,
+    "ta": ta.STRINGS,
+    "te": te.STRINGS,
+    "kn": kn.STRINGS,
 }
