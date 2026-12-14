@@ -4,6 +4,17 @@ import { AlertCircle, CheckCircle2, Clock, Loader2, Send, Server, ShieldCheck, S
 import { Switch } from "@/components/ui/switch";
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import { useRequestPlatformFallback, useSaveSmtp, useSmtp, useTestSmtp } from "@/lib/hooks/use-notifications";
+import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 // Common providers' ports almost always imply one protocol — far more
 // reliably than whatever the Encryption dropdown happens to be left at.
@@ -17,6 +28,7 @@ const input = "w-full text-[13px] border border-line rounded-md px-2.5 py-2 outl
 const label = "text-[11.5px] text-ink-soft mb-1";
 
 export function SmtpTab() {
+  const str = useStr();
   const { data: smtp } = useSmtp();
   const { data: org } = useMyOrg(true);
   const save = useSaveSmtp();
@@ -66,15 +78,13 @@ export function SmtpTab() {
     <div className="max-w-[560px]">
       <div className="flex items-start gap-3 px-4 py-3.5 mb-5 bg-primary-soft border-l-[3px] border-primary rounded-md">
         <Server size={16} className="text-primary mt-0.5 shrink-0" />
-        <div className="text-[13px] text-ink">
-          By default, reminder and invite emails send from Riosmart&apos;s shared mail servers. Turn this on to send from your own domain instead — better deliverability and your org&apos;s own &quot;From&quot; address.
-        </div>
+        <div className="text-[13px] text-ink">{str("notifications.smtp_default_notice")}</div>
       </div>
 
       <div className="flex items-center justify-between p-4 mb-4 bg-surface border border-line rounded-[10px]">
         <div>
-          <div className="text-[13.5px] text-ink font-medium">Use our own SMTP server</div>
-          <div className="text-[11.5px] text-ink-faint">Send via your organization&apos;s mail server instead of Riosmart&apos;s default</div>
+          <div className="text-[13.5px] text-ink font-medium">{str("notifications.smtp_use_own_label")}</div>
+          <div className="text-[11.5px] text-ink-faint">{str("notifications.smtp_use_own_desc")}</div>
         </div>
         <Switch
           checked={f.use_custom}
@@ -89,33 +99,33 @@ export function SmtpTab() {
         <div className="bg-surface border border-line rounded-[10px] p-5">
           <div className="grid grid-cols-2 gap-4 mb-4">
             <div className="col-span-2">
-              <div className={label}>SMTP host</div>
+              <div className={label}>{str("notifications.smtp_host_label")}</div>
               <input className={input} value={f.host} onChange={set("host")} placeholder="smtp.yourcompany.com" />
             </div>
             <div>
-              <div className={label}>Port</div>
+              <div className={label}>{str("notifications.smtp_port_label")}</div>
               <input className={input} value={f.port} onChange={setPort} inputMode="numeric" />
             </div>
             <div>
-              <div className={label}>Encryption</div>
+              <div className={label}>{str("notifications.smtp_encryption_label")}</div>
               <select className={input} value={f.encryption} onChange={set("encryption")}>
                 {["TLS", "SSL", "None"].map((o) => <option key={o}>{o}</option>)}
               </select>
             </div>
             <div>
-              <div className={label}>Username</div>
+              <div className={label}>{str("notifications.smtp_username_label")}</div>
               <input className={input} value={f.username} onChange={set("username")} placeholder="smtp-user@yourcompany.com" />
             </div>
             <div>
-              <div className={label}>Password</div>
+              <div className={label}>{str("notifications.smtp_password_label")}</div>
               <input className={input} type="password" value={f.password} onChange={set("password")} placeholder={smtp?.has_password ? "•••••••• (saved)" : "••••••••"} />
             </div>
             <div>
-              <div className={label}>From name</div>
+              <div className={label}>{str("notifications.smtp_from_name_label")}</div>
               <input className={input} value={f.from_name} onChange={set("from_name")} />
             </div>
             <div>
-              <div className={label}>From email</div>
+              <div className={label}>{str("notifications.smtp_from_email_label")}</div>
               <input className={input} value={f.from_email} onChange={set("from_email")} />
             </div>
           </div>
@@ -133,14 +143,14 @@ export function SmtpTab() {
 
           <div className="flex items-center gap-3 flex-wrap">
             <button type="button" onClick={() => doSave()} disabled={save.isPending} className="px-4 py-2 bg-primary rounded-md text-[12.5px] text-white font-medium disabled:opacity-60">
-              Save settings
+              {str("notifications.smtp_save_button")}
             </button>
             <button type="button" onClick={sendTest} disabled={test.isPending || save.isPending} className="flex items-center gap-1.5 px-4 py-2 border border-line rounded-md disabled:opacity-60">
               {test.isPending ? <Loader2 size={13} className="text-ink-soft animate-spin" /> : <Send size={13} className="text-ink-soft" />}
-              <span className="text-[12.5px] text-ink-soft font-medium">{test.isPending ? "Sending…" : "Send test email"}</span>
+              <span className="text-[12.5px] text-ink-soft font-medium">{test.isPending ? str("notifications.smtp_sending") : str("notifications.smtp_send_test_button")}</span>
             </button>
             {saved && <span className="text-[12px] text-success">Saved</span>}
-            {save.isError && <span className="text-[12px] text-danger">Couldn&apos;t save.</span>}
+            {save.isError && <span className="text-[12px] text-danger">{str("notifications.smtp_save_error")}</span>}
           </div>
         </div>
       )}
@@ -159,6 +169,7 @@ function PlatformFallbackCard({
   status: "none" | "requested" | "approved" | "denied";
   requestFallback: ReturnType<typeof useRequestPlatformFallback>;
 }) {
+  const str = useStr();
   return (
     <div className="mt-4 flex items-center justify-between gap-3 rounded-[10px] border border-line bg-surface p-4">
       <div className="flex items-start gap-3">
@@ -168,21 +179,21 @@ function PlatformFallbackCard({
           <ShieldOff size={16} className="mt-0.5 shrink-0 text-ink-faint" />
         )}
         <div>
-          <div className="text-[13.5px] font-medium text-ink">Use Riosmart&apos;s shared mail server</div>
+          <div className="text-[13.5px] font-medium text-ink">{str("notifications.smtp_fallback_label")}</div>
           <div className="text-[11.5px] text-ink-faint">
-            {status === "approved" && "Approved — your reminder and invite emails now send through Riosmart's platform SMTP."}
-            {status === "requested" && "Requested — waiting for a Super Admin to approve this."}
-            {status === "denied" && "Your request was declined. You can ask again, or set up your own SMTP above."}
-            {status === "none" && "Don't have your own mail server? Ask to send through Riosmart's instead — a Super Admin has to approve it first."}
+            {status === "approved" && str("notifications.smtp_fallback_approved")}
+            {status === "requested" && str("notifications.smtp_fallback_requested")}
+            {status === "denied" && str("notifications.smtp_fallback_denied")}
+            {status === "none" && str("notifications.smtp_fallback_none")}
           </div>
         </div>
       </div>
       {status === "requested" ? (
         <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-paper px-2.5 py-1 text-[11px] font-medium text-ink-soft">
-          <Clock size={12} /> Pending
+          <Clock size={12} /> {str("notifications.smtp_fallback_pending_badge")}
         </span>
       ) : status === "approved" ? (
-        <span className="shrink-0 rounded-full bg-success-soft px-2.5 py-1 text-[11px] font-semibold text-success">Active</span>
+        <span className="shrink-0 rounded-full bg-success-soft px-2.5 py-1 text-[11px] font-semibold text-success">{str("notifications.smtp_fallback_active_badge")}</span>
       ) : (
         <button
           type="button"
@@ -190,7 +201,7 @@ function PlatformFallbackCard({
           disabled={requestFallback.isPending}
           className="shrink-0 rounded-md border border-line px-3.5 py-1.5 text-[12.5px] font-medium text-ink-soft disabled:opacity-60"
         >
-          {requestFallback.isPending ? "Requesting…" : status === "denied" ? "Request again" : "Request access"}
+          {requestFallback.isPending ? str("notifications.smtp_fallback_requesting") : status === "denied" ? str("notifications.smtp_fallback_request_again_button") : str("notifications.smtp_fallback_request_button")}
         </button>
       )}
     </div>

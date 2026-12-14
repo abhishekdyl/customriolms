@@ -5,9 +5,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useMyOrg, useUpdateMyOrg, useUploadOrgLogo, useDeleteOrgLogo } from "@/lib/hooks/use-orgs";
-import { useUIString } from "@/lib/hooks/use-ui-strings";
+import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import { ApiError } from "@/lib/api-client";
 import { industryOptions, timezoneOptions, planLabel } from "@/components/shell/settings/cards";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 type Draft = {
   name: string; slug: string; industry: string; timezone: string; contact_email: string;
@@ -23,6 +33,7 @@ type Draft = {
 // under "Org Settings" (see components/shell/sidebar.tsx) — see that
 // file's comment for why this was split out.
 export default function OrgSettingsPage() {
+  const str = useStr();
   const pageTitle = useUIString("nav.org_settings");
   const { data: org, isLoading } = useMyOrg();
   const updateOrg = useUpdateMyOrg();
@@ -84,18 +95,18 @@ export default function OrgSettingsPage() {
       {/* Plan / seats banner */}
       <div className="mb-5 flex items-center justify-between rounded-[10px] border border-line bg-surface p-4">
         <div>
-          <div className="text-[11.5px] text-ink-faint">Plan</div>
+          <div className="text-[11.5px] text-ink-faint">{str("settings.plan_label")}</div>
           <div className="font-head text-base capitalize text-ink">{planLabel[org.plan] ?? org.plan}</div>
         </div>
         <div className="h-8 w-px bg-line-soft" />
         <div>
-          <div className="text-[11.5px] text-ink-faint">Seats used</div>
+          <div className="text-[11.5px] text-ink-faint">{str("settings.seats_used_label")}</div>
           <div className="font-head text-base text-ink">
-            {org.user_count} <span className="font-body text-[12.5px] font-normal text-ink-faint">of {org.user_limit}</span>
+            {org.user_count} <span className="font-body text-[12.5px] font-normal text-ink-faint">{str("settings.seats_of", { limit: org.user_limit })}</span>
           </div>
         </div>
         <div className="max-w-[180px] text-right text-[11.5px] text-ink-faint">
-          Need more seats? Contact Riosmart to raise your limit.
+          {str("settings.need_more_seats")}
         </div>
       </div>
 
@@ -130,7 +141,7 @@ export default function OrgSettingsPage() {
               disabled={uploadLogo.isPending}
               className="text-[12.5px] font-medium text-primary"
             >
-              {uploadLogo.isPending ? "Uploading…" : org.logo_url ? "Replace logo" : "Upload logo"}
+              {uploadLogo.isPending ? str("settings.uploading_logo") : org.logo_url ? str("settings.replace_logo") : str("settings.upload_logo")}
             </button>
             {org.logo_url && (
               <button
@@ -139,11 +150,11 @@ export default function OrgSettingsPage() {
                 disabled={deleteLogo.isPending}
                 className="text-[12.5px] font-medium text-danger"
               >
-                Remove
+                {str("settings.remove_logo")}
               </button>
             )}
           </div>
-          <div className="text-[11px] text-ink-faint">PNG or SVG, shown on the learner login and reports</div>
+          <div className="text-[11px] text-ink-faint">{str("settings.logo_hint")}</div>
           {logoError && <p className="mt-1 text-[11px] text-danger">{logoError}</p>}
         </div>
       </div>
@@ -152,18 +163,18 @@ export default function OrgSettingsPage() {
       <form onSubmit={save} className="mb-4 rounded-[10px] border border-line bg-surface p-6">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <Label className="mb-1 block text-[11.5px] text-ink-soft">Organization name</Label>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.org_name_label")}</Label>
             <Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           </div>
           <div>
-            <Label className="mb-1 block text-[11.5px] text-ink-soft">URL slug</Label>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.url_slug_label")}</Label>
             <Input
               value={draft.slug}
               onChange={(e) => setDraft({ ...draft, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") })}
             />
           </div>
           <div>
-            <Label className="mb-1 block text-[11.5px] text-ink-soft">Industry</Label>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.industry_label")}</Label>
             <select
               value={draft.industry}
               onChange={(e) => setDraft({ ...draft, industry: e.target.value })}
@@ -175,7 +186,7 @@ export default function OrgSettingsPage() {
             </select>
           </div>
           <div>
-            <Label className="mb-1 block text-[11.5px] text-ink-soft">Timezone</Label>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.timezone_label")}</Label>
             <select
               value={draft.timezone}
               onChange={(e) => setDraft({ ...draft, timezone: e.target.value })}
@@ -189,17 +200,14 @@ export default function OrgSettingsPage() {
         </div>
 
         <div className="mt-4">
-          <Label className="mb-1 block text-[11.5px] text-ink-soft">Billing/contact email</Label>
+          <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.contact_email_label")}</Label>
           <Input type="email" value={draft.contact_email} onChange={(e) => setDraft({ ...draft, contact_email: e.target.value })} />
         </div>
 
         <div className="mt-5 flex items-center justify-between gap-3 border-t border-line-soft pt-4">
           <div>
-            <div className="mb-0.5 text-[13px] font-medium text-ink">Allow custom usernames</div>
-            <p className="text-[12px] text-ink-soft">
-              By default every user logs in with their email. Turn this on to let users set their own
-              username from their profile — they can still log in with their email either way.
-            </p>
+            <div className="mb-0.5 text-[13px] font-medium text-ink">{str("settings.custom_username_label")}</div>
+            <p className="text-[12px] text-ink-soft">{str("settings.custom_username_desc")}</p>
           </div>
           <button
             type="button"
@@ -220,7 +228,7 @@ export default function OrgSettingsPage() {
 
         <div className="mt-5 flex items-center gap-3">
           <Button type="submit" disabled={!dirty || updateOrg.isPending}>
-            {updateOrg.isPending ? "Saving…" : "Save changes"}
+            {updateOrg.isPending ? str("common.saving") : str("settings.save_changes_button")}
           </Button>
           {dirty && (
             <button
@@ -232,10 +240,10 @@ export default function OrgSettingsPage() {
               disabled={updateOrg.isPending}
               className="text-xs text-ink-faint"
             >
-              Cancel
+              {str("admin_courses.cancel")}
             </button>
           )}
-          {saved && <span className="text-xs text-success">Saved</span>}
+          {saved && <span className="text-xs text-success">{str("common.saved")}</span>}
         </div>
       </form>
     </div>

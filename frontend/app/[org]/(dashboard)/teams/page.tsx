@@ -8,7 +8,17 @@ import { useUsers, useUpdateTeamMembership } from "@/lib/hooks/use-users";
 import { PickUsersChecklist } from "@/components/shell/pick-users";
 import { friendlyError, toastErrorMessage } from "@/lib/toast";
 import type { AppUser } from "@/lib/types";
-import { useUIString } from "@/lib/hooks/use-ui-strings";
+import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 /** A learner can be a member of 2+ teams at once — team_ids is the real,
  * possibly-several membership list; team_id (singular) is just their
@@ -33,12 +43,13 @@ function isMemberOf(u: AppUser, teamId: string): boolean {
  * membership — a learner in 2+ teams keeps their other ones untouched.
  */
 function TeamMembers({ teamId }: { teamId: string }) {
+  const str = useStr();
   const { data: users, isLoading } = useUsers();
   const updateMembership = useUpdateTeamMembership();
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
 
-  if (isLoading) return <p className="px-4 pb-3 text-xs text-ink-faint">Loading members…</p>;
+  if (isLoading) return <p className="px-4 pb-3 text-xs text-ink-faint">{str("teams.loading_members")}</p>;
 
   const members = (users ?? []).filter((u) => isMemberOf(u, teamId));
   const candidates = (users ?? []).filter((u) => !isMemberOf(u, teamId));
@@ -64,14 +75,16 @@ function TeamMembers({ teamId }: { teamId: string }) {
   return (
     <div className="border-t border-line-soft px-4 py-3">
       {members.length === 0 ? (
-        <p className="mb-2 text-xs text-ink-faint">No members yet.</p>
+        <p className="mb-2 text-xs text-ink-faint">{str("teams.no_members")}</p>
       ) : (
         <>
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-[11px] text-ink-faint">{selectedMembers.length > 0 ? `${selectedMembers.length} selected` : "Members"}</span>
+            <span className="text-[11px] text-ink-faint">
+              {selectedMembers.length > 0 ? str("teams.members_selected", { count: selectedMembers.length }) : str("teams.members_label")}
+            </span>
             {selectedMembers.length > 0 && (
               <Button size="sm" variant="secondary" disabled={updateMembership.isPending} onClick={removeSelected}>
-                {updateMembership.isPending ? "Removing…" : `Remove ${selectedMembers.length} selected`}
+                {updateMembership.isPending ? str("teams.removing") : str("teams.remove_selected", { count: selectedMembers.length })}
               </Button>
             )}
           </div>
@@ -89,7 +102,7 @@ function TeamMembers({ teamId }: { teamId: string }) {
                   <span className="truncate text-[11px] text-ink-faint">{m.email}</span>
                 </label>
                 <button
-                  title="Remove from team"
+                  title={str("teams.remove_from_team_tooltip")}
                   onClick={() => updateMembership.mutate({ user_ids: [m.id], team_id: teamId, action: "remove" })}
                   disabled={updateMembership.isPending}
                   className="shrink-0 text-ink-faint hover:text-danger"
@@ -104,10 +117,10 @@ function TeamMembers({ teamId }: { teamId: string }) {
 
       <div>
         <div className="mb-1.5 flex items-center justify-between">
-          <span className="text-[11px] text-ink-faint">Add to this team</span>
+          <span className="text-[11px] text-ink-faint">{str("teams.add_to_team")}</span>
           {selectedCandidates.length > 0 && (
             <Button size="sm" disabled={updateMembership.isPending} onClick={addSelected}>
-              {updateMembership.isPending ? "Adding…" : `Add ${selectedCandidates.length} selected`}
+              {updateMembership.isPending ? str("teams.adding") : str("teams.add_selected", { count: selectedCandidates.length })}
             </Button>
           )}
         </div>
@@ -122,6 +135,7 @@ function TeamMembers({ teamId }: { teamId: string }) {
 }
 
 export default function TeamsPage() {
+  const str = useStr();
   const { data: teams, isLoading, isError } = useTeams();
   const pageTitle = useUIString("nav.teams");
   const createTeam = useCreateTeam();
@@ -135,7 +149,7 @@ export default function TeamsPage() {
   const submitCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) {
-      toastErrorMessage("Enter a team name first.");
+      toastErrorMessage(str("teams.enter_name_error"));
       return;
     }
     createTeam.mutate(newName.trim(), { onSuccess: () => setNewName("") });
@@ -148,9 +162,9 @@ export default function TeamsPage() {
       </div>
 
       <form onSubmit={submitCreate} className="flex gap-2">
-        <Input placeholder="New team name" value={newName} onChange={(e) => setNewName(e.target.value)} className="max-w-xs" />
+        <Input placeholder={str("teams.new_team_placeholder")} value={newName} onChange={(e) => setNewName(e.target.value)} className="max-w-xs" />
         <Button type="submit" disabled={createTeam.isPending}>
-          <Plus className="h-4 w-4" /> {createTeam.isPending ? "Adding…" : "Add team"}
+          <Plus className="h-4 w-4" /> {createTeam.isPending ? str("teams.adding") : str("teams.add_team")}
         </Button>
       </form>
       {/* A failed create ALSO shows a toast (app/providers.tsx's global
@@ -162,8 +176,8 @@ export default function TeamsPage() {
         )}
       </div>
 
-      {isLoading && <p className="text-sm text-ink-faint">Loading teams…</p>}
-      {isError && <p className="text-sm text-danger">Couldn&apos;t load teams — is the backend running?</p>}
+      {isLoading && <p className="text-sm text-ink-faint">{str("teams.loading")}</p>}
+      {isError && <p className="text-sm text-danger">{str("teams.load_error")}</p>}
 
       <div className="flex flex-col gap-2">
         {teams?.map((team) => {
@@ -200,7 +214,7 @@ export default function TeamsPage() {
                     >
                       <div>
                         <div className="text-sm font-medium text-ink">{team.name}</div>
-                        <div className="text-xs text-ink-faint">{team.member_count} members</div>
+                        <div className="text-xs text-ink-faint">{str("teams.member_count_suffix", { count: team.member_count })}</div>
                       </div>
                       {expanded ? <ChevronUp className="h-4 w-4 text-ink-faint" /> : <ChevronDown className="h-4 w-4 text-ink-faint" />}
                     </button>
@@ -212,7 +226,7 @@ export default function TeamsPage() {
                       variant="ghost"
                       disabled={deleteTeam.isPending}
                       onClick={() => {
-                        if (confirm(`Delete "${team.name}"? Members are unassigned, not deleted.`)) {
+                        if (confirm(str("teams.delete_confirm", { name: team.name }))) {
                           deleteTeam.mutate(team.id);
                         }
                       }}
@@ -226,7 +240,7 @@ export default function TeamsPage() {
             </div>
           );
         })}
-        {teams?.length === 0 && <p className="text-sm text-ink-faint">No teams yet — add your first one above.</p>}
+        {teams?.length === 0 && <p className="text-sm text-ink-faint">{str("teams.no_teams")}</p>}
       </div>
     </div>
   );

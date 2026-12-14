@@ -9,6 +9,7 @@ import {
   type Channel, type ReminderRule, type TargetScope, type Trigger,
 } from "@/lib/notifications";
 import { IconBtn } from "@/components/shell/recognition/ui";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
 const channelOptions: { id: Channel; label: string; icon: ComponentType<{ size?: number; className?: string }>; disabled?: boolean }[] = [
   { id: "email", label: "Email", icon: Mail },
@@ -289,14 +290,10 @@ export function RulesTab() {
   const update = useUpdateRule();
   const create = useCreateRule();
   const remove = useDeleteRule();
+  const desc = useUIString("notifications.rules_desc");
   return (
     <div className="max-w-[640px]">
-      <p className="text-[12.5px] text-ink-faint mb-4">
-        Control when reminders fire and where they&apos;re delivered — email, in-app, or both.
-        Before/on/after-due-date rules apply org-wide to every course with a due date. On a specific
-        date, weekly, and monthly rules run on their own schedule and go either to every user in the
-        org or to one course&apos;s enrolled learners, whichever you pick below.
-      </p>
+      <p className="text-[12.5px] text-ink-faint mb-4">{desc}</p>
       <div className="flex flex-col gap-2.5">
         {isLoading && <div className="text-[12.5px] text-ink-faint">Loading…</div>}
         {rules.map((r) => (
