@@ -24,7 +24,17 @@ import { hasCapability } from "@/lib/capabilities";
 import { ApiError } from "@/lib/api-client";
 import { toastSuccess } from "@/lib/toast";
 import type { AppUser, BulkInviteResult, CustomRole, ProfileField, ProfileFieldType, RoleName } from "@/lib/types";
-import { useUIString } from "@/lib/hooks/use-ui-strings";
+import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 function errorText(e: unknown, fallback: string) {
   return e instanceof ApiError && typeof e.message === "string" && !e.message.startsWith("[") ? e.message : fallback;
@@ -33,8 +43,10 @@ function errorText(e: unknown, fallback: string) {
 const roleOptions: RoleName[] = ["learner", "team_lead", "org_admin"];
 // "custom" is deliberately excluded here and handled with its own
 // per-custom-role options below — roleLabel still needs the key so
-// Record<RoleName, string> stays total.
-const roleLabel: Record<RoleName, string> = { super_admin: "Super Admin", org_admin: "Org Admin", team_lead: "Team Lead", learner: "Learner", custom: "Custom role" };
+// Record<RoleName, string> stays total. Values are registry keys
+// (role.*), resolved at render time via a str() lookup — kept as the
+// canonical English label only for readability here.
+const roleLabelKey: Record<RoleName, string> = { super_admin: "role.super_admin", org_admin: "role.org_admin", team_lead: "role.team_lead", learner: "role.learner", custom: "role.custom" };
 
 // A <select>'s value can only be one string, so a custom role is
 // encoded as "custom:<roleId>" — decoded back into {role, custom_role_id}
@@ -49,10 +61,11 @@ function decodeRoleValue(value: string): { role: RoleName; custom_role_id: strin
 /** Renders the 3 built-in options an Org Admin can hand out, plus one
  * option per custom role the org has defined. */
 function RoleOptions({ customRoles }: { customRoles: CustomRole[] | undefined }) {
+  const str = useStr();
   return (
     <>
       {roleOptions.map((r) => (
-        <option key={r} value={r}>{roleLabel[r]}</option>
+        <option key={r} value={r}>{str(roleLabelKey[r])}</option>
       ))}
       {customRoles?.map((cr) => (
         <option key={cr.id} value={`custom:${cr.id}`}>{cr.name}</option>
@@ -70,13 +83,14 @@ function ManagedTeamsDialog({ user, onClose }: { user: AppUser; onClose: () => v
   const restricted = user.managed_team_ids != null;
   const [allTeams, setAllTeams] = useState(!restricted);
   const [picked, setPicked] = useState<string[]>(user.managed_team_ids ?? []);
+  const str = useStr();
 
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
   const save = () => {
     setManagedTeams.mutate(
       { id: user.id, team_ids: allTeams ? null : picked },
-      { onSuccess: onClose, onError: (e) => alert(errorText(e, "Couldn't update team access — try again.")) },
+      { onSuccess: onClose, onError: (e) => alert(errorText(e, str("users_admin.team_access_error"))) },
     );
   };
 
@@ -84,12 +98,11 @@ function ManagedTeamsDialog({ user, onClose }: { user: AppUser; onClose: () => v
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{user.full_name}&apos;s team access</DialogTitle>
+          <DialogTitle>{str("users_admin.managed_teams_title", { name: user.full_name })}</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-4 p-6">
           <p className="text-sm text-ink-faint">
-            By default a Team Lead sees and manages every team in the org. Restrict this Team Lead to just the
-            teams they should handle.
+            {str("users_admin.managed_teams_desc")}
           </p>
           <div className="flex flex-col gap-2">
             <button
@@ -97,16 +110,16 @@ function ManagedTeamsDialog({ user, onClose }: { user: AppUser; onClose: () => v
               onClick={() => setAllTeams(true)}
               className={`rounded-lg border p-3 text-left text-sm ${allTeams ? "border-primary bg-primary-soft text-ink" : "border-line text-ink-soft"}`}
             >
-              <div className="font-medium">All teams (default)</div>
-              <div className="text-xs text-ink-faint">Sees and manages every team in the org, including new ones created later</div>
+              <div className="font-medium">{str("users_admin.all_teams_default")}</div>
+              <div className="text-xs text-ink-faint">{str("users_admin.all_teams_default_hint")}</div>
             </button>
             <button
               type="button"
               onClick={() => setAllTeams(false)}
               className={`rounded-lg border p-3 text-left text-sm ${!allTeams ? "border-primary bg-primary-soft text-ink" : "border-line text-ink-soft"}`}
             >
-              <div className="font-medium">Only selected teams</div>
-              <div className="text-xs text-ink-faint">Pick exactly which teams below</div>
+              <div className="font-medium">{str("users_admin.only_selected_teams")}</div>
+              <div className="text-xs text-ink-faint">{str("users_admin.only_selected_teams_hint")}</div>
             </button>
           </div>
           {!allTeams && (
@@ -117,13 +130,13 @@ function ManagedTeamsDialog({ user, onClose }: { user: AppUser; onClose: () => v
                   {t.name}
                 </label>
               ))}
-              {teams?.length === 0 && <p className="px-1.5 py-1 text-xs text-ink-faint">No teams yet.</p>}
+              {teams?.length === 0 && <p className="px-1.5 py-1 text-xs text-ink-faint">{str("users_admin.no_teams_yet")}</p>}
             </div>
           )}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button type="button" variant="ghost" onClick={onClose}>{str("users_admin.cancel")}</Button>
             <Button type="button" disabled={setManagedTeams.isPending} onClick={save}>
-              {setManagedTeams.isPending ? "Saving…" : "Save"}
+              {setManagedTeams.isPending ? str("common.saving") : str("common.save")}
             </Button>
           </div>
         </div>
@@ -194,13 +207,15 @@ function downloadCsvTemplate(customFields: ProfileField[]) {
   URL.revokeObjectURL(url);
 }
 
-const fieldTypeOptions: { value: ProfileFieldType; label: string }[] = [
-  { value: "input", label: "Short text" },
-  { value: "textarea", label: "Long text" },
-  { value: "checkbox", label: "Checkbox" },
-  { value: "radio", label: "Radio buttons" },
-  { value: "select", label: "Dropdown" },
-  { value: "datetime", label: "Date/Time" },
+// Values are registry keys (users_admin.field_type_*), resolved at
+// render time via str() — see fieldTypeOptions usages below.
+const fieldTypeOptionKeys: { value: ProfileFieldType; key: string }[] = [
+  { value: "input", key: "users_admin.field_type_short_text" },
+  { value: "textarea", key: "users_admin.field_type_long_text" },
+  { value: "checkbox", key: "users_admin.field_type_checkbox" },
+  { value: "radio", key: "users_admin.field_type_radio" },
+  { value: "select", key: "users_admin.field_type_select" },
+  { value: "datetime", key: "users_admin.field_type_datetime" },
 ];
 
 /** Moved here from Org Settings — these are about who gets asked what
@@ -216,6 +231,7 @@ function CustomFieldsCard({ canManage }: { canManage: boolean }) {
   const [options, setOptions] = useState("");
   const [required, setRequired] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const str = useStr();
 
   const needsOptions = fieldType === "radio" || fieldType === "select";
 
@@ -228,20 +244,20 @@ function CustomFieldsCard({ canManage }: { canManage: boolean }) {
     e.preventDefault();
     const cleanShortname = shortname.trim().toLowerCase().replace(/\s+/g, "_");
     if (!cleanShortname || !name.trim()) {
-      setLocalError("Shortname and label are both required.");
+      setLocalError(str("users_admin.shortname_label_required_error"));
       return;
     }
     const optionList = options.split(",").map((o) => o.trim()).filter(Boolean);
     if (needsOptions && optionList.length === 0) {
-      setLocalError("Add at least one option (comma-separated) for radio/dropdown fields.");
+      setLocalError(str("users_admin.options_required_error"));
       return;
     }
     setLocalError(null);
     create.mutate(
       { shortname: cleanShortname, name: name.trim(), field_type: fieldType, options: optionList, required },
       {
-        onSuccess: () => { reset(); toastSuccess("Field added."); },
-        onError: (err) => setLocalError(err instanceof ApiError ? err.message : "Couldn't create field."),
+        onSuccess: () => { reset(); toastSuccess(str("users_admin.field_added_toast")); },
+        onError: (err) => setLocalError(err instanceof ApiError ? err.message : str("users_admin.field_create_error")),
       }
     );
   };
@@ -249,19 +265,19 @@ function CustomFieldsCard({ canManage }: { canManage: boolean }) {
   return (
     <section className="rounded-lg border border-line bg-surface p-4">
       <div className="mb-1 flex items-center justify-between">
-        <span className="text-[12.5px] font-medium text-ink">Custom profile fields</span>
+        <span className="text-[12.5px] font-medium text-ink">{str("users_admin.custom_fields_title")}</span>
         {canManage && !adding && (
           <button type="button" onClick={() => setAdding(true)} className="flex items-center gap-1 text-[12.5px] font-medium text-primary">
-            <Plus size={14} /> Add field
+            <Plus size={14} /> {str("users_admin.add_field")}
           </button>
         )}
       </div>
       <p className="mb-3 text-[11px] text-ink-faint">
-        Extra questions every user in your org sees on their own profile, beyond the built-in fields.
+        {str("users_admin.custom_fields_desc")}
       </p>
 
       {isLoading ? (
-        <p className="text-[12.5px] text-ink-faint">Loading…</p>
+        <p className="text-[12.5px] text-ink-faint">{str("users_admin.loading")}</p>
       ) : (
         <div className="flex flex-col gap-2">
           {fields.map((f) => (
@@ -271,7 +287,7 @@ function CustomFieldsCard({ canManage }: { canManage: boolean }) {
                   {f.name} {f.required && <span className="text-danger">*</span>}
                 </div>
                 <div className="text-[11px] text-ink-faint">
-                  {fieldTypeOptions.find((o) => o.value === f.field_type)?.label} · {f.shortname}
+                  {str(fieldTypeOptionKeys.find((o) => o.value === f.field_type)?.key ?? "")} · {f.shortname}
                   {f.options.length > 0 && ` · ${f.options.join(", ")}`}
                 </div>
               </div>
@@ -288,48 +304,48 @@ function CustomFieldsCard({ canManage }: { canManage: boolean }) {
               )}
             </div>
           ))}
-          {fields.length === 0 && !adding && <p className="text-[12.5px] text-ink-faint">No custom fields yet.</p>}
+          {fields.length === 0 && !adding && <p className="text-[12.5px] text-ink-faint">{str("users_admin.no_custom_fields")}</p>}
         </div>
       )}
 
       {adding && (
         <form onSubmit={submit} className="mt-4 flex flex-col gap-3 rounded-md border border-line-soft bg-bg-soft p-4">
           <div className="flex items-center justify-between">
-            <span className="text-[12.5px] font-medium text-ink">New field</span>
+            <span className="text-[12.5px] font-medium text-ink">{str("users_admin.new_field")}</span>
             <button type="button" onClick={reset} className="text-ink-faint"><X size={14} /></button>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label className="mb-1 block text-[11.5px] text-ink-soft">Label</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Employee ID" maxLength={200} />
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("users_admin.label")}</Label>
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={str("users_admin.label_placeholder")} maxLength={200} />
             </div>
             <div>
-              <Label className="mb-1 block text-[11.5px] text-ink-soft">Shortname (key)</Label>
-              <Input value={shortname} onChange={(e) => setShortname(e.target.value)} placeholder="e.g. employee_id" maxLength={100} />
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("users_admin.shortname_label")}</Label>
+              <Input value={shortname} onChange={(e) => setShortname(e.target.value)} placeholder={str("users_admin.shortname_placeholder")} maxLength={100} />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label className="mb-1 block text-[11.5px] text-ink-soft">Field type</Label>
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("users_admin.field_type_label")}</Label>
               <select
                 value={fieldType}
                 onChange={(e) => setFieldType(e.target.value as ProfileFieldType)}
                 className="h-10 w-full rounded-md border border-line bg-surface px-2.5 text-[13px] outline-none focus-visible:border-primary"
               >
-                {fieldTypeOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                {fieldTypeOptionKeys.map((o) => <option key={o.value} value={o.value}>{str(o.key)}</option>)}
               </select>
             </div>
             <div className="flex items-end pb-2">
               <label className="flex items-center gap-2 text-[12.5px] text-ink-soft">
                 <input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} />
-                Required
+                {str("users_admin.required")}
               </label>
             </div>
           </div>
           {needsOptions && (
             <div>
-              <Label className="mb-1 block text-[11.5px] text-ink-soft">Options (comma-separated)</Label>
-              <Input value={options} onChange={(e) => setOptions(e.target.value)} placeholder="e.g. Morning, Evening, Night" />
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("users_admin.options_label")}</Label>
+              <Input value={options} onChange={(e) => setOptions(e.target.value)} placeholder={str("users_admin.options_placeholder")} />
             </div>
           )}
           {localError && <p className="text-[12px] text-danger">{localError}</p>}
@@ -337,8 +353,8 @@ function CustomFieldsCard({ canManage }: { canManage: boolean }) {
             {/* "Add field" IS this form's save button — there's no separate
              * draft state to commit, each field is created the moment
              * it's submitted. */}
-            <Button type="submit" disabled={create.isPending}>{create.isPending ? "Adding…" : "Add field"}</Button>
-            <button type="button" onClick={reset} className="text-[12.5px] text-ink-faint">Cancel</button>
+            <Button type="submit" disabled={create.isPending}>{create.isPending ? str("users_admin.adding") : str("users_admin.add_field")}</Button>
+            <button type="button" onClick={reset} className="text-[12.5px] text-ink-faint">{str("users_admin.cancel")}</button>
           </div>
         </form>
       )}
@@ -355,6 +371,7 @@ export default function UsersPage() {
   const qrScanHeading = useUIString("users.qr_scan_heading");
   const allUsersLabel = useUIString("users.all_users_label");
   const activeLabel = useUIString("users.active_label");
+  const str = useStr();
   const { data: customRoles } = useCustomRoles();
   const { data: profileFields, isLoading: fieldsLoading, refetch: refetchProfileFields } = useProfileFields();
   const requiredFields = profileFields?.filter((f) => f.required) ?? [];
@@ -465,7 +482,7 @@ export default function UsersPage() {
     const file = e.dataTransfer.files?.[0];
     if (!file) return;
     if (!file.name.toLowerCase().endsWith(".csv")) {
-      alert("Please drop a .csv file.");
+      alert(str("users_admin.csv_drop_error"));
       return;
     }
     setBulkResult(null);
@@ -483,7 +500,7 @@ export default function UsersPage() {
 
   const reportFailures = (results: PromiseSettledResult<unknown>[], action: string) => {
     const failed = results.filter((r) => r.status === "rejected").length;
-    if (failed > 0) alert(`${action}: ${failed} of ${results.length} failed (likely your own account, which can't be changed this way).`);
+    if (failed > 0) alert(str("users_admin.bulk_action_failed", { action, failed, total: results.length }));
   };
 
   const applyBulkTeam = async () => {
@@ -494,24 +511,24 @@ export default function UsersPage() {
     // to still pass the `if (!bulkTeamId) return` guard above.
     const team_id = bulkTeamId === "__none__" ? null : bulkTeamId;
     const results = await Promise.allSettled(selected.map((id) => changeTeam.mutateAsync({ id, team_id })));
-    reportFailures(results, "Move to team");
+    reportFailures(results, str("users_admin.action_move_to_team"));
     clearSelection();
   };
   const applyBulkRole = async () => {
     if (!bulkRole) return;
     const { role, custom_role_id } = decodeRoleValue(bulkRole);
     const results = await Promise.allSettled(selected.map((id) => changeRole.mutateAsync({ id, role, custom_role_id })));
-    reportFailures(results, "Change role");
+    reportFailures(results, str("users_admin.action_change_role"));
     clearSelection();
   };
   const applyBulkSuspend = async () => {
     const results = await Promise.allSettled(selected.map((id) => updateStatus.mutateAsync({ id, status: "suspended" })));
-    reportFailures(results, "Suspend");
+    reportFailures(results, str("users_admin.action_suspend"));
     clearSelection();
   };
   const applyBulkRemove = async () => {
     const results = await Promise.allSettled(selected.map((id) => remove.mutateAsync(id)));
-    reportFailures(results, "Remove");
+    reportFailures(results, str("users_admin.action_remove"));
     clearSelection();
   };
 
@@ -523,9 +540,10 @@ export default function UsersPage() {
       <div className={`mb-5 flex items-center gap-3 rounded-lg border px-4 py-3 ${atLimit ? "border-danger bg-danger-soft" : "border-line bg-surface"}`}>
         <ShieldCheck className={`h-4 w-4 flex-shrink-0 ${atLimit ? "text-danger" : "text-ink-soft"}`} />
         <div className="flex-1">
-          <div className="text-[13px] font-medium text-ink">{activeCount} of {seatLimit} seats used</div>
+          <div className="text-[13px] font-medium text-ink">{str("users_admin.seats_used", { active: activeCount, limit: seatLimit })}</div>
           <div className="text-[11px] text-ink-faint">
-            Suspended or removed users don&apos;t count against your limit{suspendedCount > 0 ? ` — ${suspendedCount} currently suspended` : ""}.
+            {str("users_admin.seats_hint_base")}
+            {suspendedCount > 0 ? str("users_admin.seats_hint_suspended_suffix", { count: suspendedCount }) : ""}.
           </div>
         </div>
         <div className="h-1.5 w-24 flex-shrink-0 rounded-full bg-line-soft">
@@ -544,13 +562,13 @@ export default function UsersPage() {
         <div className="rounded-lg border border-line bg-surface px-4 py-3.5">
           <div className="mb-1.5 flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-            <span className="text-[12.5px] font-medium text-ink">Allowed email domains</span>
+            <span className="text-[12.5px] font-medium text-ink">{str("users_admin.allowed_domains_title")}</span>
           </div>
           {canManageDomains ? (
             <>
               <div className="flex flex-wrap items-center gap-2">
                 <Input
-                  placeholder="example.com, partner-example.com"
+                  placeholder={str("users_admin.domains_placeholder")}
                   value={domainsValue}
                   onChange={(e) => setDomainsDraft(e.target.value)}
                   className="max-w-md flex-1"
@@ -564,29 +582,28 @@ export default function UsersPage() {
                       onClick={() =>
                         updateOrg.mutate(
                           { allowed_domains: domainsValue.split(",").map((d) => d.trim()).filter(Boolean) },
-                          { onSuccess: () => { setDomainsDraft(null); toastSuccess("Allowed domains updated."); } }
+                          { onSuccess: () => { setDomainsDraft(null); toastSuccess(str("users_admin.domains_updated_toast")); } }
                         )
                       }
                     >
-                      {updateOrg.isPending ? "Saving…" : "Save"}
+                      {updateOrg.isPending ? str("common.saving") : str("common.save")}
                     </Button>
                     <button type="button" onClick={() => setDomainsDraft(null)} className="text-[11.5px] text-ink-faint">
-                      Cancel
+                      {str("users_admin.cancel")}
                     </button>
                   </div>
                 )}
               </div>
               <p className="mt-1.5 text-[11px] text-ink-faint">
-                Comma-separated, no &quot;@&quot; needed. Blocks invites, bulk CSV rows, and self-registration from any
-                other domain. Leave blank to allow any domain. Doesn&apos;t affect existing members.
+                {str("users_admin.domains_hint")}
               </p>
             </>
           ) : domainRestricted ? (
             <span className="text-[12.5px] text-ink-faint">
-              Invites are restricted to {org!.allowed_domains.map((d) => `@${d}`).join(", ")}.
+              {str("users_admin.domains_restricted", { domains: org!.allowed_domains.map((d) => `@${d}`).join(", ") })}
             </span>
           ) : (
-            <span className="text-[12.5px] text-ink-faint">No restriction — any email domain can be invited.</span>
+            <span className="text-[12.5px] text-ink-faint">{str("users_admin.domains_unrestricted")}</span>
           )}
         </div>
 
@@ -605,24 +622,25 @@ export default function UsersPage() {
           }`}
         >
           <Upload className="h-5 w-5 text-ink-faint" />
-          <div className="mt-2.5 text-[13px] text-ink">Drop a CSV to bulk-invite learners</div>
+          <div className="mt-2.5 text-[13px] text-ink">{str("users_admin.bulk_csv_drop")}</div>
           <div className="mt-1 text-xs text-ink-faint">
-            Assigns team and role automatically from the file{domainRestricted ? ` — rows outside ${org!.allowed_domains.map((d) => "@" + d).join("/")} are skipped` : ""}
+            {str("users_admin.bulk_csv_auto_assign")}
+            {domainRestricted ? str("users_admin.bulk_csv_rows_skipped_suffix", { domains: org!.allowed_domains.map((d) => "@" + d).join("/") }) : ""}
           </div>
           <div className="mt-1 text-[11px] text-ink-faint">
-            Required columns: name*, email*. Optional: team_name, role, phone, location, city, country.
+            {str("users_admin.bulk_csv_required_cols")}
           </div>
           {requiredFields.length > 0 && (
             <div className="mt-1 text-[11px] text-ink-faint">
-              Must also include: {requiredFields.map((f) => f.shortname).join(", ")}
+              {str("users_admin.bulk_csv_must_include", { fields: requiredFields.map((f) => f.shortname).join(", ") })}
             </div>
           )}
           {atLimit ? (
-            <div className="mt-2.5 text-[11.5px] text-danger">Blocked — no seats left</div>
+            <div className="mt-2.5 text-[11.5px] text-danger">{str("users_admin.bulk_csv_blocked")}</div>
           ) : (
             <>
               <button onClick={() => fileInputRef.current?.click()} className="mt-2.5 text-xs font-medium text-primary">
-                {bulkInvite.isPending ? "Uploading…" : "Choose CSV file"}
+                {bulkInvite.isPending ? str("users_admin.uploading") : str("users_admin.choose_csv")}
               </button>
               <button
                 onClick={async () => {
@@ -638,27 +656,27 @@ export default function UsersPage() {
                 disabled={fieldsLoading}
                 className="mt-1 text-[11px] text-ink-faint underline disabled:opacity-50"
               >
-                Download template
+                {str("users_admin.download_template")}
               </button>
               <input ref={fileInputRef} type="file" accept=".csv" onChange={onCsvSelected} className="hidden" />
             </>
           )}
           {bulkResult && (
             <div className="mt-3 w-full rounded-lg bg-paper p-2.5 text-left text-[11px] text-ink-soft">
-              <div className="font-medium text-success">{bulkResult.invited} invited</div>
+              <div className="font-medium text-success">{str("users_admin.invited_count", { count: bulkResult.invited })}</div>
               {bulkResult.invited > 0 && (
                 <div className="mt-0.5">
-                  All start on <span className="font-mono">Password@123</span> — they&apos;ll set their own on first login.
+                  {str("users_admin.temp_password_notice")}
                 </div>
               )}
-              {bulkResult.skipped.length > 0 && <div>{bulkResult.skipped.length} already registered</div>}
-              {bulkResult.domain_rejected.length > 0 && <div>{bulkResult.domain_rejected.length} outside allowed domain</div>}
-              {bulkResult.seat_limited.length > 0 && <div>{bulkResult.seat_limited.length} skipped — no seats left</div>}
+              {bulkResult.skipped.length > 0 && <div>{str("users_admin.already_registered", { count: bulkResult.skipped.length })}</div>}
+              {bulkResult.domain_rejected.length > 0 && <div>{str("users_admin.outside_allowed_domain", { count: bulkResult.domain_rejected.length })}</div>}
+              {bulkResult.seat_limited.length > 0 && <div>{str("users_admin.skipped_no_seats", { count: bulkResult.seat_limited.length })}</div>}
             </div>
           )}
           {bulkInvite.isError && (
             <div className="mt-2 text-[11px] text-danger">
-              {bulkInvite.error instanceof ApiError ? bulkInvite.error.message : "Upload failed."}
+              {bulkInvite.error instanceof ApiError ? bulkInvite.error.message : str("users_admin.csv_upload_failed")}
             </div>
           )}
         </div>
@@ -667,17 +685,17 @@ export default function UsersPage() {
         <form onSubmit={submitInvite} className="rounded-xl border border-line bg-surface p-5">
           <div className="mb-1 font-head text-sm text-ink">{createUserHeading}</div>
           {domainRestricted && (
-            <div className="mb-2.5 text-[11px] text-ink-faint">Only {org!.allowed_domains.map((d) => "@" + d).join(", ")} emails allowed</div>
+            <div className="mb-2.5 text-[11px] text-ink-faint">{str("users_admin.only_domains_allowed", { domains: org!.allowed_domains.map((d) => "@" + d).join(", ") })}</div>
           )}
           <div className="flex flex-col gap-2.5">
             <Input
-              placeholder="Full name"
+              placeholder={str("users_admin.full_name_placeholder")}
               value={inviteName}
               disabled={atLimit}
               onChange={(e) => { setInviteName(e.target.value); setInviteSuccess(false); }}
             />
             <Input
-              placeholder="Work email"
+              placeholder={str("users_admin.work_email_placeholder")}
               type="email"
               value={inviteEmail}
               disabled={atLimit}
@@ -697,7 +715,7 @@ export default function UsersPage() {
               disabled={atLimit}
               className="h-10 rounded-lg border border-line bg-surface px-3 text-sm outline-none disabled:opacity-50"
             >
-              <option value="">No team</option>
+              <option value="">{str("users_admin.no_team_option")}</option>
               {teams?.map((t) => (
                 <option key={t.id} value={t.id}>{t.name}</option>
               ))}
@@ -725,17 +743,16 @@ export default function UsersPage() {
               disabled={atLimit || !inviteName.trim() || !inviteEmail.trim() || !!missingRequiredField || invite.isPending}
               className="self-start"
             >
-              {invite.isPending ? "Creating…" : "Create user"}
+              {invite.isPending ? str("users_admin.creating_user") : str("users_admin.create_user_submit")}
             </Button>
             {invite.isError && (
               <span className="text-[11.5px] text-danger">
-                {invite.error instanceof ApiError ? invite.error.message : "Couldn't create that user."}
+                {invite.error instanceof ApiError ? invite.error.message : str("users_admin.create_user_error")}
               </span>
             )}
             {inviteSuccess && !invite.isError && (
               <div className="rounded-lg bg-primary-soft px-2.5 py-2 text-[11.5px] text-ink-soft">
-                Account created. Share the temporary password <span className="font-mono font-medium">Password@123</span> with
-                them — they&apos;ll be asked to set their own on first login.
+                {str("users_admin.account_created_notice")}
               </div>
             )}
           </div>
@@ -750,7 +767,7 @@ export default function UsersPage() {
           {joinUrl && <QRCodeSVG value={joinUrl} size={140} />}
           <div className="mt-3 flex items-center gap-1.5">
             <Smartphone className="h-3 w-3 text-ink-faint" />
-            <span className="text-[11.5px] text-ink-faint">Opens the Riosmart app — installs on any phone</span>
+            <span className="text-[11.5px] text-ink-faint">{str("users_admin.app_install_hint")}</span>
           </div>
           <div className="mt-3 flex w-full items-center gap-2 rounded-md bg-paper px-2.5 py-2">
             <span className="flex-1 truncate text-left text-[11px] text-ink-soft">{joinUrl}</span>
@@ -758,31 +775,31 @@ export default function UsersPage() {
               onClick={() => joinUrl && navigator.clipboard.writeText(joinUrl)}
               className="flex-shrink-0 text-[11px] font-semibold text-primary"
             >
-              Copy
+              {str("users_admin.copy")}
             </button>
           </div>
-          <span className="mt-2 text-[10.5px] text-ink-faint">Good for a printed poster at a shift-floor kiosk</span>
+          <span className="mt-2 text-[10.5px] text-ink-faint">{str("users_admin.kiosk_hint")}</span>
         </div>
       </div>
 
       {/* Bulk action bar */}
       {selected.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-ink px-4 py-3">
-          <span className="text-[12.5px] font-semibold text-white">{selected.length} selected</span>
+          <span className="text-[12.5px] font-semibold text-white">{str("users_admin.selected_count", { count: selected.length })}</span>
 
           <select
             value={bulkTeamId}
             onChange={(e) => setBulkTeamId(e.target.value)}
             className="rounded-md border-none bg-white/10 px-2 py-1.5 text-xs text-white"
           >
-            <option value="">Move to team…</option>
-            <option value="__none__" className="text-ink">No team (unassign)</option>
+            <option value="">{str("users_admin.move_to_team_placeholder")}</option>
+            <option value="__none__" className="text-ink">{str("users_admin.no_team_unassign")}</option>
             {teams?.map((t) => (
               <option key={t.id} value={t.id} className="text-ink">{t.name}</option>
             ))}
           </select>
           <button onClick={applyBulkTeam} disabled={!bulkTeamId} className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:bg-white/10 disabled:text-white/40">
-            Apply
+            {str("users_admin.apply")}
           </button>
 
           <div className="h-5 w-px bg-white/15" />
@@ -792,36 +809,36 @@ export default function UsersPage() {
             onChange={(e) => setBulkRole(e.target.value)}
             className="rounded-md border-none bg-white/10 px-2 py-1.5 text-xs text-white"
           >
-            <option value="">Change role…</option>
+            <option value="">{str("users_admin.change_role_placeholder")}</option>
             <RoleOptions customRoles={customRoles} />
           </select>
           <button onClick={applyBulkRole} disabled={!bulkRole} className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:bg-white/10 disabled:text-white/40">
-            Apply
+            {str("users_admin.apply")}
           </button>
 
           <div className="h-5 w-px bg-white/15" />
 
           <button onClick={applyBulkSuspend} className="flex items-center gap-1.5 px-3 py-1.5">
             <ShieldQuestion className="h-3.5 w-3.5" style={{ color: "#FFC98A" }} />
-            <span className="text-xs font-medium" style={{ color: "#FFC98A" }}>Suspend selected</span>
+            <span className="text-xs font-medium" style={{ color: "#FFC98A" }}>{str("users_admin.suspend_selected")}</span>
           </button>
 
           <div className="h-5 w-px bg-white/15" />
 
           {confirmBulkRemove ? (
             <div className="flex items-center gap-2">
-              <span className="text-xs text-white">Remove {selected.length} users?</span>
-              <button onClick={applyBulkRemove} className="rounded-md bg-danger px-3 py-1.5 text-xs font-medium text-white">Confirm</button>
-              <button onClick={() => setConfirmBulkRemove(false)} className="text-xs text-white/60">Cancel</button>
+              <span className="text-xs text-white">{str("users_admin.remove_users_confirm", { count: selected.length })}</span>
+              <button onClick={applyBulkRemove} className="rounded-md bg-danger px-3 py-1.5 text-xs font-medium text-white">{str("users_admin.confirm")}</button>
+              <button onClick={() => setConfirmBulkRemove(false)} className="text-xs text-white/60">{str("users_admin.cancel")}</button>
             </div>
           ) : (
             <button onClick={() => setConfirmBulkRemove(true)} className="flex items-center gap-1.5 px-3 py-1.5">
               <UserMinus className="h-3.5 w-3.5" style={{ color: "#FF8FA3" }} />
-              <span className="text-xs font-medium" style={{ color: "#FF8FA3" }}>Remove selected</span>
+              <span className="text-xs font-medium" style={{ color: "#FF8FA3" }}>{str("users_admin.remove_selected")}</span>
             </button>
           )}
 
-          <button onClick={clearSelection} className="ml-auto text-xs text-white/60">Clear</button>
+          <button onClick={clearSelection} className="ml-auto text-xs text-white/60">{str("users_admin.clear")}</button>
         </div>
       )}
 
@@ -831,7 +848,7 @@ export default function UsersPage() {
           <span className="font-head text-[14.5px] text-ink">{allUsersLabel} ({users?.length ?? 0}) · {activeCount} {activeLabel}</span>
         </div>
 
-        {isLoading && <p className="p-5 text-sm text-ink-faint">Loading users…</p>}
+        {isLoading && <p className="p-5 text-sm text-ink-faint">{str("users_admin.loading_users")}</p>}
 
         {!isLoading && (
           <table className="w-full text-sm">
@@ -845,7 +862,7 @@ export default function UsersPage() {
                     {selected.length > 0 && selected.length === users?.length && <Check className="h-2.5 w-2.5 text-white" />}
                   </button>
                 </th>
-                {["Name", "Team", "Role", "Progress", "Actions"].map((h) => (
+                {[str("users_admin.col_name"), str("users_admin.col_team"), str("users_admin.col_role"), str("users_admin.col_progress"), str("users_admin.col_actions")].map((h) => (
                   <th key={h} className="border-b border-line-soft px-5 py-2.5 text-left text-[11.5px] font-medium text-ink-faint">{h}</th>
                 ))}
               </tr>
@@ -875,12 +892,12 @@ export default function UsersPage() {
                         <button
                           onClick={() => setProfileUserId(u.id)}
                           className="font-medium text-ink underline-offset-2 hover:text-primary hover:underline"
-                          title={canEditProfile ? "View / edit profile" : "View profile"}
+                          title={canEditProfile ? str("users_admin.view_edit_profile_tooltip") : str("users_admin.view_profile_tooltip")}
                         >
                           {u.full_name}
                         </button>
-                        {suspended && <span className="rounded-full bg-amber-soft px-2 py-0.5 text-[10px] text-amber">Suspended</span>}
-                        {pending && <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[10px] text-primary">Pending approval</span>}
+                        {suspended && <span className="rounded-full bg-amber-soft px-2 py-0.5 text-[10px] text-amber">{str("users_admin.suspended_badge")}</span>}
+                        {pending && <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[10px] text-primary">{str("users_admin.pending_badge")}</span>}
                       </div>
                       <div className="text-[11.5px] text-ink-faint">{u.email}</div>
                     </td>
@@ -901,7 +918,7 @@ export default function UsersPage() {
                               <RoleOptions customRoles={customRoles} />
                             </select>
                             {u.role === "custom" && !roleDrafts[u.id] && (
-                              <span className="text-[10.5px] text-ink-faint">{u.custom_role_name ?? "Custom role"}</span>
+                              <span className="text-[10.5px] text-ink-faint">{u.custom_role_name ?? str("role.custom")}</span>
                             )}
                             {dirty && (
                               <div className="flex items-center gap-2">
@@ -910,7 +927,7 @@ export default function UsersPage() {
                                   disabled={savingRoleId === u.id}
                                   className="text-[10.5px] text-ink-faint"
                                 >
-                                  Cancel
+                                  {str("users_admin.cancel")}
                                 </button>
                                 <button
                                   onClick={() => {
@@ -927,7 +944,7 @@ export default function UsersPage() {
                                   disabled={savingRoleId === u.id}
                                   className="text-[10.5px] font-medium text-primary"
                                 >
-                                  {savingRoleId === u.id ? "Saving…" : "Save"}
+                                  {savingRoleId === u.id ? str("common.saving") : str("common.save")}
                                 </button>
                               </div>
                             )}
@@ -935,37 +952,37 @@ export default function UsersPage() {
                         );
                       })()}
                     </td>
-                    <td className="border-b border-line-soft px-5 py-3 text-xs text-ink-faint" title="Course progress tracking isn't built yet">—</td>
+                    <td className="border-b border-line-soft px-5 py-3 text-xs text-ink-faint" title={str("users_admin.progress_not_built_tooltip")}>—</td>
                     <td className="border-b border-line-soft px-5 py-3">
                       {confirmDeleteId === u.id ? (
                         <div className="flex items-center gap-2">
-                          <span className="text-xs text-ink-soft">{pending ? "Reject?" : "Remove?"}</span>
+                          <span className="text-xs text-ink-soft">{pending ? str("users_admin.reject_question") : str("users_admin.remove_question")}</span>
                           <button onClick={() => { remove.mutate(u.id); setConfirmDeleteId(null); }} className="text-danger"><Check className="h-3.5 w-3.5" /></button>
                           <button onClick={() => setConfirmDeleteId(null)} className="text-ink-faint"><X className="h-3.5 w-3.5" /></button>
                         </div>
                       ) : (
                         <div className="flex items-center gap-1">
-                          <button title="View / edit profile" onClick={() => setProfileUserId(u.id)}>
+                          <button title={str("users_admin.view_edit_profile_tooltip")} onClick={() => setProfileUserId(u.id)}>
                             <UserCog className="h-3.5 w-3.5 text-ink-soft" />
                           </button>
                           {u.role === "team_lead" && (
-                            <button title="Which teams this Team Lead manages" onClick={() => setManagedTeamsUserId(u.id)}>
+                            <button title={str("users_admin.managed_teams_tooltip")} onClick={() => setManagedTeamsUserId(u.id)}>
                               <UsersIcon className="h-3.5 w-3.5 text-ink-soft" />
                             </button>
                           )}
                           {pending ? (
-                            <button title="Approve — let them log in" onClick={() => updateStatus.mutate({ id: u.id, status: "active" })}>
+                            <button title={str("users_admin.approve_tooltip")} onClick={() => updateStatus.mutate({ id: u.id, status: "active" })}>
                               <ShieldCheck className="h-3.5 w-3.5 text-success" />
                             </button>
                           ) : (
                             <button
-                              title={suspended ? "Reactivate" : "Suspend"}
+                              title={suspended ? str("users_admin.reactivate_tooltip") : str("users_admin.suspend_tooltip")}
                               onClick={() => updateStatus.mutate({ id: u.id, status: suspended ? "active" : "suspended" })}
                             >
                               <ShieldQuestion className="h-3.5 w-3.5 text-amber" />
                             </button>
                           )}
-                          <button title={pending ? "Reject" : "Remove"} onClick={() => setConfirmDeleteId(u.id)}>
+                          <button title={pending ? str("users_admin.reject_tooltip") : str("users_admin.remove_tooltip")} onClick={() => setConfirmDeleteId(u.id)}>
                             <UserMinus className="h-3.5 w-3.5 text-danger" />
                           </button>
                         </div>
