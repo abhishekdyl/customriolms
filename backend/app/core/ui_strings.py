@@ -561,6 +561,40 @@ UI_STRINGS: list[UIString] = [
     UIString("admin_courses.import_generic_error", "Admin Courses", "Couldn't import this file."),
     UIString("admin_courses.importing", "Admin Courses", "Importing…"),
     UIString("admin_courses.import_button", "Admin Courses", "Import"),
+
+    # Question Banks — app/[org]/(dashboard)/question-banks/page.tsx.
+    UIString("qbank.new_bank_name_placeholder", "Question Banks", "New bank name"),
+    UIString("qbank.create", "Question Banks", "Create"),
+    UIString("qbank.enter_name_first", "Question Banks", "Enter a bank name first."),
+    UIString("qbank.loading", "Question Banks", "Loading…"),
+    UIString("qbank.no_banks", "Question Banks", "No question banks yet."),
+    UIString("qbank.question_count", "Question Banks", "{count} questions"),
+    UIString("qbank.rename_tooltip", "Question Banks", "Rename this bank"),
+    UIString("qbank.rename_placeholder", "Question Banks", "Bank name"),
+    UIString("qbank.delete_bank_confirm", "Question Banks", 'Delete "{name}" and all its questions?'),
+    UIString("qbank.all_banks", "Question Banks", "All banks"),
+    UIString("qbank.bulk_add_title", "Question Banks", "Bulk-add questions from an Aiken-format .txt file"),
+    UIString("qbank.bulk_add_subtitle", "Question Banks", "— MCQ, True/False and short-answer all supported"),
+    UIString("qbank.download_sample", "Question Banks", "Download sample"),
+    UIString("qbank.download_picture_sample", "Question Banks", "Download picture sample (.zip)"),
+    UIString("qbank.choose_file", "Question Banks", "Choose file"),
+    UIString("qbank.importing", "Question Banks", "Importing…"),
+    UIString(
+        "qbank.images_hint", "Question Banks",
+        "Want pictures on a question or its options? Add IMAGE: elephant.png right after the question for a "
+        "question picture, or at the end of an option line for an option picture — A) IMAGE: nike.png for a "
+        "picture with no text, or A) Nike swoosh IMAGE: nike.png for text and a picture together. Then upload a "
+        ".zip containing your .txt plus those image files instead of a plain .txt. See the picture sample above "
+        "for a worked example.",
+    ),
+    UIString("qbank.imported_count", "Question Banks", "Imported {count} questions."),
+    UIString("qbank.import_failed", "Question Banks", "Import failed."),
+    UIString("qbank.delete_question_confirm", "Question Banks", "Delete this question?"),
+    UIString("qbank.cancel", "Question Banks", "Cancel"),
+    UIString("qbank.save_changes", "Question Banks", "Save changes"),
+    UIString("qbank.saving", "Question Banks", "Saving…"),
+    UIString("qbank.save_question", "Question Banks", "Save question"),
+    UIString("qbank.add_question", "Question Banks", "Add question"),
 ]
 
 UI_STRING_DEFAULTS: dict[str, str] = {s.key: s.default for s in UI_STRINGS}

@@ -6,13 +6,23 @@ import { Input } from "@/components/ui/input";
 import { QuestionCard } from "@/components/shell/courses/module-editor";
 import { newQuestion, toQuestionInput } from "@/lib/quiz-utils";
 import {
-  useQuestionBanks, useQuestionBank, useCreateQuestionBank, useDeleteQuestionBank,
+  useQuestionBanks, useQuestionBank, useCreateQuestionBank, useDeleteQuestionBank, useUpdateQuestionBank,
   useAddBankQuestion, useUpdateBankQuestion, useDeleteBankQuestion, useImportAikenQuestions,
 } from "@/lib/hooks/use-question-banks";
 import { api, ApiError } from "@/lib/api-client";
 import { toastErrorMessage } from "@/lib/toast";
 import type { QuizQuestion } from "@/lib/types";
-import { useUIString } from "@/lib/hooks/use-ui-strings";
+import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
+
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
 
 // One file format, one sample, covering every question type the Aiken
 // importer reads: a plain MCQ, a True/False (auto-detected because its
@@ -99,8 +109,19 @@ function BankDetail({ bankId, onBack }: { bankId: string; onBack: () => void }) 
   // question's edit (and Save/Cancel) is independent of the others.
   const [edits, setEdits] = useState<Record<string, QuizQuestion>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
+  const renameBank = useUpdateQuestionBank(bankId);
+  const [renaming, setRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState("");
+  const str = useStr();
 
-  if (isLoading || !bank) return <p className="text-sm text-ink-faint">Loading…</p>;
+  if (isLoading || !bank) return <p className="text-sm text-ink-faint">{str("qbank.loading")}</p>;
+
+  const startRename = () => { setRenameDraft(bank.name); setRenaming(true); };
+  const saveRename = () => {
+    const trimmed = renameDraft.trim();
+    if (!trimmed || trimmed === bank.name) { setRenaming(false); return; }
+    renameBank.mutate({ name: trimmed }, { onSuccess: () => setRenaming(false) });
+  };
 
   const onAikenFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -116,44 +137,60 @@ function BankDetail({ bankId, onBack }: { bankId: string; onBack: () => void }) 
   return (
     <div>
       <button onClick={onBack} className="mb-4 flex items-center gap-1 text-xs text-ink-soft">
-        <ChevronLeft className="h-3.5 w-3.5" /> All banks
+        <ChevronLeft className="h-3.5 w-3.5" /> {str("qbank.all_banks")}
       </button>
-      <h1 className="font-head text-xl text-ink mb-1">{bank.name}</h1>
+      {renaming ? (
+        <div className="mb-1 flex items-center gap-2">
+          <Input
+            value={renameDraft}
+            onChange={(e) => setRenameDraft(e.target.value)}
+            placeholder={str("qbank.rename_placeholder")}
+            autoFocus
+            className="max-w-xs"
+            onKeyDown={(e) => { if (e.key === "Enter") saveRename(); if (e.key === "Escape") setRenaming(false); }}
+          />
+          <Button size="sm" onClick={saveRename} disabled={renameBank.isPending}>
+            {renameBank.isPending ? str("qbank.saving") : str("common.save")}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setRenaming(false)}>{str("qbank.cancel")}</Button>
+        </div>
+      ) : (
+        <div className="mb-1 flex items-center gap-2">
+          <h1 className="font-head text-xl text-ink">{bank.name}</h1>
+          <button onClick={startRename} title={str("qbank.rename_tooltip")} className="rounded p-1 hover:bg-paper">
+            <Pencil className="h-3.5 w-3.5 text-ink-faint" />
+          </button>
+        </div>
+      )}
       {bank.description && <p className="mb-4 text-sm text-ink-faint">{bank.description}</p>}
 
       <div className="mb-5 rounded-xl border border-dashed border-line bg-surface p-4">
         <div className="flex flex-wrap items-center gap-3">
           <Upload className="h-4 w-4 text-ink-faint" />
-          <span className="text-[13px] text-ink">Bulk-add questions from an Aiken-format .txt file</span>
-          <span className="text-[11px] text-ink-faint">— MCQ, True/False and short-answer all supported</span>
+          <span className="text-[13px] text-ink">{str("qbank.bulk_add_title")}</span>
+          <span className="text-[11px] text-ink-faint">{str("qbank.bulk_add_subtitle")}</span>
           <div className="ml-auto flex items-center gap-3">
-            <button onClick={downloadAikenSample} className="text-[11px] text-ink-faint underline">Download sample</button>
-            <button onClick={downloadAikenPictureSample} className="text-[11px] text-ink-faint underline">Download picture sample (.zip)</button>
+            <button onClick={downloadAikenSample} className="text-[11px] text-ink-faint underline">{str("qbank.download_sample")}</button>
+            <button onClick={downloadAikenPictureSample} className="text-[11px] text-ink-faint underline">{str("qbank.download_picture_sample")}</button>
             <button
               onClick={() => fileInputRef.current?.click()}
               className="text-xs font-medium text-primary"
               disabled={importAiken.isPending}
             >
-              {importAiken.isPending ? "Importing…" : "Choose file"}
+              {importAiken.isPending ? str("qbank.importing") : str("qbank.choose_file")}
             </button>
             <input ref={fileInputRef} type="file" accept=".txt,.zip" onChange={onAikenFileSelected} className="hidden" />
           </div>
         </div>
         <p className="mt-2 text-[11px] text-ink-faint">
-          Want pictures on a question or its options? Add{" "}
-          <code className="rounded bg-surface-2 px-1">IMAGE: elephant.png</code> right after the question for a
-          question picture, or at the end of an option line for an option picture —{" "}
-          <code className="rounded bg-surface-2 px-1">A) IMAGE: nike.png</code> for a picture with no text, or{" "}
-          <code className="rounded bg-surface-2 px-1">A) Nike swoosh IMAGE: nike.png</code> for text and a picture
-          together. Then upload a <strong>.zip</strong> containing your .txt plus those image files instead of a
-          plain .txt. See the picture sample above for a worked example.
+          {str("qbank.images_hint")}
         </p>
         {importedCount !== null && !importAiken.isError && (
-          <p className="mt-2 text-[11.5px] text-success">Imported {importedCount} question{importedCount === 1 ? "" : "s"}.</p>
+          <p className="mt-2 text-[11.5px] text-success">{str("qbank.imported_count", { count: importedCount })}</p>
         )}
         {importAiken.isError && (
           <pre className="mt-2 whitespace-pre-wrap text-[11.5px] text-danger">
-            {importAiken.error instanceof ApiError ? importAiken.error.message : "Import failed."}
+            {importAiken.error instanceof ApiError ? importAiken.error.message : str("qbank.import_failed")}
           </pre>
         )}
       </div>
@@ -167,7 +204,7 @@ function BankDetail({ bankId, onBack }: { bankId: string; onBack: () => void }) 
               <QuestionCard
                 q={edited ?? q}
                 onChange={(next) => setEdits((prev) => ({ ...prev, [q.id]: next }))}
-                onDelete={() => { if (confirm("Delete this question?")) deleteQ.mutate(q.id); }}
+                onDelete={() => { if (confirm(str("qbank.delete_question_confirm"))) deleteQ.mutate(q.id); }}
               />
               {isDirty && (
                 <div className="mt-1.5 flex items-center justify-end gap-3">
@@ -176,7 +213,7 @@ function BankDetail({ bankId, onBack }: { bankId: string; onBack: () => void }) 
                     disabled={savingId === q.id}
                     className="text-[12px] text-ink-faint"
                   >
-                    Cancel
+                    {str("qbank.cancel")}
                   </button>
                   <Button
                     size="sm"
@@ -192,7 +229,7 @@ function BankDetail({ bankId, onBack }: { bankId: string; onBack: () => void }) 
                       );
                     }}
                   >
-                    {savingId === q.id ? "Saving…" : "Save changes"}
+                    {savingId === q.id ? str("qbank.saving") : str("qbank.save_changes")}
                   </Button>
                 </div>
               )}
@@ -213,16 +250,16 @@ function BankDetail({ bankId, onBack }: { bankId: string; onBack: () => void }) 
               onClick={() => addQ.mutate(toQuestionInput(draft), { onSuccess: () => setDraft(null) })}
               disabled={addQ.isPending}
             >
-              Save question
+              {str("qbank.save_question")}
             </Button>
-            <Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button>
+            <Button variant="ghost" onClick={() => setDraft(null)}>{str("qbank.cancel")}</Button>
           </div>
         ) : (
           <button
             onClick={() => setDraft(newQuestion("mcq"))}
             className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line py-2.5"
           >
-            <Plus className="h-3.5 w-3.5 text-primary" /> <span className="text-xs font-medium text-primary">Add question</span>
+            <Plus className="h-3.5 w-3.5 text-primary" /> <span className="text-xs font-medium text-primary">{str("qbank.add_question")}</span>
           </button>
         )}
         {addQ.isError && <p className="text-xs text-danger">{(addQ.error as Error)?.message}</p>}
@@ -239,6 +276,7 @@ export default function QuestionBanksPage() {
   const [openBankId, setOpenBankId] = useState<string | null>(null);
   const pageTitle = useUIString("nav.question_banks");
   const pageDescription = useUIString("page.question_banks_description");
+  const str = useStr();
 
   if (openBankId) return <div className="p-8 max-w-2xl"><BankDetail bankId={openBankId} onBack={() => setOpenBankId(null)} /></div>;
 
@@ -250,29 +288,29 @@ export default function QuestionBanksPage() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!name.trim()) { toastErrorMessage("Enter a bank name first."); return; }
+          if (!name.trim()) { toastErrorMessage(str("qbank.enter_name_first")); return; }
           create.mutate({ name: name.trim() }, { onSuccess: () => setName("") });
         }}
         className="mb-6 flex items-center gap-2"
       >
-        <Input placeholder="New bank name" value={name} onChange={(e) => setName(e.target.value)} className="max-w-xs" />
-        <Button type="submit" disabled={create.isPending}><Plus className="h-4 w-4" /> Create</Button>
+        <Input placeholder={str("qbank.new_bank_name_placeholder")} value={name} onChange={(e) => setName(e.target.value)} className="max-w-xs" />
+        <Button type="submit" disabled={create.isPending}><Plus className="h-4 w-4" /> {str("qbank.create")}</Button>
       </form>
 
-      {isLoading && <p className="text-sm text-ink-faint">Loading…</p>}
+      {isLoading && <p className="text-sm text-ink-faint">{str("qbank.loading")}</p>}
 
       <div className="flex flex-col gap-2">
         {banks?.map((b) => (
           <div key={b.id} className="flex items-center gap-3 rounded-lg border border-line bg-surface p-3">
             <button onClick={() => setOpenBankId(b.id)} className="flex-1 text-left text-sm text-ink">{b.name}</button>
-            <span className="text-xs text-ink-faint">{b.question_count} question{b.question_count === 1 ? "" : "s"}</span>
-            <button onClick={() => setOpenBankId(b.id)}><Pencil className="h-3.5 w-3.5 text-ink-faint" /></button>
-            <button onClick={() => { if (confirm(`Delete "${b.name}" and all its questions?`)) del.mutate(b.id); }}>
+            <span className="text-xs text-ink-faint">{str("qbank.question_count", { count: b.question_count })}</span>
+            <button onClick={() => setOpenBankId(b.id)} title={str("qbank.rename_tooltip")}><Pencil className="h-3.5 w-3.5 text-ink-faint" /></button>
+            <button onClick={() => { if (confirm(str("qbank.delete_bank_confirm", { name: b.name }))) del.mutate(b.id); }}>
               <Trash2 className="h-3.5 w-3.5 text-danger" />
             </button>
           </div>
         ))}
-        {banks?.length === 0 && <p className="text-sm text-ink-faint">No question banks yet.</p>}
+        {banks?.length === 0 && <p className="text-sm text-ink-faint">{str("qbank.no_banks")}</p>}
       </div>
     </div>
   );
