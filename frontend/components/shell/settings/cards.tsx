@@ -7,7 +7,8 @@ import { Label } from "@/components/ui/label";
 import {
   useUpdateMyOrg, useRequestOrgDeletion, useCancelOrgDeletionRequest,
 } from "@/lib/hooks/use-orgs";
-import { useOrgUIStrings, useUpdateOrgUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
+import { useOrgUIStrings, useResolvedUIStrings, useUpdateOrgUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
+import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import { useCurrentUser, useUpdatePreferredLanguage } from "@/lib/hooks/use-auth";
 import type { Org } from "@/lib/types";
 import { API_URL, ApiError } from "@/lib/api-client";
@@ -22,7 +23,17 @@ export const industryOptions = ["Manufacturing", "Automotive", "Logistics", "Ret
 export const timezoneOptions = ["Asia/Kolkata", "America/New_York", "America/Sao_Paulo", "Europe/London", "UTC"];
 export const planLabel: Record<string, string> = { starter: "Starter", growth: "Growth", enterprise: "Enterprise" };
 
+function useStr() {
+  const { data: resolvedStrings } = useResolvedUIStrings();
+  return (key: string, vars?: Record<string, string | number>) => {
+    let s = resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
+}
+
 export function BillingDetailsCard({ org }: { org: Org }) {
+  const str = useStr();
   const heading = useUIString("settings.billing_details");
   const updateOrg = useUpdateMyOrg();
   const [gstin, setGstin] = useState(org.gstin ?? "");
@@ -50,7 +61,7 @@ export function BillingDetailsCard({ org }: { org: Org }) {
           setSaved(true);
           setTimeout(() => setSaved(false), 2000);
         },
-        onError: (err) => setLocalError(err instanceof ApiError ? err.message : "Couldn't save."),
+        onError: (err) => setLocalError(err instanceof ApiError ? err.message : str("settings.save_error_generic")),
       }
     );
   };
@@ -58,56 +69,50 @@ export function BillingDetailsCard({ org }: { org: Org }) {
   return (
     <section className="mb-6 rounded-[14px] border border-line bg-surface p-5">
       <h2 className="mb-1 font-head text-[14.5px] text-ink">{heading}</h2>
-      <p className="mb-4 text-[12px] text-ink-faint">
-        Shown as "Billed to" on your subscription and course-enrolment invoices. GSTIN is optional — leave it blank if
-        your organization isn't GST-registered.
-      </p>
+      <p className="mb-4 text-[12px] text-ink-faint">{str("settings.billing_desc")}</p>
       <form onSubmit={submit} className="flex flex-col gap-3">
         <div>
-          <Label className="mb-1 block text-[11.5px] text-ink-soft">Location</Label>
-          <Input value={billingAddress} onChange={(e) => setBillingAddress(e.target.value)} placeholder="Office address for invoices" />
+          <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.billing_location_label")}</Label>
+          <Input value={billingAddress} onChange={(e) => setBillingAddress(e.target.value)} placeholder={str("settings.billing_location_placeholder")} />
         </div>
         <div className="grid grid-cols-3 gap-3">
           <div>
-            <Label className="mb-1 block text-[11.5px] text-ink-soft">City</Label>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.billing_city_label")}</Label>
             <Input value={city} onChange={(e) => setCity(e.target.value)} placeholder="e.g. Bengaluru" />
           </div>
           <div>
-            <Label className="mb-1 block text-[11.5px] text-ink-soft">Pincode</Label>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.billing_pincode_label")}</Label>
             <Input value={pincode} onChange={(e) => setPincode(e.target.value)} placeholder="e.g. 560001" />
           </div>
           <div>
-            <Label className="mb-1 block text-[11.5px] text-ink-soft">Country</Label>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.billing_country_label")}</Label>
             <select
               className="h-9 w-full rounded-md border border-line-soft bg-surface px-2.5 text-[13px]"
               value={country}
               onChange={(e) => { setCountry(e.target.value); if (e.target.value !== "India") setBillingState(""); }}
             >
-              <option value="">Select country…</option>
+              <option value="">{str("profile_common.select_country")}</option>
               {ALL_COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <Label className="mb-1 block text-[11.5px] text-ink-soft">GSTIN (optional)</Label>
+            <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.billing_gstin_label")}</Label>
             <Input value={gstin} onChange={(e) => setGstin(e.target.value)} placeholder="29ABCDE1234F1Z5" />
           </div>
           {country === "India" && (
             <div>
-              <Label className="mb-1 block text-[11.5px] text-ink-soft">State</Label>
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.billing_state_label")}</Label>
               <Input value={billingState} onChange={(e) => setBillingState(e.target.value)} placeholder="e.g. Karnataka" />
             </div>
           )}
         </div>
-        <p className="text-[11px] text-ink-faint">
-          Your subscription invoice shows CGST+SGST when your state matches Riosmart's own registered state, and IGST
-          otherwise.
-        </p>
+        <p className="text-[11px] text-ink-faint">{str("settings.billing_tax_note")}</p>
         {localError && <p className="text-[12px] text-danger">{localError}</p>}
         <div className="flex items-center gap-2">
-          <Button type="submit" disabled={!dirty || updateOrg.isPending}>{updateOrg.isPending ? "Saving…" : "Save"}</Button>
-          {saved && <span className="text-xs text-success">Saved</span>}
+          <Button type="submit" disabled={!dirty || updateOrg.isPending}>{updateOrg.isPending ? str("common.saving") : str("settings.save_button")}</Button>
+          {saved && <span className="text-xs text-success">{str("common.saved")}</span>}
         </div>
       </form>
     </section>
@@ -115,6 +120,7 @@ export function BillingDetailsCard({ org }: { org: Org }) {
 }
 
 export function RazorpayGatewayCard({ org }: { org: Org }) {
+  const str = useStr();
   const heading = useUIString("settings.razorpay_gateway");
   const updateOrg = useUpdateMyOrg();
   const [keyId, setKeyId] = useState(org.razorpay_key_id ?? "");
@@ -146,7 +152,7 @@ export function RazorpayGatewayCard({ org }: { org: Org }) {
         setSaved(true);
         setTimeout(() => setSaved(false), 2000);
       },
-      onError: (err) => setLocalError(err instanceof ApiError ? err.message : "Couldn't save."),
+      onError: (err) => setLocalError(err instanceof ApiError ? err.message : str("settings.save_error_generic")),
     });
   };
 
@@ -156,36 +162,33 @@ export function RazorpayGatewayCard({ org }: { org: Org }) {
         <CreditCard size={15} className="text-ink-faint" />
         <h2 className="font-head text-[14.5px] text-ink">{heading}</h2>
       </div>
-      <p className="mb-4 text-[12px] text-ink-faint">
-        Your own Razorpay account — paid course enrolment money goes straight here, not to Riosmart. Required before you can
-        turn on paid enrolment for any course.
-      </p>
+      <p className="mb-4 text-[12px] text-ink-faint">{str("settings.razorpay_desc")}</p>
 
       <form onSubmit={submit} className="flex flex-col gap-3">
         <div>
-          <Label className="mb-1 block text-[11.5px] text-ink-soft">Key ID</Label>
+          <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.razorpay_key_id_label")}</Label>
           <Input value={keyId} onChange={(e) => setKeyId(e.target.value)} placeholder="rzp_live_xxxxxxxxxxxx" />
         </div>
         <div>
           <Label className="mb-1 block text-[11.5px] text-ink-soft">
-            Key secret {org.razorpay_key_secret_set && <span className="text-ink-faint">(already set — leave blank to keep it)</span>}
+            {str("settings.razorpay_key_secret_label")} {org.razorpay_key_secret_set && <span className="text-ink-faint">{str("settings.razorpay_already_set_suffix")}</span>}
           </Label>
           <Input type="password" value={keySecret} onChange={(e) => setKeySecret(e.target.value)} placeholder={org.razorpay_key_secret_set ? "••••••••••••" : ""} />
         </div>
         <div>
           <Label className="mb-1 block text-[11.5px] text-ink-soft">
-            Webhook secret {org.razorpay_webhook_secret_set && <span className="text-ink-faint">(already set — leave blank to keep it)</span>}
+            {str("settings.razorpay_webhook_secret_label")} {org.razorpay_webhook_secret_set && <span className="text-ink-faint">{str("settings.razorpay_already_set_suffix")}</span>}
           </Label>
           <Input type="password" value={webhookSecret} onChange={(e) => setWebhookSecret(e.target.value)} placeholder={org.razorpay_webhook_secret_set ? "••••••••••••" : ""} />
         </div>
         <div className="rounded-md border border-line-soft bg-bg-soft px-3 py-2.5">
-          <div className="mb-0.5 text-[11px] text-ink-faint">Webhook URL — add this in your Razorpay dashboard, subscribed to "payment.captured"</div>
+          <div className="mb-0.5 text-[11px] text-ink-faint">{str("settings.razorpay_webhook_url_note")}</div>
           <code className="break-all text-[11.5px] text-ink">{webhookUrl}</code>
         </div>
         {localError && <p className="text-[12px] text-danger">{localError}</p>}
         <div className="flex items-center gap-2">
-          <Button type="submit" disabled={!dirty || updateOrg.isPending}>{updateOrg.isPending ? "Saving…" : "Save"}</Button>
-          {saved && <span className="text-xs text-success">Saved</span>}
+          <Button type="submit" disabled={!dirty || updateOrg.isPending}>{updateOrg.isPending ? str("common.saving") : str("settings.save_button")}</Button>
+          {saved && <span className="text-xs text-success">{str("common.saved")}</span>}
         </div>
       </form>
     </section>
@@ -199,6 +202,7 @@ export function RazorpayGatewayCard({ org }: { org: Org }) {
  * on the "Schedule a live class" form once its own fields here are
  * filled in (see backend's live_class_service.available_providers). */
 export function LiveClassesCredentialsCard({ org }: { org: Org }) {
+  const str = useStr();
   const heading = useUIString("settings.live_classes_heading");
   const bbbHeading = useUIString("settings.bigbluebutton_heading");
   const zoomHeading = useUIString("settings.zoom_heading");
@@ -231,7 +235,7 @@ export function LiveClassesCredentialsCard({ org }: { org: Org }) {
         setSaved(true);
         setTimeout(() => setSaved(false), 2000);
       },
-      onError: (err) => setLocalError(err instanceof ApiError ? err.message : "Couldn't save."),
+      onError: (err) => setLocalError(err instanceof ApiError ? err.message : str("settings.save_error_generic")),
     });
   };
 
@@ -241,23 +245,19 @@ export function LiveClassesCredentialsCard({ org }: { org: Org }) {
         <Video size={15} className="text-ink-faint" />
         <h2 className="font-head text-[14.5px] text-ink">{heading}</h2>
       </div>
-      <p className="mb-4 text-[12px] text-ink-faint">
-        Your own video provider credentials — live classes you schedule run on your own BigBlueButton server or
-        Zoom account, not a shared one. A provider only shows up when scheduling a class once its own fields below
-        are filled in.
-      </p>
+      <p className="mb-4 text-[12px] text-ink-faint">{str("settings.live_classes_desc")}</p>
 
       <form onSubmit={submit} className="flex flex-col gap-4">
         <div>
           <h3 className="mb-2 text-[12.5px] font-medium text-ink">{bbbHeading}</h3>
           <div className="flex flex-col gap-3">
             <div>
-              <Label className="mb-1 block text-[11.5px] text-ink-soft">Server URL</Label>
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.live_classes_server_url_label")}</Label>
               <Input value={bbbServerUrl} onChange={(e) => setBbbServerUrl(e.target.value)} placeholder="https://bbb.example.com/bigbluebutton/" />
             </div>
             <div>
               <Label className="mb-1 block text-[11.5px] text-ink-soft">
-                Shared secret {org.bbb_shared_secret_set && <span className="text-ink-faint">(already set — leave blank to keep it)</span>}
+                {str("settings.live_classes_shared_secret_label")} {org.bbb_shared_secret_set && <span className="text-ink-faint">{str("settings.razorpay_already_set_suffix")}</span>}
               </Label>
               <Input type="password" value={bbbSharedSecret} onChange={(e) => setBbbSharedSecret(e.target.value)} placeholder={org.bbb_shared_secret_set ? "••••••••••••" : ""} />
             </div>
@@ -268,17 +268,17 @@ export function LiveClassesCredentialsCard({ org }: { org: Org }) {
           <h3 className="mb-2 text-[12.5px] font-medium text-ink">{zoomHeading}</h3>
           <div className="flex flex-col gap-3">
             <div>
-              <Label className="mb-1 block text-[11.5px] text-ink-soft">Account ID</Label>
+              <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.live_classes_account_id_label")}</Label>
               <Input value={zoomAccountId} onChange={(e) => setZoomAccountId(e.target.value)} placeholder="Zoom account ID" />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label className="mb-1 block text-[11.5px] text-ink-soft">Client ID</Label>
+                <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.live_classes_client_id_label")}</Label>
                 <Input value={zoomClientId} onChange={(e) => setZoomClientId(e.target.value)} placeholder="Client ID" />
               </div>
               <div>
                 <Label className="mb-1 block text-[11.5px] text-ink-soft">
-                  Client secret {org.zoom_client_secret_set && <span className="text-ink-faint">(already set — leave blank to keep it)</span>}
+                  {str("settings.live_classes_client_secret_label")} {org.zoom_client_secret_set && <span className="text-ink-faint">{str("settings.razorpay_already_set_suffix")}</span>}
                 </Label>
                 <Input type="password" value={zoomClientSecret} onChange={(e) => setZoomClientSecret(e.target.value)} placeholder={org.zoom_client_secret_set ? "••••••••••••" : ""} />
               </div>
@@ -288,13 +288,13 @@ export function LiveClassesCredentialsCard({ org }: { org: Org }) {
 
         <div className="flex items-center gap-2 text-[11px] text-ink-faint">
           <KeyRound className="h-3 w-3" />
-          A provider stays unavailable to schedule until all of its own fields above are set.
+          {str("settings.live_classes_provider_note")}
         </div>
 
         {localError && <p className="text-[12px] text-danger">{localError}</p>}
         <div className="flex items-center gap-2">
-          <Button type="submit" disabled={!dirty || updateOrg.isPending}>{updateOrg.isPending ? "Saving…" : "Save"}</Button>
-          {saved && <span className="text-xs text-success">Saved</span>}
+          <Button type="submit" disabled={!dirty || updateOrg.isPending}>{updateOrg.isPending ? str("common.saving") : str("settings.save_button")}</Button>
+          {saved && <span className="text-xs text-success">{str("common.saved")}</span>}
         </div>
       </form>
     </section>
@@ -322,6 +322,7 @@ export function LiveClassesCredentialsCard({ org }: { org: Org }) {
  * registry itself can grow independently (app/core/ui_strings.py /
  * lib/ui-strings.ts) without this component changing. */
 export function LanguageCustomisationCard() {
+  const str = useStr();
   const heading = useUIString("settings.language_customisation");
   // "Preview in my account" below — this editor's own Language dropdown
   // only picks which language's override TABLE you're editing (saving
@@ -402,22 +403,12 @@ export function LanguageCustomisationCard() {
         <Languages size={15} className="text-ink-faint" />
         <h2 className="font-head text-[14.5px] text-ink">{heading}</h2>
       </div>
-      <p className="mb-1 text-[12px] text-ink-faint">
-        Rename main nav labels, page headings, buttons and section labels for your org — per language. Leave a field
-        blank to fall back to the default English text. This is separate from the {"{mlang}"} tags used in course/quiz
-        content, which every viewer resolves the same way regardless of this setting.
-      </p>
-      <p className="mb-4 text-[12px] text-ink-faint">
-        The <strong>Language</strong> dropdown below only picks which language you&apos;re editing — saving here
-        doesn&apos;t change what you personally see. What each person sees is decided by their own{" "}
-        <strong>Preferred language</strong> (set on their Profile page), independently of anyone else&apos;s. Use the
-        &quot;Preview in my account&quot; button to switch your own Preferred language to whichever one you&apos;re
-        editing, so you can see your changes take effect right away.
-      </p>
+      <p className="mb-1 text-[12px] text-ink-faint">{str("settings.lang_custom_desc_1")}</p>
+      <p className="mb-4 text-[12px] text-ink-faint">{str("settings.lang_custom_desc_2")}</p>
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div>
-          <Label className="mb-1 block text-[11.5px] text-ink-soft">Language</Label>
+          <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.lang_custom_language_label")}</Label>
           <select
             value={lang}
             onChange={(e) => setLang(e.target.value)}
@@ -437,37 +428,37 @@ export function LanguageCustomisationCard() {
             onClick={() => updateMyLanguage.mutate(lang)}
           >
             {updateMyLanguage.isPending
-              ? "Switching…"
+              ? str("settings.lang_custom_switching")
               : (me?.preferred_language || "en") === lang
-                ? "This is your current language"
-                : `Preview in my account (switch mine to ${SUPPORTED_LANGUAGES.find((l) => l.code === lang)?.label ?? lang})`}
+                ? str("settings.lang_custom_current_language")
+                : str("settings.lang_custom_preview_button", { lang: SUPPORTED_LANGUAGES.find((l) => l.code === lang)?.label ?? lang })}
           </Button>
         </div>
         <div className="min-w-[200px] flex-1">
-          <Label className="mb-1 block text-[11.5px] text-ink-soft">Search strings</Label>
+          <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("settings.lang_custom_search_label")}</Label>
           <div className="relative">
             <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-faint" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="e.g. &quot;Courses&quot;, or a section name…"
+              placeholder={str("settings.lang_custom_search_placeholder")}
               className="h-8 w-full rounded-md border border-line bg-surface pl-7 pr-2.5 text-[12.5px]"
             />
           </div>
         </div>
         <label className="mb-1.5 flex h-8 items-center gap-1.5 text-[12px] text-ink-soft">
           <input type="checkbox" checked={onlyCustomised} onChange={(e) => setOnlyCustomised(e.target.checked)} />
-          Only customised
+          {str("settings.lang_custom_only_customised")}
         </label>
         <span className="mb-1.5 text-[11.5px] text-ink-faint">
-          {customisedCount} of {allItems.length} customised
+          {str("settings.lang_custom_count_of_total", { count: customisedCount, total: allItems.length })}
         </span>
       </div>
 
       {isLoading ? (
         <div className="h-24 animate-pulse rounded-lg bg-line-soft" />
       ) : sections.length === 0 ? (
-        <p className="py-6 text-center text-[12.5px] text-ink-faint">No strings match &quot;{search}&quot;.</p>
+        <p className="py-6 text-center text-[12.5px] text-ink-faint">{str("settings.lang_custom_no_match", { search })}</p>
       ) : (
         <form onSubmit={submit} className="flex flex-col gap-3">
           {sections.map((section) => {
@@ -485,7 +476,7 @@ export function LanguageCustomisationCard() {
                   <span className="flex items-center gap-2">
                     {sectionCustomisedCount > 0 && (
                       <span className="rounded-full bg-amber/15 px-1.5 py-0.5 text-[10.5px] font-medium text-amber">
-                        {sectionCustomisedCount} customised
+                        {str("settings.lang_custom_section_customised_badge", { count: sectionCustomisedCount })}
                       </span>
                     )}
                     <span className="text-[11px] text-ink-faint">{rows.length}</span>
@@ -512,7 +503,7 @@ export function LanguageCustomisationCard() {
                             {customised && (
                               <button
                                 type="button"
-                                title="Reset to default"
+                                title={str("settings.lang_custom_reset_tooltip")}
                                 onClick={() => setValues((v) => ({ ...v, [item.key]: "" }))}
                                 className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-ink-faint hover:bg-line-soft hover:text-ink"
                               >
@@ -531,13 +522,13 @@ export function LanguageCustomisationCard() {
 
           {update.isError && (
             <p className="text-[12px] text-danger">
-              {update.error instanceof ApiError ? update.error.message : "Couldn't save."}
+              {update.error instanceof ApiError ? update.error.message : str("settings.save_error_generic")}
             </p>
           )}
 
           <div className="flex items-center gap-2 border-t border-line-soft pt-4">
-            <Button type="submit" disabled={update.isPending}>{update.isPending ? "Saving…" : "Save"}</Button>
-            {saved && <span className="text-[12px] text-success">Saved.</span>}
+            <Button type="submit" disabled={update.isPending}>{update.isPending ? str("common.saving") : str("settings.save_button")}</Button>
+            {saved && <span className="text-[12px] text-success">{str("settings.lang_custom_saved")}</span>}
           </div>
         </form>
       )}

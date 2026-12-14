@@ -1240,6 +1240,53 @@ UI_STRINGS: list[UIString] = [
     UIString("settings.custom_username_label", "Org Settings", "Allow custom usernames"),
     UIString("settings.custom_username_desc", "Org Settings", "By default every user logs in with their email. Turn this on to let users set their own username from their profile — they can still log in with their email either way."),
     UIString("settings.save_changes_button", "Org Settings", "Save changes"),
+
+    # Billing details card (settings.billing_details is the heading, already registered above)
+    UIString("settings.billing_desc", "Org Settings", 'Shown as "Billed to" on your subscription and course-enrolment invoices. GSTIN is optional — leave it blank if your organization isn\'t GST-registered.'),
+    UIString("settings.billing_location_label", "Org Settings", "Location"),
+    UIString("settings.billing_location_placeholder", "Org Settings", "Office address for invoices"),
+    UIString("settings.billing_city_label", "Org Settings", "City"),
+    UIString("settings.billing_pincode_label", "Org Settings", "Pincode"),
+    UIString("settings.billing_country_label", "Org Settings", "Country"),
+    UIString("settings.billing_gstin_label", "Org Settings", "GSTIN (optional)"),
+    UIString("settings.billing_state_label", "Org Settings", "State"),
+    UIString("settings.billing_tax_note", "Org Settings", "Your subscription invoice shows CGST+SGST when your state matches Riosmart's own registered state, and IGST otherwise."),
+    UIString("settings.save_button", "Org Settings", "Save"),
+    UIString("settings.save_error_generic", "Org Settings", "Couldn't save."),
+
+    # Razorpay gateway card (settings.razorpay_gateway is the heading, already registered above)
+    UIString("settings.razorpay_desc", "Org Settings", "Your own Razorpay account — paid course enrolment money goes straight here, not to Riosmart. Required before you can turn on paid enrolment for any course."),
+    UIString("settings.razorpay_key_id_label", "Org Settings", "Key ID"),
+    UIString("settings.razorpay_key_secret_label", "Org Settings", "Key secret"),
+    UIString("settings.razorpay_webhook_secret_label", "Org Settings", "Webhook secret"),
+    UIString("settings.razorpay_already_set_suffix", "Org Settings", "(already set — leave blank to keep it)"),
+    UIString("settings.razorpay_webhook_url_note", "Org Settings", 'Webhook URL — add this in your Razorpay dashboard, subscribed to "payment.captured"'),
+
+    # Live Classes credentials card (settings.live_classes_heading/bigbluebutton_heading/zoom_heading are already registered above)
+    UIString("settings.live_classes_desc", "Org Settings", "Your own video provider credentials — live classes you schedule run on your own BigBlueButton server or Zoom account, not a shared one. A provider only shows up when scheduling a class once its own fields below are filled in."),
+    UIString("settings.live_classes_server_url_label", "Org Settings", "Server URL"),
+    UIString("settings.live_classes_shared_secret_label", "Org Settings", "Shared secret"),
+    UIString("settings.live_classes_account_id_label", "Org Settings", "Account ID"),
+    UIString("settings.live_classes_client_id_label", "Org Settings", "Client ID"),
+    UIString("settings.live_classes_client_secret_label", "Org Settings", "Client secret"),
+    UIString("settings.live_classes_provider_note", "Org Settings", "A provider stays unavailable to schedule until all of its own fields above are set."),
+
+    # Language Customisation card's own explanation text + editor chrome
+    # (settings.language_customisation is the heading, already registered above)
+    UIString("settings.lang_custom_desc_1", "Org Settings", "Rename main nav labels, page headings, buttons and section labels for your org — per language. Leave a field blank to fall back to the default English text. This is separate from the {mlang} tags used in course/quiz content, which every viewer resolves the same way regardless of this setting."),
+    UIString("settings.lang_custom_desc_2", "Org Settings", 'The Language dropdown below only picks which language you\'re editing — saving here doesn\'t change what you personally see. What each person sees is decided by their own Preferred language (set on their Profile page), independently of anyone else\'s. Use the "Preview in my account" button to switch your own Preferred language to whichever one you\'re editing, so you can see your changes take effect right away.'),
+    UIString("settings.lang_custom_language_label", "Org Settings", "Language"),
+    UIString("settings.lang_custom_current_language", "Org Settings", "This is your current language"),
+    UIString("settings.lang_custom_preview_button", "Org Settings", "Preview in my account (switch mine to {lang})"),
+    UIString("settings.lang_custom_switching", "Org Settings", "Switching…"),
+    UIString("settings.lang_custom_search_label", "Org Settings", "Search strings"),
+    UIString("settings.lang_custom_search_placeholder", "Org Settings", 'e.g. "Courses", or a section name…'),
+    UIString("settings.lang_custom_only_customised", "Org Settings", "Only customised"),
+    UIString("settings.lang_custom_count_of_total", "Org Settings", "{count} of {total} customised"),
+    UIString("settings.lang_custom_no_match", "Org Settings", 'No strings match "{search}".'),
+    UIString("settings.lang_custom_section_customised_badge", "Org Settings", "{count} customised"),
+    UIString("settings.lang_custom_reset_tooltip", "Org Settings", "Reset to default"),
+    UIString("settings.lang_custom_saved", "Org Settings", "Saved."),
 ]
 
 UI_STRING_DEFAULTS: dict[str, str] = {s.key: s.default for s in UI_STRINGS}
