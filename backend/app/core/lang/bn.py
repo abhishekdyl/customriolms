@@ -108,6 +108,12 @@ STRINGS: dict[str, str] = {
     "settings.bigbluebutton_heading": "BigBlueButton",
     "settings.zoom_heading": "Zoom (সার্ভার-টু-সার্ভার OAuth অ্যাপ)",
     "settings.danger_zone": "বিপজ্জনক অঞ্চল",
+    "nav.settings_general": "সাধারণ",
+    "nav.settings_billing": "বিলিং",
+    "nav.settings_payment_gateway": "পেমেন্ট গেটওয়ে",
+    "nav.settings_live_classes": "লাইভ ক্লাস",
+    "nav.settings_language": "ভাষা",
+    "nav.settings_danger_zone": "বিপজ্জনক অঞ্চল",
     # Users & Access
     "users.create_user_heading": "ব্যবহারকারী তৈরি করুন",
     "users.qr_scan_heading": "যোগ দিতে স্ক্যান করুন",

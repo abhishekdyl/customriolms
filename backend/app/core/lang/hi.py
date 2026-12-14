@@ -106,6 +106,12 @@ STRINGS: dict[str, str] = {
     "settings.bigbluebutton_heading": "BigBlueButton",
     "settings.zoom_heading": "Zoom (सर्वर-टू-सर्वर OAuth ऐप)",
     "settings.danger_zone": "खतरे का क्षेत्र",
+    "nav.settings_general": "सामान्य",
+    "nav.settings_billing": "बिलिंग",
+    "nav.settings_payment_gateway": "भुगतान गेटवे",
+    "nav.settings_live_classes": "लाइव क्लासेस",
+    "nav.settings_language": "भाषा",
+    "nav.settings_danger_zone": "खतरे का क्षेत्र",
     # Users & Access
     "users.create_user_heading": "उपयोगकर्ता बनाएं",
     "users.qr_scan_heading": "जुड़ने के लिए स्कैन करें",

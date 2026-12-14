@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { Users, BookOpen, ShieldCheck, Sparkles, Bell, Building2, LayoutDashboard, Server, LogOut, Library, History, BarChart3, KeyRound, CreditCard, Video, LifeBuoy, Activity, Globe } from "lucide-react";
+import { Users, BookOpen, ShieldCheck, Sparkles, Bell, Building2, LayoutDashboard, Server, LogOut, Library, History, BarChart3, KeyRound, CreditCard, Video, LifeBuoy, Activity, Globe, ChevronDown } from "lucide-react";
 import { useCurrentUser, useLogout } from "@/lib/hooks/use-auth";
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
@@ -10,7 +10,24 @@ import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import { cn } from "@/lib/utils";
 import type { RoleName } from "@/lib/types";
 
-type NavItem = { href: string; label: string; icon: typeof Users; capability?: string | string[] };
+type NavSubItem = { href: string; label: string };
+type NavItem = { href: string; label: string; icon: typeof Users; capability?: string | string[]; subItems?: NavSubItem[] };
+
+// WordPress-admin-style submenu for "Org Settings": by default only the
+// parent item shows; once you're anywhere under /settings it expands to
+// list these right below it in the sidebar, and the current sub-page
+// highlights within that list — this is what replaced the old single,
+// very-long-scrolling Settings page (General/Billing/Payment
+// gateway/Live Classes/Language/Danger zone each got their own
+// /settings/* route; see app/[org]/(dashboard)/settings/*).
+const SETTINGS_SUBMENU: NavSubItem[] = [
+  { href: "/settings", label: "General" },
+  { href: "/settings/billing", label: "Billing" },
+  { href: "/settings/payment-gateway", label: "Payment Gateway" },
+  { href: "/settings/live-classes", label: "Live Classes" },
+  { href: "/settings/language", label: "Language" },
+  { href: "/settings/danger-zone", label: "Danger Zone" },
+];
 
 // Mirrors navByRole in the approved lms_screens.jsx prototype exactly:
 // each role gets its OWN nav, not a filtered subset of one big list.
@@ -43,7 +60,7 @@ const navByRole: Record<RoleName, NavItem[]> = {
     { href: "/billing", label: "Billing", icon: CreditCard }, // ORG_ADMIN-only, same reasoning as Roles above
     { href: "/support", label: "Support", icon: LifeBuoy }, // ORG_ADMIN-only — raising a platform ticket is not delegatable
     { href: "/landing-page", label: "Landing Page", icon: Globe, capability: "org_settings.manage" },
-    { href: "/settings", label: "Org Settings", icon: Building2, capability: "org_settings.manage" },
+    { href: "/settings", label: "Org Settings", icon: Building2, capability: "org_settings.manage", subItems: SETTINGS_SUBMENU },
   ],
   team_lead: [
     { href: "/dashboard", label: "My Team", icon: Users },
@@ -89,6 +106,18 @@ const NAV_LABEL_KEYS: Record<string, string> = {
   "Support": "nav.support",
   "Landing Page": "nav.landing_page",
   "Org Settings": "nav.org_settings",
+};
+
+// Same renameable-label pattern as NAV_LABEL_KEYS, for SETTINGS_SUBMENU's
+// own labels (keyed by label text, same reasoning: no href collision risk
+// since these are the only sub-items in this sidebar today).
+const SETTINGS_SUBMENU_LABEL_KEYS: Record<string, string> = {
+  "General": "nav.settings_general",
+  "Billing": "nav.settings_billing",
+  "Payment Gateway": "nav.settings_payment_gateway",
+  "Live Classes": "nav.settings_live_classes",
+  "Language": "nav.settings_language",
+  "Danger Zone": "nav.settings_danger_zone",
 };
 
 // Never delegatable to anyone but the fixed Org Admin role itself —
@@ -162,14 +191,21 @@ export function Sidebar() {
   // lib/ui-strings.ts) — looked up by the item's own hardcoded label
   // text (see NAV_LABEL_KEYS above for why text, not href).
   const { data: resolvedStrings } = useResolvedUIStrings();
-  const renameableLabel = (fallback: string): string => {
-    const key = NAV_LABEL_KEYS[fallback];
+  const renameableLabel = (fallback: string, labelKeys: Record<string, string> = NAV_LABEL_KEYS): string => {
+    const key = labelKeys[fallback];
     if (!key) return fallback;
     return resolvedStrings?.[key] ?? UI_STRING_DEFAULTS[key] ?? fallback;
   };
   const items = user?.role
     ? navItemsFor(user.role, user.capabilities).map((item) => ({
-        ...item, label: renameableLabel(item.label), href: `${prefix}${item.href}`,
+        ...item,
+        label: renameableLabel(item.label),
+        href: `${prefix}${item.href}`,
+        subItems: item.subItems?.map((sub) => ({
+          ...sub,
+          label: renameableLabel(sub.label, SETTINGS_SUBMENU_LABEL_KEYS),
+          href: `${prefix}${sub.href}`,
+        })),
       }))
     : [];
   const profileHref = `${prefix}/profile`;
@@ -203,18 +239,50 @@ export function Sidebar() {
       <nav className="flex-1 px-3 pt-4">
         {items.map((item) => {
           const active = pathname.startsWith(item.href);
+          // WordPress-admin style: the submenu stays hidden until you're
+          // actually on (or under) this item — it then expands beneath
+          // the parent, and whichever sub-page you're on highlights
+          // within that list (see SETTINGS_SUBMENU above).
+          const expanded = active && !!item.subItems?.length;
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "mb-1 flex items-center gap-3 rounded px-3 py-2.5 text-[13.5px]",
-                active ? "bg-white/8 text-white border-l-2 border-amber" : "text-white/55 border-l-2 border-transparent"
+            <div key={item.href} className="mb-1">
+              <Link
+                href={item.href}
+                className={cn(
+                  "flex items-center gap-3 rounded px-3 py-2.5 text-[13.5px]",
+                  active ? "bg-white/8 text-white border-l-2 border-amber" : "text-white/55 border-l-2 border-transparent"
+                )}
+              >
+                <item.icon className="h-[17px] w-[17px]" />
+                <span className="flex-1">{item.label}</span>
+                {!!item.subItems?.length && (
+                  <ChevronDown className={cn("h-3.5 w-3.5 flex-shrink-0 transition-transform", expanded && "rotate-180")} />
+                )}
+              </Link>
+              {expanded && (
+                <div className="ml-4 mt-0.5 flex flex-col border-l border-white/10 pl-3.5">
+                  {item.subItems!.map((sub) => {
+                    // Exact match only — "/settings" (General) is itself
+                    // a prefix of every other sub-route's path, so a
+                    // startsWith check here would wrongly also highlight
+                    // General while on, say, /settings/billing.
+                    const subActive = pathname === sub.href;
+                    return (
+                      <Link
+                        key={sub.href}
+                        href={sub.href}
+                        className={cn(
+                          "rounded px-2.5 py-2 text-[13px]",
+                          subActive ? "text-white" : "text-white/50 hover:text-white/75"
+                        )}
+                      >
+                        {sub.label}
+                      </Link>
+                    );
+                  })}
+                </div>
               )}
-            >
-              <item.icon className="h-[17px] w-[17px]" />
-              {item.label}
-            </Link>
+            </div>
           );
         })}
       </nav>

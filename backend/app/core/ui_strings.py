@@ -417,6 +417,15 @@ UI_STRINGS: list[UIString] = [
     UIString("settings.bigbluebutton_heading", "Org Settings", "BigBlueButton"),
     UIString("settings.zoom_heading", "Org Settings", "Zoom (Server-to-Server OAuth app)"),
     UIString("settings.danger_zone", "Org Settings", "Danger zone"),
+    # Org Settings sidebar submenu (WordPress-admin-style sub-items under
+    # the "Org Settings" nav item) — short labels, separate from the
+    # longer in-page section headings above.
+    UIString("nav.settings_general", "Org Settings", "General"),
+    UIString("nav.settings_billing", "Org Settings", "Billing"),
+    UIString("nav.settings_payment_gateway", "Org Settings", "Payment Gateway"),
+    UIString("nav.settings_live_classes", "Org Settings", "Live Classes"),
+    UIString("nav.settings_language", "Org Settings", "Language"),
+    UIString("nav.settings_danger_zone", "Org Settings", "Danger Zone"),
     # Users & Access page (app/[org]/(dashboard)/users/page.tsx)
     UIString("users.create_user_heading", "Users & Access", "Create a user"),
     UIString("users.qr_scan_heading", "Users & Access", "Scan to join"),

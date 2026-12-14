@@ -834,4 +834,10 @@ STRINGS: dict[str, str] = {
     "course.reviews_cancel_button": "Cancel",
     "course.reviews_delete_confirm": "Delete this review permanently?",
     "course.reviews_delete_button": "Delete",
+    "nav.settings_general": "General",
+    "nav.settings_billing": "Billing",
+    "nav.settings_payment_gateway": "Payment Gateway",
+    "nav.settings_live_classes": "Live Classes",
+    "nav.settings_language": "Language",
+    "nav.settings_danger_zone": "Danger Zone",
 }
