@@ -33,7 +33,18 @@ export function useResolvedUIStrings() {
   const lang = user?.preferred_language || DEFAULT_LANGUAGE_CODE;
   return useQuery({
     queryKey: ["ui-strings", "resolved", lang],
-    queryFn: () => api.get<Record<string, string>>(`/api/v1/orgs/ui-strings/resolved?lang=${lang}`),
+    queryFn: () =>
+      api.get<Record<string, string>>(`/api/v1/orgs/ui-strings/resolved?lang=${lang}`).catch((err) => {
+        // Every renameable label silently falls back to its English
+        // default when this call fails (see useUIString below), which
+        // looks exactly like "preferred language isn't working" with no
+        // visible error — log it loudly so a failed fetch (most likely:
+        // a pending migration on the API server) shows up in the
+        // console instead of just quietly reverting to English.
+        // eslint-disable-next-line no-console
+        console.error(`[ui-strings] failed to resolve strings for lang="${lang}":`, err);
+        throw err;
+      }),
     staleTime: 5 * 60 * 1000,
   });
 }
