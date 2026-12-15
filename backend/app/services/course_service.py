@@ -1,3 +1,5 @@
+import csv
+import io
 import uuid
 from datetime import datetime, timezone
 
@@ -19,10 +21,10 @@ from app.models.team import Team
 from app.models.team_membership import TeamMembership
 from app.models.user import RoleName, User
 from app.schemas.course import (
-    AttemptOverrideOut, CalendarItemOut, CatalogCourseOut, CourseGroupIn, CourseGroupOut, CourseGroupUpdate,
-    CourseListItem, CourseModuleProgressOut, DueOverrideOut, EnrolledLearnerOut, GradableModuleOut, GradebookOut,
-    GradebookRowOut, LearnerCourseOut, LearnerModuleOut, LearnerModuleProgressOut, ModuleCreate, ModuleProgressCellOut,
-    ModuleSummaryOut, ModuleUpdate, MyCourseItem, QuizAttemptOut,
+    AttemptOverrideOut, BulkEnrolResult, BulkEnrolSkippedRow, CalendarItemOut, CatalogCourseOut, CourseGroupIn,
+    CourseGroupOut, CourseGroupUpdate, CourseListItem, CourseModuleProgressOut, DueOverrideOut, EnrolledLearnerOut,
+    GradableModuleOut, GradebookOut, GradebookRowOut, LearnerCourseOut, LearnerModuleOut, LearnerModuleProgressOut,
+    ModuleCreate, ModuleProgressCellOut, ModuleSummaryOut, ModuleUpdate, MyCourseItem, QuizAttemptOut,
 )
 from app.schemas.question import QuestionLearnerOut
 # Real per-learner progress (ModuleProgress-backed) lives in
@@ -330,6 +332,100 @@ async def assign_course(db: AsyncSession, course: Course, team_ids: list[uuid.UU
     # GET endpoint uses is what actually keeps modules/category_name
     # populated in the response (see get_course_or_404's note above).
     return await get_course_or_404(db, course.id, course.org_id)
+
+
+async def bulk_enrol_from_csv(
+    db: AsyncSession, course: Course, org_id: uuid.UUID, file_bytes: bytes,
+    separator: str, encoding: str, enclosure: str, mapping: list[str],
+) -> BulkEnrolResult:
+    """Moodle-style "upload users" bulk enrolment: an admin exports a CSV
+    of users who ALREADY have an account in this org (from their HRIS, a
+    spreadsheet of new joiners, whatever) and maps each column to one of
+    a fixed set of fields. This only MATCHES rows to existing users and
+    merge-assigns them to the course (same never-replace semantics as
+    assign_course above) — it never creates a new account; that's
+    invite_service.bulk_invite_from_csv's job, a deliberately separate
+    feature with its own fixed-header CSV format.
+
+    No header row — every row is data, same convention as Moodle's own
+    bulk-enrolment CSV and what the column-mapping UI above it assumes.
+    "country" can be mapped but isn't used for matching or validation —
+    it's accepted so the UI can offer the same column choices an admin
+    expects from a Moodle-shaped export, with no effect yet.
+    """
+    if "username" not in mapping and "email" not in mapping:
+        raise HTTPException(status_code=400, detail="Map at least one column to Username or Email so rows can be matched to a user")
+
+    try:
+        text = file_bytes.decode(encoding)
+    except (LookupError, UnicodeDecodeError) as e:
+        raise HTTPException(status_code=400, detail=f"Couldn't read the file as {encoding}: {e}")
+
+    try:
+        rows = list(csv.reader(io.StringIO(text), delimiter=separator, quotechar=enclosure or '"'))
+    except csv.Error as e:
+        raise HTTPException(status_code=400, detail=f"Couldn't parse this CSV: {e}")
+
+    username_col = mapping.index("username") if "username" in mapping else None
+    email_col = mapping.index("email") if "email" in mapping else None
+    role_col = mapping.index("role") if "role" in mapping else None
+
+    def cell(row: list[str], col: int | None) -> str:
+        return row[col].strip() if col is not None and len(row) > col else ""
+
+    # One batch query for every candidate value in the file, rather than
+    # a query per row.
+    usernames = {cell(r, username_col) for r in rows} - {""}
+    emails = {cell(r, email_col).lower() for r in rows} - {""}
+    candidates: list[User] = []
+    if usernames or emails:
+        conditions = []
+        if usernames:
+            conditions.append(User.username.in_(usernames))
+        if emails:
+            conditions.append(func.lower(User.email).in_(emails))
+        result = await db.execute(select(User).where(User.org_id == org_id, or_(*conditions)))
+        candidates = list(result.scalars().all())
+    by_username = {u.username: u for u in candidates}
+    by_email = {u.email.lower(): u for u in candidates}
+
+    matched_user_ids: set[uuid.UUID] = set()
+    teacher_user_ids: set[uuid.UUID] = set()
+    skipped: list[BulkEnrolSkippedRow] = []
+
+    for i, row in enumerate(rows, start=1):
+        if not any(c.strip() for c in row):
+            continue  # a blank line — not an error, just nothing to do
+
+        username_val = cell(row, username_col)
+        email_val = cell(row, email_col).lower()
+
+        user = None
+        if username_val:
+            user = by_username.get(username_val)
+            if user and email_val and user.email.lower() != email_val:
+                skipped.append(BulkEnrolSkippedRow(row_number=i, reason=f'"{email_val}" isn\'t this account\'s email on file'))
+                continue
+        elif email_val:
+            user = by_email.get(email_val)
+
+        if user is None:
+            skipped.append(BulkEnrolSkippedRow(row_number=i, reason=f'No user found matching "{username_val or email_val or "(blank)"}" in this org'))
+            continue
+
+        matched_user_ids.add(user.id)
+        if role_col is not None and cell(row, role_col).lower() in ("teacher", "instructor"):
+            teacher_user_ids.add(user.id)
+
+    if matched_user_ids:
+        await assign_course(db, course, [], list(matched_user_ids))
+        for uid in teacher_user_ids:
+            await set_participant_role(db, course, uid, "teacher")
+
+    return BulkEnrolResult(
+        total_rows=len(rows), enrolled_count=len(matched_user_ids),
+        promoted_to_teacher_count=len(teacher_user_ids), skipped=skipped,
+    )
 
 
 async def _assert_unique_module_title(db: AsyncSession, course_id: uuid.UUID, title: str, exclude_module_id: uuid.UUID | None = None) -> None:

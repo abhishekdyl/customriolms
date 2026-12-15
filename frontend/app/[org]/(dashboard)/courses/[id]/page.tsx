@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, Plus, ChevronUp, ChevronDown, Users, Award, Lock, BookOpen, Settings as SettingsIcon,
-  BarChart3, MoreHorizontal, Trash2, Loader2, ImagePlus, X, History, Star, Eye, MessageCircle, Megaphone,
+  BarChart3, MoreHorizontal, Trash2, Loader2, ImagePlus, X, History, Star, Eye, MessageCircle, Megaphone, Upload,
 } from "lucide-react";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
 import { CourseReviewsAdminPanel } from "@/components/shell/courses/course-reviews-admin";
@@ -26,6 +26,7 @@ import { EnrolmentSettingsPanel } from "@/components/shell/courses/enrolment-set
 import { GroupsPanel } from "@/components/shell/courses/groups-panel";
 import { ActivityPanel } from "@/components/shell/courses/activity-panel";
 import { AssignModal } from "@/components/shell/courses/assign-modal";
+import { BulkEnrolCsvModal } from "@/components/shell/courses/bulk-enrol-csv-modal";
 import { CourseAnnouncementsAdminPanel } from "@/components/shell/courses/course-announcements-admin";
 import { WhatsAppNotifyModal } from "@/components/shell/notifications/whatsapp-notify-modal";
 import { usePreviewCourseLaunch, useSendCourseLaunch } from "@/lib/hooks/use-notifications";
@@ -147,6 +148,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
   // Save → then-finally-upload detour.
   const [newModuleType, setNewModuleType] = useState<keyof typeof MODULE_TYPE_LABEL>("watch");
   const [assigning, setAssigning] = useState(false);
+  const [bulkEnrolling, setBulkEnrolling] = useState(false);
   const [notifying, setNotifying] = useState(false);
   const previewNotify = usePreviewCourseLaunch(id);
   const sendNotify = useSendCourseLaunch(id);
@@ -725,6 +727,9 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                   <MessageCircle className="h-3.5 w-3.5" /> {str("course.notify_whatsapp_button")}
                 </Button>
               )}
+              <Button size="sm" variant="secondary" onClick={() => setBulkEnrolling(true)}>
+                <Upload className="h-3.5 w-3.5" /> {str("course.bulk_enrol_button")}
+              </Button>
               <Button size="sm" variant="secondary" onClick={() => setAssigning(true)}>
                 <Users className="h-3.5 w-3.5" /> {str("course.assign_teams_button", { count: course.assigned_team_count })}
               </Button>
@@ -1075,6 +1080,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
       )}
 
       {assigning && <AssignModal courseId={id} onClose={() => setAssigning(false)} />}
+      {bulkEnrolling && <BulkEnrolCsvModal courseId={id} onClose={() => setBulkEnrolling(false)} />}
       <WhatsAppNotifyModal
         open={notifying}
         onClose={() => setNotifying(false)}

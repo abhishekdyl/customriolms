@@ -2,8 +2,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import type {
-  AttemptOverride, AuditLogEntry, CalendarItem, Course, CourseExportFile, CourseGroup, CourseImportResult,
-  CourseListItem, CourseModuleProgress, EnrolledLearner, Gradebook, Module, QuestionInput, QuizAttempt,
+  AttemptOverride, AuditLogEntry, BulkEnrolColumnField, BulkEnrolResult, CalendarItem, Course, CourseExportFile,
+  CourseGroup, CourseImportResult, CourseListItem, CourseModuleProgress, EnrolledLearner, Gradebook, Module,
+  QuestionInput, QuizAttempt,
 } from "@/lib/types";
 
 export function useCourses() {
@@ -132,6 +133,31 @@ export function useAssignCourse(courseId: string) {
   return useMutation({
     mutationFn: (body: { team_ids: string[]; user_ids: string[] }) => api.post<Course>(`/api/v1/courses/${courseId}/assign`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["courses"] }),
+  });
+}
+
+/** Moodle-style CSV bulk enrolment — matches existing org users by
+ * whichever of username/email a column is mapped to, merge-assigns them
+ * to the course, and promotes any row mapped to role="teacher". Never
+ * creates a new account (that's useBulkInvite's job). */
+export function useBulkEnrolCourseCsv(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (args: {
+      file: File; separator: string; encoding: string; enclosure: string; mapping: BulkEnrolColumnField[];
+    }) => {
+      const formData = new FormData();
+      formData.append("file", args.file);
+      formData.append("separator", args.separator);
+      formData.append("encoding", args.encoding);
+      formData.append("enclosure", args.enclosure);
+      formData.append("mapping", JSON.stringify(args.mapping));
+      return api.upload<BulkEnrolResult>(`/api/v1/courses/${courseId}/bulk-enrol`, formData);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["courses", courseId] });
+      qc.invalidateQueries({ queryKey: ["courses", courseId, "enrolled"] });
+    },
   });
 }
 

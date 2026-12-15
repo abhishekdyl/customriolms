@@ -173,6 +173,20 @@ export interface BulkInviteResult {
   seat_limited: string[];
 }
 
+export type BulkEnrolColumnField = "none" | "username" | "email" | "country" | "role";
+
+export interface BulkEnrolSkippedRow {
+  row_number: number;
+  reason: string;
+}
+
+export interface BulkEnrolResult {
+  total_rows: number;
+  enrolled_count: number;
+  promoted_to_teacher_count: number;
+  skipped: BulkEnrolSkippedRow[];
+}
+
 export interface Category {
   id: string;
   name: string;

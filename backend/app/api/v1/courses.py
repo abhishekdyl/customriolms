@@ -1,9 +1,10 @@
+import json
 import logging
 import mimetypes
 import uuid
 
 import razorpay
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from razorpay.errors import SignatureVerificationError
 from sqlalchemy import or_, select
@@ -34,8 +35,8 @@ from app.services import course_announcement_service as announce_svc
 from app.services import course_announcement_comment_service as comment_svc
 from app.services import whatsapp_service as wa_svc
 from app.schemas.course import (
-    AttemptOverrideOut, AttemptOverrideSet, CalendarItemOut, CatalogCourseOut, CourseAssignRequest, CourseCreate,
-    CourseDuplicateRequest, CourseEnrolCheckoutOut, CourseEnrolVerifyOut, CourseEnrolVerifyRequest,
+    AttemptOverrideOut, AttemptOverrideSet, BulkEnrolResult, CalendarItemOut, CatalogCourseOut, CourseAssignRequest,
+    CourseCreate, CourseDuplicateRequest, CourseEnrolCheckoutOut, CourseEnrolVerifyOut, CourseEnrolVerifyRequest,
     CourseEnrolmentPaymentOut, CourseGroupIn, CourseGroupOut, CourseGroupUpdate, CourseImportRequest,
     CourseImportResult, CourseListItem, CourseModuleProgressOut, CourseOut, CourseUpdate, DueOverrideOut,
     DueOverrideSet, EnrolledLearnerOut, GradebookOut, LearnerCourseOut, ModuleCreate, ModuleOut,
@@ -48,11 +49,11 @@ from app.schemas.learn import (
 )
 from app.services.course_service import (
     _assigned_to, _validate_ids_belong_to_org, _would_create_cycle, activate_course_payment, add_module,
-    assign_course, can_manage_participant_roles, create_course_group, delete_course_group, get_course_or_404,
-    get_my_course, list_attempt_overrides, list_calendar, list_course_groups, list_courses, list_enrolable_courses,
-    list_enrolled, list_gradebook, list_module_progress, list_my_courses, list_quiz_attempts, remove_module_content,
-    reorder_modules, self_enrol, set_attempt_override, set_due_override, set_participant_role, update_course_group,
-    update_module, upload_module_content, upload_scorm_package,
+    assign_course, bulk_enrol_from_csv, can_manage_participant_roles, create_course_group, delete_course_group,
+    get_course_or_404, get_my_course, list_attempt_overrides, list_calendar, list_course_groups, list_courses,
+    list_enrolable_courses, list_enrolled, list_gradebook, list_module_progress, list_my_courses, list_quiz_attempts,
+    remove_module_content, reorder_modules, self_enrol, set_attempt_override, set_due_override, set_participant_role,
+    update_course_group, update_module, upload_module_content, upload_scorm_package,
 )
 from app.services.invoice_service import compose_address, render_invoice_pdf
 from app.services.course_transfer_service import duplicate_course, export_course_snapshot, import_course_snapshot
@@ -759,6 +760,49 @@ async def assign(course_id: uuid.UUID, body: CourseAssignRequest, db: AsyncSessi
     if team_ids is not None and any(tid not in team_ids for tid in body.team_ids):
         raise HTTPException(status_code=403, detail="You can only assign a course to a team you manage")
     return await assign_course(db, course, body.team_ids, body.user_ids)
+
+
+@router.post(
+    "/{course_id}/bulk-enrol", response_model=BulkEnrolResult, dependencies=[Depends(require_capability("courses.assign"))],
+)
+async def bulk_enrol(
+    course_id: uuid.UUID,
+    file: UploadFile = File(...),
+    separator: str = Form(","),
+    encoding: str = Form("utf-8"),
+    enclosure: str = Form('"'),
+    mapping: str = Form(...),  # JSON array of BulkEnrolColumnField, one per CSV column, e.g. '["username","none","email","role"]'
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Moodle-style "upload users" — matches each CSV row to an EXISTING
+    user in this org (by whichever of username/email the admin mapped a
+    column to) and merge-enrols every match into this course; a "role"
+    column can additionally promote a matched row to Teacher. Never
+    creates a new account — see course_service.bulk_enrol_from_csv's
+    docstring for how it differs from /users/bulk-invite."""
+    course = await get_course_or_404(db, course_id, current_user.org_id)
+    if is_team_scoped(current_user) and not course.published:
+        raise HTTPException(status_code=404, detail="Course not found")
+    try:
+        mapping_list = json.loads(mapping)
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="mapping must be a JSON array, one entry per CSV column")
+    if not isinstance(mapping_list, list) or not all(isinstance(m, str) for m in mapping_list):
+        raise HTTPException(status_code=400, detail="mapping must be a JSON array of strings")
+
+    contents = await file.read()
+    result = await bulk_enrol_from_csv(
+        db, course, current_user.org_id, contents,
+        separator=separator or ",", encoding=encoding or "utf-8", enclosure=enclosure or '"', mapping=mapping_list,
+    )
+    await audit_log_service.record(
+        db, org_id=current_user.org_id, actor=current_user, action="course.bulk_enrolled",
+        entity_type="course", entity_id=course_id, entity_label=course.title,
+        detail=f"Bulk-enrolled {result.enrolled_count} learner(s) via CSV ({len(result.skipped)} skipped)",
+        course_id=course_id,
+    )
+    return result
 
 
 @router.patch("/{course_id}/participants/{user_id}/role", status_code=204)

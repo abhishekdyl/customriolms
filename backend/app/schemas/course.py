@@ -329,6 +329,27 @@ class CourseAssignRequest(BaseModel):
     user_ids: list[uuid.UUID] = []
 
 
+# A CSV column's mapped meaning — one of these per column, "none" for a
+# column the admin isn't importing anything from. At least one of
+# "username"/"email" must appear somewhere in the mapping (see
+# course_service.bulk_enrol_from_csv) — that's how a row is matched to
+# an EXISTING user in this org; this never creates a new account, only
+# app/services/invite_service.py's bulk-invite does that.
+BulkEnrolColumnField = Literal["none", "username", "email", "country", "role"]
+
+
+class BulkEnrolSkippedRow(BaseModel):
+    row_number: int  # 1-based, matching what the admin sees if they open the CSV in a spreadsheet
+    reason: str
+
+
+class BulkEnrolResult(BaseModel):
+    total_rows: int
+    enrolled_count: int
+    promoted_to_teacher_count: int
+    skipped: list[BulkEnrolSkippedRow]
+
+
 class EnrolledLearnerOut(BaseModel):
     """One learner enrolled in a course — via their team or assigned
     directly — with their own progress on it. Backs the "who's enrolled"
