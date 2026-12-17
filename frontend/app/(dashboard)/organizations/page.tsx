@@ -97,7 +97,7 @@ function CreateOrgDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
  * still null — see update_org_status's docstring). Separate component
  * so its own confirm-text state resets cleanly per org without
  * entangling the rest of the dialog's form state. */
-function DeletionRequestPanel({ org }: { org: Org }) {
+function DeletionRequestPanel({ org, onDeleted }: { org: Org; onDeleted: () => void }) {
   const approve = useApproveOrgDeletion();
   const reject = useRejectOrgDeletion();
   const urgentDelete = useUrgentDeleteOrg();
@@ -168,7 +168,7 @@ function DeletionRequestPanel({ org }: { org: Org }) {
               />
               <button
                 type="button"
-                onClick={() => urgentDelete.mutate(org.id)}
+                onClick={() => urgentDelete.mutate(org.id, { onSuccess: onDeleted })}
                 disabled={urgentConfirmText !== org.name || urgentDelete.isPending}
                 className="rounded-md border border-danger bg-danger px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
               >
@@ -204,7 +204,7 @@ function DeletionRequestPanel({ org }: { org: Org }) {
               />
               <button
                 type="button"
-                onClick={() => urgentDelete.mutate(org.id)}
+                onClick={() => urgentDelete.mutate(org.id, { onSuccess: onDeleted })}
                 disabled={urgentConfirmText !== org.name || urgentDelete.isPending}
                 className="rounded-md border border-danger bg-danger px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
               >
@@ -303,7 +303,9 @@ function EditOrgDialog({ org, onOpenChange }: { org: Org | null; onOpenChange: (
           <DialogTitle>Edit organization</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="flex flex-col gap-3.5 p-6">
-          {(org.deletion_requested_at || org.deletion_approved_at) && <DeletionRequestPanel org={org} />}
+          {(org.deletion_requested_at || org.deletion_approved_at) && (
+            <DeletionRequestPanel org={org} onDeleted={() => onOpenChange(false)} />
+          )}
           {(updateOrg.isError || updateAdmin.isError) && (
             <p className="rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">
               {updateOrg.error instanceof ApiError ? updateOrg.error.message
