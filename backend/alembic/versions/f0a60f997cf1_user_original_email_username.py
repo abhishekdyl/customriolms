@@ -1,6 +1,6 @@
 """user original_email/original_username
 
-Revision ID: a1b2c3d4e5f6
+Revision ID: f0a60f997cf1
 Revises: f7a3c91e5d06
 Create Date: 2026-12-17 00:00:00.000000
 
@@ -22,7 +22,7 @@ app/core/multi_schema.py's docstring for when that IS needed).
 from alembic import op
 import sqlalchemy as sa
 
-revision = "a1b2c3d4e5f6"
+revision = "f0a60f997cf1"
 down_revision = "f7a3c91e5d06"
 branch_labels = None
 depends_on = None
