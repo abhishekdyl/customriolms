@@ -759,7 +759,19 @@ async def activate_license(org_id: str, body: ActivateLicenseRequest, db: AsyncS
 async def update_org_status(org_id: str, body: OrgUpdateStatusRequest, db: AsyncSession = Depends(get_db)):
     """Suspend pauses learner access without deleting any data (matches
     the confirmation copy in the product mockup) — reactivating just
-    flips it back."""
+    flips it back.
+
+    A Super Admin suspending an org here — directly, with no Org Admin
+    ever having asked for it — ALSO starts the same 15-day
+    deletion-eligible countdown the Org-Admin-requested flow gets on
+    approval (deletion_approved_at/deletion_eligible_at,
+    DELETION_COOLING_OFF_DAYS below): urgent_delete_org only ever checks
+    deletion_approved_at, never deletion_requested_at, so stamping it
+    here is all /urgent-delete needs to become reachable, with no
+    request/approve round-trip required. Reactivating an org that was
+    suspended clears every deletion field — requested, approved,
+    eligible — whichever flow set them, so a later re-suspend always
+    starts a fresh 15 days rather than resuming a stale countdown."""
     result = await db.execute(select(Org).where(Org.id == org_id))
     org = result.scalar_one_or_none()
     if org is None:
@@ -777,8 +789,22 @@ async def update_org_status(org_id: str, body: OrgUpdateStatusRequest, db: Async
     # still shows up as "Licensed" on the Pilots tab instead of vanishing.
     if body.status == OrgStatus.SUSPENDED:
         org.suspension_reason = "manual"
+        if org.deletion_approved_at is None:
+            # Not already mid-countdown (whichever flow started it, if
+            # any) — covers both a fresh suspend and a Super Admin
+            # explicitly confirming "suspend" again on an org that was
+            # already suspended for some other reason (e.g. trial
+            # expiry), either way starting the clock exactly once.
+            now = datetime.now(timezone.utc)
+            org.deletion_approved_at = now
+            org.deletion_eligible_at = now + timedelta(days=DELETION_COOLING_OFF_DAYS)
     elif body.status == OrgStatus.ACTIVE:
         org.suspension_reason = None
+        if was_suspended:
+            org.deletion_requested_at = None
+            org.deletion_request_note = None
+            org.deletion_approved_at = None
+            org.deletion_eligible_at = None
     await db.commit()
     await db.refresh(org)
 

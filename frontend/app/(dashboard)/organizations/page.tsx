@@ -89,10 +89,14 @@ function CreateOrgDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
   );
 }
 
-/** The deletion-request review strip at the top of EditOrgDialog — only
- * rendered once org.deletion_requested_at is set. Separate component so
- * its own confirm-text state resets cleanly per org without entangling
- * the rest of the dialog's form state. */
+/** The deletion-request review strip at the top of EditOrgDialog —
+ * rendered once EITHER an Org Admin has asked for deletion
+ * (deletion_requested_at) OR a Super Admin has suspended this org
+ * directly from the status dropdown, which starts the same countdown
+ * with no request involved (deletion_approved_at set, deletion_requested_at
+ * still null — see update_org_status's docstring). Separate component
+ * so its own confirm-text state resets cleanly per org without
+ * entangling the rest of the dialog's form state. */
 function DeletionRequestPanel({ org }: { org: Org }) {
   const approve = useApproveOrgDeletion();
   const reject = useRejectOrgDeletion();
@@ -107,13 +111,21 @@ function DeletionRequestPanel({ org }: { org: Org }) {
 
   return (
     <div className="rounded-lg border border-danger/30 bg-danger-soft p-3.5">
-      <p className="mb-1 text-xs font-semibold text-danger">Deactivate / Delete requested</p>
+      <p className="mb-1 text-xs font-semibold text-danger">
+        {org.deletion_requested_at ? "Deactivate / Delete requested" : "Suspended — pending deletion"}
+      </p>
       <p className="mb-2 text-[12.5px] text-ink-soft">
-        Requested {formatDate(org.deletion_requested_at!)}
-        {org.deletion_request_note && <>: &ldquo;{org.deletion_request_note}&rdquo;</>}
+        {org.deletion_requested_at ? (
+          <>
+            Requested {formatDate(org.deletion_requested_at)}
+            {org.deletion_request_note && <>: &ldquo;{org.deletion_request_note}&rdquo;</>}
+          </>
+        ) : (
+          "Suspended directly by a Super Admin — no Org Admin request involved."
+        )}
       </p>
 
-      {!org.deletion_approved_at ? (
+      {org.deletion_requested_at && !org.deletion_approved_at ? (
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -291,7 +303,7 @@ function EditOrgDialog({ org, onOpenChange }: { org: Org | null; onOpenChange: (
           <DialogTitle>Edit organization</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="flex flex-col gap-3.5 p-6">
-          {org.deletion_requested_at && <DeletionRequestPanel org={org} />}
+          {(org.deletion_requested_at || org.deletion_approved_at) && <DeletionRequestPanel org={org} />}
           {(updateOrg.isError || updateAdmin.isError) && (
             <p className="rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">
               {updateOrg.error instanceof ApiError ? updateOrg.error.message
@@ -546,7 +558,16 @@ export default function OrganizationsPage() {
                 onClick={(e) => e.stopPropagation()}
                 onChange={(e) => {
                   const next = e.target.value as OrgStatus;
-                  if (next === "suspended" && !confirm(`Suspend "${org.name}"? Every active session in this org is ended immediately; no data is deleted.`)) return;
+                  if (next === "suspended") {
+                    const countdownNote = org.deletion_approved_at
+                      ? ""
+                      : " This also starts a 15-day countdown after which it becomes eligible for permanent deletion (shown in Edit organization) — it won't delete anything by itself.";
+                    if (!confirm(`Suspend "${org.name}"? Every active session in this org is ended immediately; no data is deleted.${countdownNote}`)) return;
+                  }
+                  if (next === "active" && org.status === "suspended" && org.deletion_approved_at) {
+                    const requestNote = org.deletion_requested_at ? " and clears the pending deletion request" : "";
+                    if (!confirm(`Reactivate "${org.name}"? This cancels its deletion countdown${requestNote} — a later suspend starts a fresh 15 days.`)) return;
+                  }
                   updateStatus.mutate({ id: org.id, status: next });
                 }}
                 className="h-9 rounded-lg border border-line bg-surface px-2.5 text-xs capitalize outline-none focus-visible:border-primary"
