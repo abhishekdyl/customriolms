@@ -517,6 +517,18 @@ async def remove_user(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), cu
     # them leaving the org. Hard-deleting a User row would cascade-orphan
     # every ENROLLMENT/CERTIFICATE row pointing at it.
     user.status = UserStatus.DEACTIVATED
+    # email/username are unconditionally unique (see User model), so a
+    # deactivated row would otherwise squat on that email/username
+    # forever — no invite, self-signup, or bulk-CSV row could ever use it
+    # again for a genuinely fresh account. Same convention Moodle uses on
+    # its own "delete user" action: stash the real values for
+    # display/audit, then overwrite the row's own with a placeholder
+    # that's guaranteed unique (built from this user's own id) and can
+    # never collide with a real email/username anyone would type.
+    user.original_email = user.email
+    user.original_username = user.username
+    user.email = f"deleted_{user.id}@_deactivated.local"
+    user.username = f"deleted_{user.id}"
     await db.commit()
     await revoke_all_sessions(str(user.id))
 

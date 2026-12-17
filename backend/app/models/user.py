@@ -78,6 +78,19 @@ class User(Base):
     # firstname/lastname. Unique, never null — every user logs in by
     # *something* in this column even before they've customized it.
     username: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    # Set once, at the moment remove_user deactivates this row (never
+    # touched again — a second deactivate can't happen without a
+    # reactivate path, which doesn't exist). Preserves the real email/
+    # username for display (Users & Access history, audit log, support
+    # tickets) after email/username on the row itself have been
+    # overwritten with a guaranteed-unique "deleted_<id>@_deactivated.
+    # local" placeholder, same as Moodle's own delete-a-user convention —
+    # see remove_user's docstring for why: unique=True on both columns
+    # above is unconditional, so a DEACTIVATED row would otherwise block
+    # ever reusing that email/username for a genuinely fresh account.
+    # NULL for every user that's never been deactivated.
+    original_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    original_username: Mapped[str | None] = mapped_column(String(255), nullable=True)
     hashed_password: Mapped[str | None] = mapped_column(String(255), nullable=True)  # null until an invited user sets one
     role: Mapped[RoleName] = mapped_column(Enum(RoleName), default=RoleName.LEARNER, nullable=False)
     # Only meaningful when role == RoleName.CUSTOM — see CustomRole's

@@ -213,6 +213,30 @@ class UserOut(BaseModel):
     location: str | None = None
     bio: str | None = None
 
+    # Internal-only — pulled off the ORM row by from_attributes same as
+    # every other field, read once by the validator below, then excluded
+    # from the actual JSON response (Field(exclude=True)) so UserOut's
+    # API shape doesn't change. See User.original_email's docstring.
+    original_email: str | None = Field(default=None, exclude=True)
+    original_username: str | None = Field(default=None, exclude=True)
+
+    @model_validator(mode="after")
+    def _restore_original_identity_when_deactivated(self) -> "UserOut":
+        """remove_user overwrites a deactivated user's own email/username
+        with a guaranteed-unique placeholder (deleted_<id>@_deactivated.
+        local) so that email/username can be reused for a genuinely
+        fresh account afterward — Moodle's own delete-user convention.
+        Every endpoint that returns a UserOut should show the real,
+        human one instead of that placeholder; doing it here, once,
+        means every one of them does without needing its own code for
+        it."""
+        if self.status == UserStatus.DEACTIVATED:
+            if self.original_email:
+                self.email = self.original_email
+            if self.original_username:
+                self.username = self.original_username
+        return self
+
     class Config:
         from_attributes = True
 
