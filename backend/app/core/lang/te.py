@@ -1031,4 +1031,8 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_skipped_heading": "{count} వరుస(లు) స్కిప్ చేయబడ్డాయి",
     "course.bulk_enrol_skipped_row": "వరుస {row}",
     "course.bulk_enrol_close_button": "పూర్తయింది",
+    "course.bulk_enrol_intro_hint": "మీ org‌లో ఇప్పటికే ఉన్న వ్యక్తుల CSVని ఎంచుకోండి — అది లోడ్ అయిన తర్వాత, ప్రతి కాలమ్‌ను కింద యూజర్‌నేమ్, ఇమెయిల్, దేశం లేదా పాత్రకు మ్యాప్ చేయండి. ఇప్పటికే ఉన్న యూజర్‌తో సరిపోలే వరుసలు (మీరు మ్యాప్ చేసిన యూజర్‌నేమ్/ఇమెయిల్‌లో ఏది అయినా) నమోదు చేయబడతాయి; మిగతావన్నీ స్కిప్ చేయబడి కింద లిస్ట్ చేయబడతాయి.",
+    "course.bulk_enrol_email_sent_hint": "ఈ ఇంపోర్ట్ యొక్క సారాంశం మీకు ఇమెయిల్ చేయబడింది.",
+    "course.bulk_enrol_enrolled_heading": "{count} నమోదయ్యారు",
+    "course.bulk_enrol_teacher_tag": "టీచర్",
 }

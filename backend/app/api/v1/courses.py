@@ -58,6 +58,7 @@ from app.services.course_service import (
 from app.services.invoice_service import compose_address, render_invoice_pdf
 from app.services.course_transfer_service import duplicate_course, export_course_snapshot, import_course_snapshot
 from app.services import audit_log_service
+from app.services import notification_service
 from app.services import learn_service as progress_svc
 from app.services import storage_service
 from app.services.permission_service import is_team_scoped, visible_team_ids
@@ -762,6 +763,25 @@ async def assign(course_id: uuid.UUID, body: CourseAssignRequest, db: AsyncSessi
     return await assign_course(db, course, body.team_ids, body.user_ids)
 
 
+def _bulk_enrol_email_body(course_title: str, result: BulkEnrolResult) -> str:
+    lines = [
+        f'Your CSV bulk-enrolment into "{course_title}" has finished.', "",
+        f"{result.enrolled_count} of {result.total_rows} row(s) enrolled.",
+    ]
+    if result.enrolled:
+        lines.append("")
+        lines.append("Enrolled:")
+        for row in result.enrolled:
+            tag = " (made Teacher)" if row.promoted_to_teacher else ""
+            lines.append(f"  - {row.name} <{row.email}>{tag}")
+    if result.skipped:
+        lines.append("")
+        lines.append(f"Skipped ({len(result.skipped)}):")
+        for row in result.skipped:
+            lines.append(f"  - Row {row.row_number}: {row.reason}")
+    return "\n".join(lines)
+
+
 @router.post(
     "/{course_id}/bulk-enrol", response_model=BulkEnrolResult, dependencies=[Depends(require_capability("courses.assign"))],
 )
@@ -802,6 +822,16 @@ async def bulk_enrol(
         detail=f"Bulk-enrolled {result.enrolled_count} learner(s) via CSV ({len(result.skipped)} skipped)",
         course_id=course_id,
     )
+    if result.total_rows > 0:
+        # Best-effort summary mail to whoever ran the import — same
+        # send_email_if_configured used for every other transactional
+        # email (org's own SMTP, else the approved platform fallback;
+        # does nothing, silently, if neither is set up).
+        await notification_service.send_email_if_configured(
+            db, current_user.org_id, current_user.email,
+            subject=f'Bulk enrolment results for "{course.title}"',
+            body=_bulk_enrol_email_body(course.title, result),
+        )
     return result
 
 

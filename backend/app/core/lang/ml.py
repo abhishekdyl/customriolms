@@ -1031,4 +1031,8 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_skipped_heading": "{count} വരി(കൾ) ഒഴിവാക്കി",
     "course.bulk_enrol_skipped_row": "വരി {row}",
     "course.bulk_enrol_close_button": "പൂർത്തിയായി",
+    "course.bulk_enrol_intro_hint": "നിങ്ങളുടെ org-ൽ ഇതിനകം ഉള്ളവരുടെ ഒരു CSV തിരഞ്ഞെടുക്കുക — അത് ലോഡ് ആയ ശേഷം, ഓരോ കോളവും താഴെ യൂസർനെയിം, ഇമെയിൽ, രാജ്യം അല്ലെങ്കിൽ റോളിലേക്ക് മാപ്പ് ചെയ്യുക. നിലവിലുള്ള ഒരു ഉപയോക്താവുമായി പൊരുത്തപ്പെടുന്ന വരികൾ (നിങ്ങൾ മാപ്പ് ചെയ്ത യൂസർനെയിം/ഇമെയിലിൽ ഏതായാലും) എൻറോൾ ചെയ്യപ്പെടും; ബാക്കിയെല്ലാം ഒഴിവാക്കി താഴെ ലിസ്റ്റ് ചെയ്യപ്പെടും.",
+    "course.bulk_enrol_email_sent_hint": "ഈ ഇമ്പോർട്ടിന്റെ ഒരു സംഗ്രഹം നിങ്ങൾക്ക് ഇമെയിൽ ചെയ്തിട്ടുണ്ട്.",
+    "course.bulk_enrol_enrolled_heading": "{count} എൻറോൾ ചെയ്തു",
+    "course.bulk_enrol_teacher_tag": "ടീച്ചർ",
 }

@@ -343,10 +343,18 @@ class BulkEnrolSkippedRow(BaseModel):
     reason: str
 
 
+class BulkEnrolEnrolledRow(BaseModel):
+    user_id: uuid.UUID
+    name: str
+    email: str
+    promoted_to_teacher: bool
+
+
 class BulkEnrolResult(BaseModel):
     total_rows: int
     enrolled_count: int
     promoted_to_teacher_count: int
+    enrolled: list[BulkEnrolEnrolledRow]
     skipped: list[BulkEnrolSkippedRow]
 
 

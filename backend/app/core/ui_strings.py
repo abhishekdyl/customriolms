@@ -421,6 +421,10 @@ UI_STRINGS: list[UIString] = [
     UIString("course.bulk_enrol_skipped_heading", "Course management", "{count} row(s) skipped"),
     UIString("course.bulk_enrol_skipped_row", "Course management", "Row {row}"),
     UIString("course.bulk_enrol_close_button", "Course management", "Done"),
+    UIString("course.bulk_enrol_intro_hint", "Course management", "Choose a CSV of people already in your org — after it loads, map each column to Username, Email, Country or Role below. Rows matching an existing user (by whichever of Username/Email you mapped) get enrolled; everything else is skipped and listed below."),
+    UIString("course.bulk_enrol_email_sent_hint", "Course management", "A summary of this import has been emailed to you."),
+    UIString("course.bulk_enrol_enrolled_heading", "Course management", "{count} enrolled"),
+    UIString("course.bulk_enrol_teacher_tag", "Course management", "Teacher"),
     # Org Admin's "preview as a learner" page
     # (.../courses/[id]/preview/page.tsx) — reuses learn.tab_modules/
     # learn.tab_quiz/course.tab_reviews for its matching tabs (identical

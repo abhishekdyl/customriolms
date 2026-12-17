@@ -21,8 +21,9 @@ from app.models.team import Team
 from app.models.team_membership import TeamMembership
 from app.models.user import RoleName, User
 from app.schemas.course import (
-    AttemptOverrideOut, BulkEnrolResult, BulkEnrolSkippedRow, CalendarItemOut, CatalogCourseOut, CourseGroupIn,
-    CourseGroupOut, CourseGroupUpdate, CourseListItem, CourseModuleProgressOut, DueOverrideOut, EnrolledLearnerOut,
+    AttemptOverrideOut, BulkEnrolEnrolledRow, BulkEnrolResult, BulkEnrolSkippedRow, CalendarItemOut, CatalogCourseOut,
+    CourseGroupIn, CourseGroupOut, CourseGroupUpdate, CourseListItem, CourseModuleProgressOut, DueOverrideOut,
+    EnrolledLearnerOut,
     GradableModuleOut, GradebookOut, GradebookRowOut, LearnerCourseOut, LearnerModuleOut, LearnerModuleProgressOut,
     ModuleCreate, ModuleProgressCellOut, ModuleSummaryOut, ModuleUpdate, MyCourseItem, QuizAttemptOut,
 )
@@ -390,6 +391,7 @@ async def bulk_enrol_from_csv(
     by_email = {u.email.lower(): u for u in candidates}
 
     matched_user_ids: set[uuid.UUID] = set()
+    matched_users_by_id: dict[uuid.UUID, User] = {}
     teacher_user_ids: set[uuid.UUID] = set()
     skipped: list[BulkEnrolSkippedRow] = []
 
@@ -414,6 +416,7 @@ async def bulk_enrol_from_csv(
             continue
 
         matched_user_ids.add(user.id)
+        matched_users_by_id[user.id] = user
         if role_col is not None and cell(row, role_col).lower() in ("teacher", "instructor"):
             teacher_user_ids.add(user.id)
 
@@ -422,9 +425,17 @@ async def bulk_enrol_from_csv(
         for uid in teacher_user_ids:
             await set_participant_role(db, course, uid, "teacher")
 
+    enrolled = [
+        BulkEnrolEnrolledRow(
+            user_id=uid, name=matched_users_by_id[uid].full_name, email=matched_users_by_id[uid].email,
+            promoted_to_teacher=uid in teacher_user_ids,
+        )
+        for uid in matched_user_ids
+    ]
+
     return BulkEnrolResult(
         total_rows=len(rows), enrolled_count=len(matched_user_ids),
-        promoted_to_teacher_count=len(teacher_user_ids), skipped=skipped,
+        promoted_to_teacher_count=len(teacher_user_ids), enrolled=enrolled, skipped=skipped,
     )
 
 

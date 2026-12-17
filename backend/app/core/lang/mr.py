@@ -1033,4 +1033,8 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_skipped_heading": "{count} पंक्ती वगळल्या",
     "course.bulk_enrol_skipped_row": "पंक्ती {row}",
     "course.bulk_enrol_close_button": "पूर्ण झाले",
+    "course.bulk_enrol_intro_hint": "तुमच्या org मधील आधीपासून असलेल्या लोकांची एक CSV निवडा — ती लोड झाल्यावर, प्रत्येक स्तंभ खाली वापरकर्तानाव, ईमेल, देश किंवा भूमिकेशी मॅप करा. विद्यमान वापरकर्त्याशी जुळणाऱ्या पंक्ती (तुम्ही वापरकर्तानाव/ईमेलपैकी जे मॅप केले असेल त्यानुसार) नोंदणीकृत केल्या जातील; बाकी सर्व वगळून खाली सूचीबद्ध केल्या जातील.",
+    "course.bulk_enrol_email_sent_hint": "या इम्पोर्टचा सारांश तुम्हाला ईमेल करण्यात आला आहे.",
+    "course.bulk_enrol_enrolled_heading": "{count} नोंदणीकृत",
+    "course.bulk_enrol_teacher_tag": "टीचर",
 }

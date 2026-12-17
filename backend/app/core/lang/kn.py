@@ -1029,4 +1029,8 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_skipped_heading": "{count} ಸಾಲು(ಗಳು) ಬಿಟ್ಟುಬಿಡಲಾಗಿದೆ",
     "course.bulk_enrol_skipped_row": "ಸಾಲು {row}",
     "course.bulk_enrol_close_button": "ಮುಗಿದಿದೆ",
+    "course.bulk_enrol_intro_hint": "ನಿಮ್ಮ org‌ನಲ್ಲಿ ಈಗಾಗಲೇ ಇರುವ ಜನರ CSV ಆಯ್ಕೆಮಾಡಿ — ಅದು ಲೋಡ್ ಆದ ನಂತರ, ಪ್ರತಿ ಕಾಲಮ್ ಅನ್ನು ಕೆಳಗೆ ಬಳಕೆದಾರಹೆಸರು, ಇಮೇಲ್, ದೇಶ ಅಥವಾ ಪಾತ್ರಕ್ಕೆ ಮ್ಯಾಪ್ ಮಾಡಿ. ಈಗಾಗಲೇ ಇರುವ ಬಳಕೆದಾರರಿಗೆ ಹೊಂದಿಕೆಯಾಗುವ ಸಾಲುಗಳು (ನೀವು ಮ್ಯಾಪ್ ಮಾಡಿದ ಬಳಕೆದಾರಹೆಸರು/ಇಮೇಲ್‌ನಲ್ಲಿ ಯಾವುದಾದರೂ) ನೋಂದಾಯಿತವಾಗುತ್ತವೆ; ಉಳಿದೆಲ್ಲವನ್ನೂ ಬಿಟ್ಟುಬಿಟ್ಟು ಕೆಳಗೆ ಪಟ್ಟಿ ಮಾಡಲಾಗುತ್ತದೆ.",
+    "course.bulk_enrol_email_sent_hint": "ಈ ಇಂಪೋರ್ಟ್‌ನ ಸಾರಾಂಶವನ್ನು ನಿಮಗೆ ಇಮೇಲ್ ಮಾಡಲಾಗಿದೆ.",
+    "course.bulk_enrol_enrolled_heading": "{count} ನೋಂದಾಯಿತ",
+    "course.bulk_enrol_teacher_tag": "ಟೀಚರ್",
 }

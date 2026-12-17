@@ -130,6 +130,11 @@ export function BulkEnrolCsvModal({ courseId, onClose }: { courseId: string; onC
           <DialogTitle>{str("course.bulk_enrol_title")}</DialogTitle>
         </DialogHeader>
         <div className="max-h-[70vh] overflow-y-auto p-6">
+          {!result && (
+            <p className="mb-4 rounded-lg bg-line-soft/60 p-3 text-[11.5px] leading-relaxed text-ink-soft">
+              {str("course.bulk_enrol_intro_hint")}
+            </p>
+          )}
           {result ? (
             <div className="flex flex-col items-center p-4 text-center">
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-success-soft">
@@ -141,6 +146,21 @@ export function BulkEnrolCsvModal({ courseId, onClose }: { courseId: string; onC
               {result.promoted_to_teacher_count > 0 && (
                 <div className="text-xs text-ink-faint">
                   {str("course.bulk_enrol_done_teachers", { count: result.promoted_to_teacher_count })}
+                </div>
+              )}
+              <div className="mt-1 text-[11px] text-ink-faint">{str("course.bulk_enrol_email_sent_hint")}</div>
+              {result.enrolled.length > 0 && (
+                <div className="mt-4 w-full rounded-lg border border-line bg-line-soft/40 p-3 text-left">
+                  <div className="mb-1.5 text-[11.5px] font-medium text-ink-soft">
+                    {str("course.bulk_enrol_enrolled_heading", { count: result.enrolled.length })}
+                  </div>
+                  <div className="flex max-h-40 flex-col gap-1 overflow-y-auto">
+                    {result.enrolled.map((r) => (
+                      <div key={r.user_id} className="text-[11px] text-ink-faint">
+                        {r.name} &lt;{r.email}&gt;{r.promoted_to_teacher ? ` — ${str("course.bulk_enrol_teacher_tag")}` : ""}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
               {result.skipped.length > 0 && (

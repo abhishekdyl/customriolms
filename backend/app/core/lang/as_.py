@@ -1032,4 +1032,8 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_skipped_heading": "{count} শাৰী এৰি দিয়া হ'ল",
     "course.bulk_enrol_skipped_row": "শাৰী {row}",
     "course.bulk_enrol_close_button": "হ'ল",
+    "course.bulk_enrol_intro_hint": "আপোনাৰ org ত ইতিমধ্যে থকা লোকসকলৰ এটা CSV বাছনি কৰক — ই লোড হোৱাৰ পিছত, প্ৰতিটো কলামক তলত ব্যৱহাৰকাৰীৰ নাম, ইমেইল, দেশ বা ভূমিকাৰ সৈতে মেপ কৰক। কোনো বৰ্তমান ব্যৱহাৰকাৰীৰ সৈতে মিল থকা শাৰীসমূহ (আপুনি ব্যৱহাৰকাৰীৰ নাম/ইমেইলৰ মাজৰ যিটো মেপ কৰিছিল তাৰ অনুসাৰে) তালিকাভুক্ত হ'ব; বাকী সকলো এৰি দি তলত তালিকাভুক্ত কৰা হ'ব।",
+    "course.bulk_enrol_email_sent_hint": "এই ইম্পৰ্টৰ এটা সাৰাংশ আপোনাক ইমেইল কৰা হৈছে।",
+    "course.bulk_enrol_enrolled_heading": "{count} তালিকাভুক্ত হ'ল",
+    "course.bulk_enrol_teacher_tag": "টিচাৰ",
 }

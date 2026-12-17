@@ -1076,4 +1076,8 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_skipped_heading": "{count} रो स्किप हुईं",
     "course.bulk_enrol_skipped_row": "रो {row}",
     "course.bulk_enrol_close_button": "हो गया",
+    "course.bulk_enrol_intro_hint": "अपने org के मौजूदा लोगों की एक CSV चुनें — लोड होने के बाद, हर कॉलम को नीचे यूज़रनेम, ईमेल, देश या भूमिका से मैप करें। जो रो किसी मौजूदा यूज़र से मैच हो (यूज़रनेम/ईमेल में से जो भी मैप किया हो), वो एनरोल हो जाएगी; बाकी सब स्किप होकर नीचे लिस्ट होंगी।",
+    "course.bulk_enrol_email_sent_hint": "इस इम्पोर्ट का सारांश आपको ईमेल कर दिया गया है।",
+    "course.bulk_enrol_enrolled_heading": "{count} एनरोल हुए",
+    "course.bulk_enrol_teacher_tag": "टीचर",
 }

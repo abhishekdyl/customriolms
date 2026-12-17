@@ -180,10 +180,18 @@ export interface BulkEnrolSkippedRow {
   reason: string;
 }
 
+export interface BulkEnrolEnrolledRow {
+  user_id: string;
+  name: string;
+  email: string;
+  promoted_to_teacher: boolean;
+}
+
 export interface BulkEnrolResult {
   total_rows: number;
   enrolled_count: number;
   promoted_to_teacher_count: number;
+  enrolled: BulkEnrolEnrolledRow[];
   skipped: BulkEnrolSkippedRow[];
 }
 

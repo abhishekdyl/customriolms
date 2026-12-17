@@ -1031,4 +1031,8 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_skipped_heading": "{count} પંક્તિ(ઓ) છોડી દેવાઈ",
     "course.bulk_enrol_skipped_row": "પંક્તિ {row}",
     "course.bulk_enrol_close_button": "થઈ ગયું",
+    "course.bulk_enrol_intro_hint": "તમારા org માં પહેલેથી હાજર લોકોની એક CSV પસંદ કરો — તે લોડ થયા પછી, દરેક કૉલમને નીચે યુઝરનેમ, ઈમેલ, દેશ અથવા ભૂમિકા સાથે મેપ કરો. હાલના યુઝર સાથે મેળ ખાતી પંક્તિઓ (તમે યુઝરનેમ/ઈમેલમાંથી જે મેપ કર્યું હોય તે મુજબ) નોંધાશે; બાકીની બધી છોડી દઈને નીચે સૂચિબદ્ધ કરવામાં આવશે.",
+    "course.bulk_enrol_email_sent_hint": "આ ઇમ્પોર્ટનો સારાંશ તમને ઈમેલ કરવામાં આવ્યો છે.",
+    "course.bulk_enrol_enrolled_heading": "{count} નોંધાયા",
+    "course.bulk_enrol_teacher_tag": "ટીચર",
 }

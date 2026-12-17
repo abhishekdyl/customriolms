@@ -1078,4 +1078,8 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_skipped_heading": "{count} টি সারি বাদ দেওয়া হয়েছে",
     "course.bulk_enrol_skipped_row": "সারি {row}",
     "course.bulk_enrol_close_button": "হয়ে গেছে",
+    "course.bulk_enrol_intro_hint": "আপনার org-এর বিদ্যমান মানুষদের একটি CSV বেছে নিন — এটি লোড হওয়ার পর, নিচে প্রতিটি কলামকে ইউজারনেম, ইমেল, দেশ বা ভূমিকার সাথে ম্যাপ করুন। কোনো বিদ্যমান ইউজারের সাথে মিলে যাওয়া সারি (আপনি ইউজারনেম/ইমেলের মধ্যে যেটি ম্যাপ করেছেন তা দিয়ে) নথিভুক্ত হবে; বাকি সব বাদ দিয়ে নিচে তালিকাভুক্ত হবে।",
+    "course.bulk_enrol_email_sent_hint": "এই ইম্পোর্টের একটি সারাংশ আপনাকে ইমেল করা হয়েছে।",
+    "course.bulk_enrol_enrolled_heading": "{count} জন নথিভুক্ত",
+    "course.bulk_enrol_teacher_tag": "টিচার",
 }

@@ -1040,4 +1040,8 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_skipped_heading": "{count} قطار(یں) چھوڑی گئیں",
     "course.bulk_enrol_skipped_row": "قطار {row}",
     "course.bulk_enrol_close_button": "ہو گیا",
+    "course.bulk_enrol_intro_hint": "اپنے org میں پہلے سے موجود لوگوں کی ایک CSV منتخب کریں — اس کے لوڈ ہونے کے بعد، ہر کالم کو نیچے یوزر نیم، ای میل، ملک یا کردار سے میپ کریں۔ کسی موجودہ یوزر سے میل کھانے والی قطاریں (آپ نے یوزر نیم/ای میل میں سے جو بھی میپ کیا ہو) داخل ہو جائیں گی؛ باقی سب چھوڑ کر نیچے فہرست کی جائیں گی۔",
+    "course.bulk_enrol_email_sent_hint": "اس امپورٹ کا خلاصہ آپ کو ای میل کر دیا گیا ہے۔",
+    "course.bulk_enrol_enrolled_heading": "{count} داخل ہوئے",
+    "course.bulk_enrol_teacher_tag": "ٹیچر",
 }
