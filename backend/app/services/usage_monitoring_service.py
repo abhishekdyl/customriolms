@@ -115,7 +115,15 @@ async def _storage_breakdown_for_org(db: AsyncSession, org_id) -> list[dict]:
 # ---- Users ----
 
 async def _user_counts_by_org(db: AsyncSession) -> dict:
-    rows = (await db.execute(select(User.org_id, func.count(User.id)).group_by(User.org_id))).all()
+    # Deactivated (soft-deleted) users don't occupy a seat — same filter
+    # Org Admin's own /orgs/me seat-limit view uses, kept consistent here
+    # so the Super Admin's Usage Monitoring dashboard matches what the
+    # org itself sees, rather than counting freed seats as still in use.
+    rows = (
+        await db.execute(
+            select(User.org_id, func.count(User.id)).where(User.status != "deactivated").group_by(User.org_id)
+        )
+    ).all()
     return dict(rows)
 
 

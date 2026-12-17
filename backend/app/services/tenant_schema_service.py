@@ -291,3 +291,30 @@ async def provision_org_schema(db: AsyncSession, org: Org) -> SchemaProvisionOut
 
     await _restore(SchemaProvisionStatus.READY)
     return SchemaProvisionOutcome(ok=True, table_results=results)
+
+
+async def drop_tenant_schema(schema_name: str) -> None:
+    """Permanently drops one org's own Postgres schema and everything in
+    it (every per-tenant table and row — courses, teams, gradebook,
+    badges, module progress, the works), via CASCADE so any FK a
+    per-tenant table holds to another per-tenant table in the SAME
+    schema doesn't block the drop.
+
+    Only ever called from the org-deletion flow (app/api/v1/orgs.py's
+    urgent_delete_org), AFTER org_deletion_service.cascade_delete_org has
+    already committed — that call wipes every row this org has in
+    SHARED tables (users, certificates, support tickets, ...); it has no
+    way to reach this org's own schema (those tables aren't declared
+    with an explicit `schema=`, they're reached purely via
+    search_path — see app/core/tenancy.py), which is exactly why this
+    second, separate step exists. Uses its own connection/transaction
+    (DDL, not something to run on the request's ORM session) — same
+    pattern provision_org_schema's own retry-from-scratch path above
+    uses for the identical DROP SCHEMA.
+
+    Deliberately takes a schema_name string, not an Org — by the time
+    this runs, the Org row is already gone (cascade_delete_org deleted
+    it), so there's no ORM object left to read schema_name off; the
+    caller must capture it beforehand."""
+    async with engine.begin() as conn:
+        await conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE'))

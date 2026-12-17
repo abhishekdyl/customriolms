@@ -239,7 +239,9 @@ async def list_orgs(db: AsyncSession = Depends(get_db)):
     )
     orgs = result.scalars().all()
 
-    counts_result = await db.execute(select(User.org_id, func.count(User.id)).group_by(User.org_id))
+    counts_result = await db.execute(
+        select(User.org_id, func.count(User.id)).where(User.status != "deactivated").group_by(User.org_id)
+    )
     counts = dict(counts_result.all())
 
     # One org can end up with more than one ORG_ADMIN over time (e.g. an
@@ -626,7 +628,9 @@ async def list_pilots(db: AsyncSession = Depends(get_db)):
     )
     orgs = result.scalars().all()
 
-    counts_result = await db.execute(select(User.org_id, func.count(User.id)).group_by(User.org_id))
+    counts_result = await db.execute(
+        select(User.org_id, func.count(User.id)).where(User.status != "deactivated").group_by(User.org_id)
+    )
     counts = dict(counts_result.all())
 
     admins_result = await db.execute(select(User).where(User.role == RoleName.ORG_ADMIN).order_by(User.id))
@@ -698,7 +702,9 @@ async def provision_org_schema(org_id: str, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=400, detail=str(exc))
 
     await db.refresh(org)
-    count_result = await db.execute(select(func.count(User.id)).where(User.org_id == org.id))
+    count_result = await db.execute(
+        select(func.count(User.id)).where(User.org_id == org.id, User.status != "deactivated")
+    )
     org_out = OrgOut.model_validate({**org.__dict__, "user_count": count_result.scalar_one()})
     return SchemaProvisionResultOut(
         ok=outcome.ok,
@@ -743,7 +749,9 @@ async def activate_license(org_id: str, body: ActivateLicenseRequest, db: AsyncS
     # No session-revoke needed here (unlike update_org_status's suspend
     # path) — a formerly-suspended org's members hold no live session to
     # kick; the next login just succeeds now that status isn't SUSPENDED.
-    count_result = await db.execute(select(func.count(User.id)).where(User.org_id == org.id))
+    count_result = await db.execute(
+        select(func.count(User.id)).where(User.org_id == org.id, User.status != "deactivated")
+    )
     return OrgOut.model_validate({**org.__dict__, "user_count": count_result.scalar_one()})
 
 
@@ -784,7 +792,9 @@ async def update_org_status(org_id: str, body: OrgUpdateStatusRequest, db: Async
         for (member_id,) in member_ids:
             await revoke_all_sessions(str(member_id))
 
-    count_result = await db.execute(select(func.count(User.id)).where(User.org_id == org.id))
+    count_result = await db.execute(
+        select(func.count(User.id)).where(User.org_id == org.id, User.status != "deactivated")
+    )
     return OrgOut.model_validate({**org.__dict__, "user_count": count_result.scalar_one()})
 
 
@@ -819,7 +829,9 @@ async def update_org(org_id: str, body: OrgUpdateRequest, db: AsyncSession = Dep
     await db.commit()
     await db.refresh(org)
 
-    count_result = await db.execute(select(func.count(User.id)).where(User.org_id == org.id))
+    count_result = await db.execute(
+        select(func.count(User.id)).where(User.org_id == org.id, User.status != "deactivated")
+    )
     return OrgOut.model_validate({**org.__dict__, "user_count": count_result.scalar_one()})
 
 
@@ -868,7 +880,9 @@ async def update_org_admin(org_id: str, body: OrgAdminUpdateRequest, db: AsyncSe
     await db.commit()
     await db.refresh(org)
 
-    count_result = await db.execute(select(func.count(User.id)).where(User.org_id == org.id))
+    count_result = await db.execute(
+        select(func.count(User.id)).where(User.org_id == org.id, User.status != "deactivated")
+    )
     return OrgOut.model_validate({
         **org.__dict__, "user_count": count_result.scalar_one(),
         "admin_id": admin.id, "admin_name": admin.full_name, "admin_email": admin.email,
@@ -969,7 +983,23 @@ async def urgent_delete_org(org_id: str, db: AsyncSession = Depends(get_db)):
     calls this earlier, with a "force delete now" framing, instead of
     waiting for deletion_eligible_at to prompt "this org has been
     suspended for a while, delete it?". Irreversible either way — see
-    org_deletion_service."""
+    org_deletion_service.
+
+    Two separate wipes, deliberately in this order:
+    1. cascade_delete_org — walks every SHARED table (users,
+       certificates, support tickets, org_payments, ...) for every row
+       reachable from this org and deletes it, then deletes the `orgs`
+       row itself. Capture schema_name BEFORE this runs: once committed,
+       the Org row (and this Python object's DB-backed attributes) are
+       gone.
+    2. drop_tenant_schema — only AFTER (1) is committed, because it's a
+       separate DDL connection outside this request's ORM session/
+       transaction. Without this step the org's own Postgres schema
+       (every per-tenant table: courses, teams, gradebook, badges, ...)
+       would silently survive forever as an orphaned schema — cascade_
+       delete_org has no way to reach it, since per-tenant tables are
+       never declared with an explicit schema=, only ever reached via
+       search_path (see app/core/tenancy.py)."""
     result = await db.execute(select(Org).where(Org.id == org_id, Org.slug != PLATFORM_ORG_SLUG))
     org = result.scalar_one_or_none()
     if org is None:
@@ -977,8 +1007,12 @@ async def urgent_delete_org(org_id: str, db: AsyncSession = Depends(get_db)):
     if org.deletion_approved_at is None:
         raise HTTPException(status_code=409, detail="This organisation's deletion must be approved before it can be urgently deleted.")
 
+    schema_name = org.schema_name  # read before cascade_delete_org deletes this row
     await org_deletion_service.cascade_delete_org(db, org.id)
     await db.commit()
+
+    if schema_name:
+        await tenant_schema_service.drop_tenant_schema(schema_name)
 
 
 @router.get("/super-admins", response_model=list[SuperAdminOut], dependencies=super_admin_only)
