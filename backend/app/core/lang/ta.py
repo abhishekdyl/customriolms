@@ -1060,4 +1060,8 @@ STRINGS: dict[str, str] = {
     "course.assign_modal_role_label": "பங்கை ஒதுக்கு",
     "course.assign_modal_role_learner": "கற்பவர்",
     "course.assign_modal_role_teacher": "டீச்சர்",
+    "nav.courses_groups": "குழுக்கள் / குழுமங்கள்",
+    "course.groups_page_desc": "அதன் குழுக்கள்/குழுமங்களை நிர்வகிக்க ஒரு கோர்ஸைத் தேர்ந்தெடுக்கவும் — அதே பலகம் அந்த கோர்ஸின் சொந்த \"More\" தாவலிலும் உள்ளது.",
+    "course.groups_page_picker_label": "கோர்ஸ்",
+    "course.groups_page_picker_placeholder": "ஒரு கோர்ஸைத் தேர்ந்தெடுக்கவும்…",
 }

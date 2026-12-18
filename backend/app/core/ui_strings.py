@@ -55,6 +55,7 @@ UI_STRINGS: list[UIString] = [
     UIString("nav.my_team", "Navigation", "My Team"),
     UIString("nav.teams", "Navigation", "Teams"),
     UIString("nav.courses", "Navigation", "Courses"),
+    UIString("nav.courses_groups", "Navigation", "Groups / cohorts"),
     UIString("nav.question_banks", "Navigation", "Question Banks"),
     UIString("nav.users", "Navigation", "Users & Access"),
     UIString("nav.recognition", "Navigation", "Recognition"),
@@ -240,8 +241,11 @@ UI_STRINGS: list[UIString] = [
     UIString("course.enrol_price_required_error", "Course management", "Set a price before turning paid enrolment on."),
     UIString("course.enrol_save_button", "Course management", "Save enrolment settings"),
 
-    # Groups/cohorts panel (More tab)
+    # Groups/cohorts panel (More tab) and its standalone sidebar page
     UIString("course.groups_desc", "Course management", 'Split enrolled learners into sub-groups — e.g. "Batch A", "Morning cohort" — to scope reporting, gate a module to just that group (module restrictions, below), or give the group its own due date.'),
+    UIString("course.groups_page_desc", "Course management", "Pick a course to manage its groups/cohorts — the same panel also lives on that course's own \"More\" tab."),
+    UIString("course.groups_page_picker_label", "Course management", "Course"),
+    UIString("course.groups_page_picker_placeholder", "Course management", "Select a course…"),
     UIString("course.groups_none_yet", "Course management", "No groups yet — add one below."),
     UIString("course.group_new_name_placeholder", "Course management", "New group name, e.g. Batch A"),
     UIString("course.group_add_button", "Course management", "Add group"),

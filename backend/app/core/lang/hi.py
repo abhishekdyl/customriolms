@@ -1088,4 +1088,8 @@ STRINGS: dict[str, str] = {
     "course.assign_modal_role_label": "भूमिका तय करें",
     "course.assign_modal_role_learner": "शिक्षार्थी",
     "course.assign_modal_role_teacher": "टीचर",
+    "nav.courses_groups": "ग्रुप्स / कोहोर्ट्स",
+    "course.groups_page_desc": "ग्रुप्स/कोहोर्ट्स मैनेज करने के लिए एक कोर्स चुनें — यही पैनल उस कोर्स के अपने \"More\" टैब पर भी मिलता है।",
+    "course.groups_page_picker_label": "कोर्स",
+    "course.groups_page_picker_placeholder": "एक कोर्स चुनें…",
 }

@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
@@ -29,6 +30,15 @@ const SETTINGS_SUBMENU: NavSubItem[] = [
   { href: "/settings/danger-zone", label: "Danger Zone" },
 ];
 
+// Same submenu shape as SETTINGS_SUBMENU, for "Courses" — a course-scoped
+// feature (groups/cohorts need one specific course picked first; see
+// app/[org]/(dashboard)/courses/groups/page.tsx) gets its own standalone
+// page reachable from here, rather than only being buried inside one
+// particular course's own "More" tab.
+const COURSES_SUBMENU: NavSubItem[] = [
+  { href: "/courses/groups", label: "Groups / cohorts" },
+];
+
 // Mirrors navByRole in the approved lms_screens.jsx prototype exactly:
 // each role gets its OWN nav, not a filtered subset of one big list.
 // Super Admin in particular does NOT see Teams/Courses/Users — those
@@ -48,7 +58,7 @@ const navByRole: Record<RoleName, NavItem[]> = {
   org_admin: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/teams", label: "Teams", icon: Users, capability: "teams.view" },
-    { href: "/courses", label: "Courses", icon: BookOpen, capability: "courses.view" },
+    { href: "/courses", label: "Courses", icon: BookOpen, capability: "courses.view", subItems: COURSES_SUBMENU },
     { href: "/question-banks", label: "Question Banks", icon: Library, capability: "question_banks.manage" },
     { href: "/users", label: "Users & Access", icon: ShieldCheck, capability: "users.view" },
     { href: "/recognition", label: "Recognition", icon: Sparkles, capability: ["badges.view", "skills.view", "certificates.view"] },
@@ -108,9 +118,11 @@ const NAV_LABEL_KEYS: Record<string, string> = {
   "Org Settings": "nav.org_settings",
 };
 
-// Same renameable-label pattern as NAV_LABEL_KEYS, for SETTINGS_SUBMENU's
-// own labels (keyed by label text, same reasoning: no href collision risk
-// since these are the only sub-items in this sidebar today).
+// Same renameable-label pattern as NAV_LABEL_KEYS, for every item's
+// subItems regardless of which parent they belong to (SETTINGS_SUBMENU's
+// and COURSES_SUBMENU's own labels alike — keyed by label text, same
+// reasoning: no href collision risk since all of today's sub-items across
+// every parent still have distinct label text).
 const SETTINGS_SUBMENU_LABEL_KEYS: Record<string, string> = {
   "General": "nav.settings_general",
   "Billing": "nav.settings_billing",
@@ -118,6 +130,7 @@ const SETTINGS_SUBMENU_LABEL_KEYS: Record<string, string> = {
   "Live Classes": "nav.settings_live_classes",
   "Language": "nav.settings_language",
   "Danger Zone": "nav.settings_danger_zone",
+  "Groups / cohorts": "nav.courses_groups",
 };
 
 // Never delegatable to anyone but the fixed Org Admin role itself —
@@ -175,6 +188,13 @@ export function Sidebar() {
   const pathname = usePathname();
   const { data: user } = useCurrentUser();
   const logout = useLogout();
+  // Click-to-toggle override for a submenu's expand/collapse chevron,
+  // keyed by the item's own href. Undefined = no override yet, so it
+  // falls back to the default (auto-expanded while on/under that item's
+  // route) — same WordPress-admin default as before, just now also
+  // independently toggleable by clicking the chevron itself, which
+  // doesn't navigate.
+  const [expandOverride, setExpandOverride] = useState<Record<string, boolean>>({});
   // Super Admin isn't a member of any customer org — they always see the
   // platform's own name. Every other role sees THEIR org's name here,
   // so if an Org Admin renames their org on the Settings page, every
@@ -245,26 +265,40 @@ export function Sidebar() {
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.15)_transparent]">
         {items.map((item) => {
           const active = pathname.startsWith(item.href);
-          // WordPress-admin style: the submenu stays hidden until you're
-          // actually on (or under) this item — it then expands beneath
-          // the parent, and whichever sub-page you're on highlights
-          // within that list (see SETTINGS_SUBMENU above).
-          const expanded = active && !!item.subItems?.length;
+          const hasSubItems = !!item.subItems?.length;
+          // WordPress-admin default: the submenu stays hidden until
+          // you're actually on (or under) this item, then expands
+          // beneath the parent — but the chevron is its own click
+          // target too (see below), so once it's been clicked for this
+          // item, that explicit choice wins over the route-based
+          // default until clicked again.
+          const expanded = hasSubItems && (expandOverride[item.href] ?? active);
           return (
             <div key={item.href} className="mb-1">
-              <Link
-                href={item.href}
+              <div
                 className={cn(
-                  "flex items-center gap-3 rounded px-3 py-2.5 text-[13.5px]",
+                  "flex items-center gap-1 rounded text-[13.5px]",
                   active ? "bg-white/8 text-white border-l-2 border-amber" : "text-white/55 border-l-2 border-transparent"
                 )}
               >
-                <item.icon className="h-[17px] w-[17px]" />
-                <span className="flex-1">{item.label}</span>
-                {!!item.subItems?.length && (
-                  <ChevronDown className={cn("h-3.5 w-3.5 flex-shrink-0 transition-transform", expanded && "rotate-180")} />
+                <Link
+                  href={item.href}
+                  className={cn("flex min-w-0 flex-1 items-center gap-3 py-2.5", hasSubItems ? "pl-3" : "px-3")}
+                >
+                  <item.icon className="h-[17px] w-[17px] flex-shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+                {hasSubItems && (
+                  <button
+                    type="button"
+                    onClick={() => setExpandOverride((prev) => ({ ...prev, [item.href]: !expanded }))}
+                    className="flex-shrink-0 p-2.5 pl-1"
+                    aria-label={expanded ? "Collapse" : "Expand"}
+                  >
+                    <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", expanded && "rotate-180")} />
+                  </button>
                 )}
-              </Link>
+              </div>
               {expanded && (
                 <div className="ml-4 mt-0.5 flex flex-col border-l border-white/10 pl-3.5">
                   {item.subItems!.map((sub) => {
