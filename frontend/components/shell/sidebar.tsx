@@ -30,15 +30,6 @@ const SETTINGS_SUBMENU: NavSubItem[] = [
   { href: "/settings/danger-zone", label: "Danger Zone" },
 ];
 
-// Same submenu shape as SETTINGS_SUBMENU, for "Courses" — a course-scoped
-// feature (groups/cohorts need one specific course picked first; see
-// app/[org]/(dashboard)/courses/groups/page.tsx) gets its own standalone
-// page reachable from here, rather than only being buried inside one
-// particular course's own "More" tab.
-const COURSES_SUBMENU: NavSubItem[] = [
-  { href: "/courses/groups", label: "Groups / cohorts" },
-];
-
 // Mirrors navByRole in the approved lms_screens.jsx prototype exactly:
 // each role gets its OWN nav, not a filtered subset of one big list.
 // Super Admin in particular does NOT see Teams/Courses/Users — those
@@ -58,7 +49,7 @@ const navByRole: Record<RoleName, NavItem[]> = {
   org_admin: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/teams", label: "Teams", icon: Users, capability: "teams.view" },
-    { href: "/courses", label: "Courses", icon: BookOpen, capability: "courses.view", subItems: COURSES_SUBMENU },
+    { href: "/courses", label: "Courses", icon: BookOpen, capability: "courses.view" },
     { href: "/question-banks", label: "Question Banks", icon: Library, capability: "question_banks.manage" },
     { href: "/users", label: "Users & Access", icon: ShieldCheck, capability: "users.view" },
     { href: "/recognition", label: "Recognition", icon: Sparkles, capability: ["badges.view", "skills.view", "certificates.view"] },
@@ -118,11 +109,9 @@ const NAV_LABEL_KEYS: Record<string, string> = {
   "Org Settings": "nav.org_settings",
 };
 
-// Same renameable-label pattern as NAV_LABEL_KEYS, for every item's
-// subItems regardless of which parent they belong to (SETTINGS_SUBMENU's
-// and COURSES_SUBMENU's own labels alike — keyed by label text, same
-// reasoning: no href collision risk since all of today's sub-items across
-// every parent still have distinct label text).
+// Same renameable-label pattern as NAV_LABEL_KEYS, for SETTINGS_SUBMENU's
+// own labels (keyed by label text, same reasoning: no href collision risk
+// since these are the only sub-items in this sidebar today).
 const SETTINGS_SUBMENU_LABEL_KEYS: Record<string, string> = {
   "General": "nav.settings_general",
   "Billing": "nav.settings_billing",
@@ -130,7 +119,6 @@ const SETTINGS_SUBMENU_LABEL_KEYS: Record<string, string> = {
   "Live Classes": "nav.settings_live_classes",
   "Language": "nav.settings_language",
   "Danger Zone": "nav.settings_danger_zone",
-  "Groups / cohorts": "nav.courses_groups",
 };
 
 // Never delegatable to anyone but the fixed Org Admin role itself —

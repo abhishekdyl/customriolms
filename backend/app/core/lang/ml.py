@@ -66,7 +66,7 @@ STRINGS: dict[str, str] = {
     "course.settings_section_cover_image": "കവർ ഇമേജ്",
     "course.settings_section_dates": "തുറക്കൽ / അടയ്ക്കൽ തീയതികൾ",
     "course.completion_rules_heading": "കോഴ്‌സ് പൂർത്തീകരണ നിയമങ്ങൾ",
-    "course.groups_heading": "ഗ്രൂപ്പുകൾ / കൊഹോർട്ടുകൾ",
+    "course.groups_heading": "ഗ്രൂപ്പ്",
     "course.enrolment_methods_heading": "എൻറോൾമെന്റ് രീതികൾ",
     "course.gradebook_heading": "ഗ്രേഡ്ബുക്ക്",
     "course.module_completion_heading": "മൊഡ്യൂൾ പൂർത്തീകരണം",
@@ -1043,8 +1043,4 @@ STRINGS: dict[str, str] = {
     "course.assign_modal_role_label": "റോൾ അസൈൻ ചെയ്യുക",
     "course.assign_modal_role_learner": "പഠിതാവ്",
     "course.assign_modal_role_teacher": "ടീച്ചർ",
-    "nav.courses_groups": "ഗ്രൂപ്പുകൾ / കൊഹോർട്ടുകൾ",
-    "course.groups_page_desc": "അതിന്റെ ഗ്രൂപ്പുകൾ/കൊഹോർട്ടുകൾ നിയന്ത്രിക്കാൻ ഒരു കോഴ്‌സ് തിരഞ്ഞെടുക്കുക — അതേ പാനൽ ആ കോഴ്‌സിന്റെ സ്വന്തം \"More\" ടാബിലും ഉണ്ട്.",
-    "course.groups_page_picker_label": "കോഴ്‌സ്",
-    "course.groups_page_picker_placeholder": "ഒരു കോഴ്‌സ് തിരഞ്ഞെടുക്കുക…",
 }

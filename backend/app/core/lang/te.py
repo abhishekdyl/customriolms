@@ -66,7 +66,7 @@ STRINGS: dict[str, str] = {
     "course.settings_section_cover_image": "కవర్ ఇమేజ్",
     "course.settings_section_dates": "తెరుచుకునే / మూసుకునే తేదీలు",
     "course.completion_rules_heading": "కోర్సు పూర్తి నియమాలు",
-    "course.groups_heading": "గ్రూపులు / కోహోర్ట్‌లు",
+    "course.groups_heading": "గ్రూప్",
     "course.enrolment_methods_heading": "నమోదు పద్ధతులు",
     "course.gradebook_heading": "గ్రేడ్‌బుక్",
     "course.module_completion_heading": "మాడ్యూల్ పూర్తి",
@@ -1043,8 +1043,4 @@ STRINGS: dict[str, str] = {
     "course.assign_modal_role_label": "పాత్రను కేటాయించండి",
     "course.assign_modal_role_learner": "లర్నర్",
     "course.assign_modal_role_teacher": "టీచర్",
-    "nav.courses_groups": "గ్రూపులు / కోహోర్ట్‌లు",
-    "course.groups_page_desc": "దాని గ్రూపులు/కోహోర్ట్‌లను నిర్వహించడానికి ఒక కోర్సును ఎంచుకోండి — అదే ప్యానెల్ ఆ కోర్సు యొక్క సొంత \"More\" ట్యాబ్‌లో కూడా ఉంటుంది.",
-    "course.groups_page_picker_label": "కోర్సు",
-    "course.groups_page_picker_placeholder": "ఒక కోర్సును ఎంచుకోండి…",
 }

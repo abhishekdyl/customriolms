@@ -68,7 +68,7 @@ STRINGS: dict[str, str] = {
     "course.settings_section_cover_image": "কভার ছবি",
     "course.settings_section_dates": "খোলা / বন্ধের তারিখ",
     "course.completion_rules_heading": "কোর্স সম্পূর্ণকরণ নিয়ম",
-    "course.groups_heading": "গ্রুপ / কোহোর্ট",
+    "course.groups_heading": "গ্রুপ",
     "course.enrolment_methods_heading": "ভর্তির পদ্ধতি",
     "course.gradebook_heading": "গ্রেডবুক",
     "course.module_completion_heading": "মডিউল সম্পূর্ণকরণ",
@@ -1090,8 +1090,4 @@ STRINGS: dict[str, str] = {
     "course.assign_modal_role_label": "ভূমিকা বরাদ্দ করুন",
     "course.assign_modal_role_learner": "শিক্ষার্থী",
     "course.assign_modal_role_teacher": "টিচার",
-    "nav.courses_groups": "গ্রুপ / কোহোর্ট",
-    "course.groups_page_desc": "এর গ্রুপ/কোহোর্ট পরিচালনা করতে একটি কোর্স বেছে নিন — একই প্যানেল সেই কোর্সের নিজস্ব \"More\" ট্যাবেও রয়েছে।",
-    "course.groups_page_picker_label": "কোর্স",
-    "course.groups_page_picker_placeholder": "একটি কোর্স বেছে নিন…",
 }

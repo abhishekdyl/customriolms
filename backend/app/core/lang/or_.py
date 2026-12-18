@@ -73,7 +73,7 @@ STRINGS: dict[str, str] = {
     "course.settings_section_cover_image": "କଭର ଇମେଜ୍",
     "course.settings_section_dates": "ଖୋଲିବା / ବନ୍ଦ ହେବା ତାରିଖ",
     "course.completion_rules_heading": "କୋର୍ସ ସମ୍ପୂର୍ଣ୍ଣତା ନିୟମ",
-    "course.groups_heading": "ଗ୍ରୁପ୍ / କୋହୋର୍ଟ",
+    "course.groups_heading": "ଗ୍ରୁପ୍",
     "course.enrolment_methods_heading": "ନାମଲେଖା ପଦ୍ଧତି",
     "course.gradebook_heading": "ଗ୍ରେଡବୁକ୍",
     "course.module_completion_heading": "ମଡ୍ୟୁଲ୍ ସମ୍ପୂର୍ଣ୍ଣତା",
@@ -1059,8 +1059,4 @@ STRINGS: dict[str, str] = {
     "course.assign_modal_role_label": "ଭୂମିକା ଦିଅନ୍ତୁ",
     "course.assign_modal_role_learner": "ଲର୍ନର୍",
     "course.assign_modal_role_teacher": "ଟିଚର୍",
-    "nav.courses_groups": "ଗ୍ରୁପ୍ / କୋହୋର୍ଟ",
-    "course.groups_page_desc": "ଏହାର ଗ୍ରୁପ୍/କୋହୋର୍ଟ ପରିଚାଳନା କରିବାକୁ ଏକ କୋର୍ସ ବାଛନ୍ତୁ — ସେହି ସମାନ ପ୍ୟାନେଲ୍ ସେହି କୋର୍ସର ନିଜସ୍ୱ \"More\" ଟ୍ୟାବରେ ମଧ୍ୟ ଅଛି।",
-    "course.groups_page_picker_label": "କୋର୍ସ",
-    "course.groups_page_picker_placeholder": "ଏକ କୋର୍ସ ବାଛନ୍ତୁ…",
 }
