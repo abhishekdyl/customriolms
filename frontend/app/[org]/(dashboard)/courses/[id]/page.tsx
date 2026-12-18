@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, Plus, ChevronUp, ChevronDown, Users, Award, Lock, BookOpen, Settings as SettingsIcon,
-  BarChart3, MoreHorizontal, Trash2, Loader2, ImagePlus, X, History, Star, Eye, MessageCircle, Megaphone, Upload,
+  BarChart3, MoreHorizontal, Loader2, ImagePlus, X, History, Eye, MessageCircle, Upload,
 } from "lucide-react";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
 import { CourseReviewsAdminPanel } from "@/components/shell/courses/course-reviews-admin";
@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
-  useCourse, useCourses, useAddModule, useUpdateModule, useDeleteModule, useDeleteCourse, useReorderModules, useUpdateCourse,
+  useCourse, useCourses, useAddModule, useUpdateModule, useDeleteModule, useReorderModules, useUpdateCourse,
   useEnrolledLearners, useUploadCourseCoverImage, useRemoveCourseCoverImage, useSetDueOverride, useCourseGroups,
   useDuplicateCourse, useExportCourse, useSetParticipantRole,
 } from "@/lib/hooks/use-courses";
@@ -64,12 +64,29 @@ const TABS = [
   { id: "settings", label: "Settings", icon: SettingsIcon },
   { id: "participants", label: "Participants", icon: Users },
   { id: "grades", label: "Grades", icon: BarChart3 },
-  { id: "announcements", label: "Announcements", icon: Megaphone },
-  { id: "reviews", label: "Reviews", icon: Star },
   { id: "activity", label: "Activity", icon: History },
   { id: "more", label: "More", icon: MoreHorizontal },
 ] as const;
-type TabId = (typeof TABS)[number]["id"];
+type TopTabId = (typeof TABS)[number]["id"];
+
+// "More"'s own dropdown — a click on the "More" tab toggles this open
+// instead of setting the active tab directly (see moreOpen below);
+// picking one of these sets the active tab to that item's own id and
+// highlights "More" itself as the active top-level tab (see
+// isMoreSubTab). Previously Announcements/Reviews were their own
+// top-level tabs, and Groups/Course-completion-rules/Duplicate-export
+// were all stacked one after another in a single "More" tab body —
+// moved in here instead so each gets its own focused screen.
+const MORE_SUBMENU = [
+  { id: "announcements", label: "Announcements" },
+  { id: "completion_rules", label: "Course completion rule" },
+  { id: "duplicate_export", label: "Course duplicate/export" },
+  { id: "groups", label: "Groups" },
+  { id: "reviews", label: "Reviews" },
+] as const;
+type MoreTabId = (typeof MORE_SUBMENU)[number]["id"];
+
+type TabId = TopTabId | MoreTabId;
 
 // Language Customisation (see lib/ui-strings.ts).
 const TAB_LABEL_KEYS: Record<TabId, string> = {
@@ -77,10 +94,13 @@ const TAB_LABEL_KEYS: Record<TabId, string> = {
   settings: "course.tab_settings",
   participants: "course.tab_participants",
   grades: "course.tab_grades",
-  announcements: "course.tab_announcements",
-  reviews: "course.tab_reviews",
   activity: "course.tab_activity",
   more: "course.tab_more",
+  announcements: "course.tab_announcements",
+  reviews: "course.tab_reviews",
+  completion_rules: "course.tab_completion_rules",
+  duplicate_export: "course.tab_duplicate_export",
+  groups: "course.tab_groups",
 };
 
 const isClosed = (closesAt: string | null) => !!closesAt && new Date(closesAt) < new Date();
@@ -98,7 +118,9 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
   const isOrgAdmin = !!me && (me.role === "org_admin" || me.role === "super_admin");
   const isCourseTeacher = !!me && !!course?.teacher_user_ids?.includes(me.id);
   const canModerateReviews = isOrgAdmin || isCourseTeacher;
-  const visibleTabs = TABS.filter((t) => t.id !== "reviews" || canModerateReviews);
+  const visibleMoreItems = MORE_SUBMENU.filter((m) => m.id !== "reviews" || canModerateReviews);
+  const isMoreSubTab = (t: TabId): t is MoreTabId => MORE_SUBMENU.some((m) => m.id === t);
+  const [moreOpen, setMoreOpen] = useState(false);
   const { data: resolvedStrings } = useResolvedUIStrings();
   const tabLabel = (id: TabId, fallback: string) => {
     const key = TAB_LABEL_KEYS[id];
@@ -116,7 +138,6 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
   // can_manage_participant_roles).
   const canManageParticipantRoles = canModerateReviews;
   const updateCourse = useUpdateCourse(id);
-  const deleteCourse = useDeleteCourse();
   const duplicateCourse = useDuplicateCourse();
   const exportCourse = useExportCourse();
   const addModule = useAddModule(id);
@@ -427,19 +448,64 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
       )}
 
       <div className="mb-5 flex items-center gap-5 border-b border-line-soft">
-        {visibleTabs.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={cn(
-              "flex items-center gap-1.5 border-b-2 pb-2.5 pt-1",
-              tab === t.id ? "border-primary" : "border-transparent"
-            )}
-          >
-            <t.icon className="h-3.5 w-3.5" color={tab === t.id ? "var(--color-primary)" : "var(--color-ink-faint)"} />
-            <span className={cn("text-[13px]", tab === t.id ? "font-medium text-ink" : "text-ink-faint")}>{tabLabel(t.id, t.label)}</span>
-          </button>
-        ))}
+        {TABS.map((t) => {
+          // "More" highlights as active while any of its own dropdown
+          // items is the active tab, not just when its literal id
+          // ("more") is — that id is never actually set as the active
+          // tab, since clicking it only opens/closes the dropdown below.
+          const isActive = t.id === "more" ? isMoreSubTab(tab) : tab === t.id;
+          if (t.id === "more") {
+            return (
+              <div key={t.id} className="relative">
+                <button
+                  onClick={() => setMoreOpen((v) => !v)}
+                  className={cn(
+                    "flex items-center gap-1.5 border-b-2 pb-2.5 pt-1",
+                    isActive ? "border-primary" : "border-transparent"
+                  )}
+                >
+                  <t.icon className="h-3.5 w-3.5" color={isActive ? "var(--color-primary)" : "var(--color-ink-faint)"} />
+                  <span className={cn("text-[13px]", isActive ? "font-medium text-ink" : "text-ink-faint")}>{tabLabel(t.id, t.label)}</span>
+                  <ChevronDown className={cn("h-3 w-3 flex-shrink-0 text-ink-faint transition-transform", moreOpen && "rotate-180")} />
+                </button>
+                {moreOpen && (
+                  <>
+                    {/* Click-outside-to-close backdrop — sits below the
+                     * panel itself (z-20) but above everything else. */}
+                    <div className="fixed inset-0 z-10" onClick={() => setMoreOpen(false)} />
+                    <div className="absolute left-0 top-full z-20 mt-1 w-56 rounded-lg border border-line bg-surface py-1 shadow-md">
+                      {visibleMoreItems.map((m) => (
+                        <button
+                          key={m.id}
+                          onClick={() => { setTab(m.id); setMoreOpen(false); }}
+                          className={cn(
+                            "block w-full px-3 py-2 text-left text-[12.5px]",
+                            tab === m.id ? "bg-primary-soft font-medium text-primary" : "text-ink-soft hover:bg-line-soft"
+                          )}
+                        >
+                          {tabLabel(m.id, m.label)}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          }
+          return (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className={cn(
+                "flex items-center gap-1.5 border-b-2 pb-2.5 pt-1",
+                isActive ? "border-primary" : "border-transparent"
+              )}
+            >
+              <t.icon className="h-3.5 w-3.5" color={isActive ? "var(--color-primary)" : "var(--color-ink-faint)"} />
+              <span className={cn("text-[13px]", isActive ? "font-medium text-ink" : "text-ink-faint")}>{tabLabel(t.id, t.label)}</span>
+            </button>
+          );
+        })}
       </div>
 
       {tab === "course" && (
@@ -893,10 +959,14 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
 
       {tab === "activity" && <ActivityPanel courseId={id} />}
 
-      {tab === "more" && (
-        <div className="flex flex-col gap-6 pb-2">
+      {tab === "groups" && (
+        <div className="pb-2">
           <GroupsPanel courseId={id} enrolled={enrolled ?? []} />
+        </div>
+      )}
 
+      {tab === "completion_rules" && (
+        <div className="pb-2">
           <div className="rounded-xl border border-line bg-surface p-4">
             <div className="mb-3 flex items-center justify-between">
               <p className="text-xs font-medium text-ink-faint">{str("course.completion_rules_heading")}</p>
@@ -1025,7 +1095,11 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
               className="-mb-4 mt-4"
             />
           </div>
+        </div>
+      )}
 
+      {tab === "duplicate_export" && (
+        <div className="pb-2">
           <div className="rounded-xl border border-line bg-surface p-4">
             <p className="mb-1 text-xs font-medium text-ink-faint">{str("course.copy_move_heading")}</p>
             <p className="mb-3 text-[11.5px] text-ink-faint">
@@ -1056,25 +1130,6 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
               </Button>
             </div>
             {exportCourse.isError && <p className="mt-2 text-[11px] text-danger">{str("course.export_error")}</p>}
-          </div>
-
-          <div className="rounded-xl border border-danger/30 bg-surface p-4">
-            <p className="mb-1 text-xs font-medium text-danger">{str("course.danger_zone_heading")}</p>
-            <p className="mb-3 text-[11.5px] text-ink-faint">
-              {str("course.danger_zone_note")}
-            </p>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                if (!confirm(str("course.delete_confirm_template", { title: course.title }))) return;
-                deleteCourse.mutate(course.id, { onSuccess: () => router.push(`/${org}/courses`) });
-              }}
-              disabled={deleteCourse.isPending}
-              className="border-danger/40 text-danger hover:bg-danger-soft"
-            >
-              {deleteCourse.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-              {str("course.delete_course_button")}
-            </Button>
           </div>
         </div>
       )}

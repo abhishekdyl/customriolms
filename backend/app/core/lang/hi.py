@@ -84,6 +84,9 @@ STRINGS: dict[str, str] = {
     "course.tab_reviews": "समीक्षाएं",
     "course.tab_activity": "गतिविधि",
     "course.tab_more": "अधिक",
+    "course.tab_completion_rules": "कोर्स पूर्णता नियम",
+    "course.tab_duplicate_export": "कोर्स डुप्लिकेट/एक्सपोर्ट",
+    "course.tab_groups": "ग्रुप",
     "course_preview.tab_summary": "AI सारांश",
     # Notifications tabs
     "notifications.tab_smtp": "ईमेल डिलीवरी",

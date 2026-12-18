@@ -1043,4 +1043,7 @@ STRINGS: dict[str, str] = {
     "course.assign_modal_role_label": "పాత్రను కేటాయించండి",
     "course.assign_modal_role_learner": "లర్నర్",
     "course.assign_modal_role_teacher": "టీచర్",
+    "course.tab_completion_rules": "కోర్సు పూర్తి నియమాలు",
+    "course.tab_duplicate_export": "కోర్సు డూప్లికేట్/ఎక్స్‌పోర్ట్",
+    "course.tab_groups": "గ్రూప్",
 }

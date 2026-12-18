@@ -396,6 +396,10 @@ UI_STRINGS: list[UIString] = [
     UIString("course.tab_reviews", "Course management", "Reviews"),
     UIString("course.tab_activity", "Course management", "Activity"),
     UIString("course.tab_more", "Course management", "More"),
+    # "More"'s own dropdown items (see MORE_SUBMENU in courses/[id]/page.tsx)
+    UIString("course.tab_completion_rules", "Course management", "Course completion rule"),
+    UIString("course.tab_duplicate_export", "Course management", "Course duplicate/export"),
+    UIString("course.tab_groups", "Course management", "Groups"),
     # Bulk enrolment via CSV (components/shell/courses/bulk-enrol-csv-modal.tsx)
     # — Moodle-style column mapping, matches EXISTING org users only.
     UIString("course.bulk_enrol_button", "Course management", "Bulk enrol via CSV"),
