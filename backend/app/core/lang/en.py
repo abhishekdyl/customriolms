@@ -337,6 +337,14 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_enrolled_heading": "{count} enrolled",
     "course.bulk_enrol_teacher_tag": "Teacher",
     "course.bulk_enrol_group_tag": "added to {name}",
+    "course.bulk_unenrol_button": "Bulk unenrol via CSV",
+    "course.bulk_unenrol_title": "Bulk unenrol via CSV",
+    "course.bulk_unenrol_intro_hint": "Choose a CSV of people already in your org — after it loads, map each column to Username, Email or Country below. Rows matching a user directly enrolled in this course get removed (along with any group membership/due-date override on this course); everything else is skipped and listed below.",
+    "course.bulk_unenrol_submit_button": "Unenrol learners",
+    "course.bulk_unenrol_uploading": "Unenrolling…",
+    "course.bulk_unenrol_generic_error": "Couldn't unenrol from this file — check it over and try again.",
+    "course.bulk_unenrol_done_heading": "{count} learner(s) removed",
+    "course.bulk_unenrol_removed_heading": "{count} removed",
     # Course preview
     "course_preview.tab_summary": "AI summary",
     # Notifications tabs

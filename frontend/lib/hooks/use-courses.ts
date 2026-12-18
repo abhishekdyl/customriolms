@@ -2,7 +2,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import type {
-  AttemptOverride, AuditLogEntry, BulkEnrolColumnField, BulkEnrolResult, CalendarItem, Course, CourseExportFile,
+  AttemptOverride, AuditLogEntry, BulkEnrolColumnField, BulkEnrolResult, BulkUnenrolColumnField, BulkUnenrolResult,
+  CalendarItem, Course, CourseExportFile,
   CourseGroup, CourseImportResult, CourseListItem, CourseModuleProgress, EnrolledLearner, Gradebook, Module,
   QuestionInput, QuizAttempt,
 } from "@/lib/types";
@@ -153,6 +154,32 @@ export function useBulkEnrolCourseCsv(courseId: string) {
       formData.append("enclosure", args.enclosure);
       formData.append("mapping", JSON.stringify(args.mapping));
       return api.upload<BulkEnrolResult>(`/api/v1/courses/${courseId}/bulk-enrol`, formData);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["courses", courseId] });
+      qc.invalidateQueries({ queryKey: ["courses", courseId, "enrolled"] });
+    },
+  });
+}
+
+/** The reverse of useBulkEnrolCourseCsv, same CSV/mapping shape — matches
+ * existing org users by whichever of username/email a column is mapped
+ * to, and removes every match's DIRECT enrolment from the course (a
+ * participant only via their team, as admin, or as teacher is skipped;
+ * see course_service.bulk_unenrol_from_csv). */
+export function useBulkUnenrolCourseCsv(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (args: {
+      file: File; separator: string; encoding: string; enclosure: string; mapping: BulkUnenrolColumnField[];
+    }) => {
+      const formData = new FormData();
+      formData.append("file", args.file);
+      formData.append("separator", args.separator);
+      formData.append("encoding", args.encoding);
+      formData.append("enclosure", args.enclosure);
+      formData.append("mapping", JSON.stringify(args.mapping));
+      return api.upload<BulkUnenrolResult>(`/api/v1/courses/${courseId}/bulk-unenrol`, formData);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["courses", courseId] });

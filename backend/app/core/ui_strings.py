@@ -445,6 +445,22 @@ UI_STRINGS: list[UIString] = [
     UIString("course.bulk_enrol_enrolled_heading", "Course management", "{count} enrolled"),
     UIString("course.bulk_enrol_teacher_tag", "Course management", "Teacher"),
     UIString("course.bulk_enrol_group_tag", "Course management", "added to {name}"),
+
+    # Bulk UNenrolment via CSV (components/shell/courses/bulk-unenrol-csv-modal.tsx)
+    # — same mapping/CSV-shape UI as bulk enrol above (and deliberately
+    # reuses that feature's generic strings: file/separator/encoding/
+    # enclosure labels, the Mappings panel, field names, the
+    # need-identifier/email-sent hints, Done/skipped-row text — none of
+    # those mention enrolling either way). Only what's specific to
+    # REMOVING someone gets its own key here.
+    UIString("course.bulk_unenrol_button", "Course management", "Bulk unenrol via CSV"),
+    UIString("course.bulk_unenrol_title", "Course management", "Bulk unenrol via CSV"),
+    UIString("course.bulk_unenrol_intro_hint", "Course management", "Choose a CSV of people already in your org — after it loads, map each column to Username, Email or Country below. Rows matching a user directly enrolled in this course get removed (along with any group membership/due-date override on this course); everything else is skipped and listed below."),
+    UIString("course.bulk_unenrol_submit_button", "Course management", "Unenrol learners"),
+    UIString("course.bulk_unenrol_uploading", "Course management", "Unenrolling…"),
+    UIString("course.bulk_unenrol_generic_error", "Course management", "Couldn't unenrol from this file — check it over and try again."),
+    UIString("course.bulk_unenrol_done_heading", "Course management", "{count} learner(s) removed"),
+    UIString("course.bulk_unenrol_removed_heading", "Course management", "{count} removed"),
     # Org Admin's "preview as a learner" page
     # (.../courses/[id]/preview/page.tsx) — reuses learn.tab_modules/
     # learn.tab_quiz/course.tab_reviews for its matching tabs (identical

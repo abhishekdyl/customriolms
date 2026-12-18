@@ -372,6 +372,32 @@ class BulkEnrolResult(BaseModel):
     groups_not_found: list[BulkEnrolGroupNotFoundRow]
 
 
+# Bulk UNenrol's CSV only ever needs to MATCH a row to an existing user —
+# there's no role/group to set on the way out, so this mapping is
+# deliberately a subset of BulkEnrolColumnField (no "role"/"group").
+# "country" stays, same as bulk-enrol, for symmetry with a Moodle-shaped
+# export the admin may reuse from one flow to the other.
+BulkUnenrolColumnField = Literal["none", "username", "email", "country"]
+
+
+class BulkUnenrolSkippedRow(BaseModel):
+    row_number: int
+    reason: str
+
+
+class BulkUnenrolRemovedRow(BaseModel):
+    user_id: uuid.UUID
+    name: str
+    email: str
+
+
+class BulkUnenrolResult(BaseModel):
+    total_rows: int
+    removed_count: int
+    removed: list[BulkUnenrolRemovedRow]
+    skipped: list[BulkUnenrolSkippedRow]
+
+
 class EnrolledLearnerOut(BaseModel):
     """One learner enrolled in a course — via their team or assigned
     directly — with their own progress on it. Backs the "who's enrolled"

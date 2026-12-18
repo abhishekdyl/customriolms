@@ -35,7 +35,7 @@ from app.services import course_announcement_service as announce_svc
 from app.services import course_announcement_comment_service as comment_svc
 from app.services import whatsapp_service as wa_svc
 from app.schemas.course import (
-    AttemptOverrideOut, AttemptOverrideSet, BulkEnrolResult, CalendarItemOut, CatalogCourseOut, CourseAssignRequest,
+    AttemptOverrideOut, AttemptOverrideSet, BulkEnrolResult, BulkUnenrolResult, CalendarItemOut, CatalogCourseOut, CourseAssignRequest,
     CourseCreate, CourseDuplicateRequest, CourseEnrolCheckoutOut, CourseEnrolVerifyOut, CourseEnrolVerifyRequest,
     CourseEnrolmentPaymentOut, CourseGroupIn, CourseGroupOut, CourseGroupUpdate, CourseImportRequest,
     CourseImportResult, CourseListItem, CourseModuleProgressOut, CourseOut, CourseUpdate, DueOverrideOut,
@@ -49,7 +49,7 @@ from app.schemas.learn import (
 )
 from app.services.course_service import (
     _assigned_to, _validate_ids_belong_to_org, _would_create_cycle, activate_course_payment, add_module,
-    assign_course, bulk_enrol_from_csv, can_manage_participant_roles, create_course_group, delete_course_group,
+    assign_course, bulk_enrol_from_csv, bulk_unenrol_from_csv, can_manage_participant_roles, create_course_group, delete_course_group,
     get_course_or_404, get_my_course, list_attempt_overrides, list_calendar, list_course_groups, list_courses,
     list_enrolable_courses, list_enrolled, list_gradebook, list_module_progress, list_my_courses, list_quiz_attempts,
     remove_module_content, reorder_modules, self_enrol, set_attempt_override, set_due_override, set_participant_role,
@@ -843,6 +843,75 @@ async def bulk_enrol(
             db, current_user.org_id, current_user.email,
             subject=f'Bulk enrolment results for "{course.title}"',
             body=_bulk_enrol_email_body(course.title, result),
+        )
+    return result
+
+
+def _bulk_unenrol_email_body(course_title: str, result: BulkUnenrolResult) -> str:
+    lines = [
+        f'Your CSV bulk-unenrolment from "{course_title}" has finished.', "",
+        f"{result.removed_count} of {result.total_rows} row(s) removed.",
+    ]
+    if result.removed:
+        lines.append("")
+        lines.append("Removed:")
+        for row in result.removed:
+            lines.append(f"  - {row.name} <{row.email}>")
+    if result.skipped:
+        lines.append("")
+        lines.append(f"Skipped ({len(result.skipped)}):")
+        for row in result.skipped:
+            lines.append(f"  - Row {row.row_number}: {row.reason}")
+    return "\n".join(lines)
+
+
+@router.post(
+    "/{course_id}/bulk-unenrol", response_model=BulkUnenrolResult, dependencies=[Depends(require_capability("courses.assign"))],
+)
+async def bulk_unenrol(
+    course_id: uuid.UUID,
+    file: UploadFile = File(...),
+    separator: str = Form(","),
+    encoding: str = Form("utf-8"),
+    enclosure: str = Form('"'),
+    mapping: str = Form(...),  # JSON array of BulkUnenrolColumnField, one per CSV column, e.g. '["username","none","email","none"]'
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """The reverse of /bulk-enrol, same CSV/mapping workflow — matches each
+    row to an EXISTING user in this org (by whichever of username/email
+    the admin mapped a column to) and removes every match's DIRECT
+    enrolment on this course (Course.assigned_user_ids), along with their
+    membership in this course's own groups and any personal due-date
+    override. A matched row who's only a participant via their team, as
+    an Org/Super Admin, or as this course's own teacher is skipped — see
+    course_service.bulk_unenrol_from_csv's docstring."""
+    course = await get_course_or_404(db, course_id, current_user.org_id)
+    if is_team_scoped(current_user) and not course.published:
+        raise HTTPException(status_code=404, detail="Course not found")
+    try:
+        mapping_list = json.loads(mapping)
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="mapping must be a JSON array, one entry per CSV column")
+    if not isinstance(mapping_list, list) or not all(isinstance(m, str) for m in mapping_list):
+        raise HTTPException(status_code=400, detail="mapping must be a JSON array of strings")
+
+    contents = await file.read()
+    result = await bulk_unenrol_from_csv(
+        db, course, current_user.org_id, contents,
+        separator=separator or ",", encoding=encoding or "utf-8", enclosure=enclosure or '"', mapping=mapping_list,
+    )
+    await audit_log_service.record(
+        db, org_id=current_user.org_id, actor=current_user, action="course.bulk_unenrolled",
+        entity_type="course", entity_id=course_id, entity_label=course.title,
+        detail=f"Bulk-unenrolled {result.removed_count} learner(s) via CSV ({len(result.skipped)} skipped)",
+        course_id=course_id,
+    )
+    if result.total_rows > 0:
+        await notification_service.send_email_if_configured(
+            db, current_user.org_id, current_user.email,
+            subject=f'Bulk unenrolment results for "{course.title}"',
+            body=_bulk_unenrol_email_body(course.title, result),
         )
     return result
 

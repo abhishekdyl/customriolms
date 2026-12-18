@@ -203,6 +203,28 @@ export interface BulkEnrolResult {
   groups_not_found: BulkEnrolGroupNotFoundRow[];
 }
 
+// Bulk UNenrol — same CSV/mapping shape as bulk-enrol above, minus the
+// role/group columns (nothing left to set once someone's leaving).
+export type BulkUnenrolColumnField = "none" | "username" | "email" | "country";
+
+export interface BulkUnenrolSkippedRow {
+  row_number: number;
+  reason: string;
+}
+
+export interface BulkUnenrolRemovedRow {
+  user_id: string;
+  name: string;
+  email: string;
+}
+
+export interface BulkUnenrolResult {
+  total_rows: number;
+  removed_count: number;
+  removed: BulkUnenrolRemovedRow[];
+  skipped: BulkUnenrolSkippedRow[];
+}
+
 export interface Category {
   id: string;
   name: string;

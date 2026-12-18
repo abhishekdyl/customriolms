@@ -22,6 +22,7 @@ from app.models.team_membership import TeamMembership
 from app.models.user import RoleName, User
 from app.schemas.course import (
     AttemptOverrideOut, BulkEnrolEnrolledRow, BulkEnrolGroupNotFoundRow, BulkEnrolResult, BulkEnrolSkippedRow, CalendarItemOut, CatalogCourseOut,
+    BulkUnenrolRemovedRow, BulkUnenrolResult, BulkUnenrolSkippedRow,
     CourseGroupIn, CourseGroupOut, CourseGroupUpdate, CourseListItem, CourseModuleProgressOut, DueOverrideOut,
     EnrolledLearnerOut,
     GradableModuleOut, GradebookOut, GradebookRowOut, LearnerCourseOut, LearnerModuleOut, LearnerModuleProgressOut,
@@ -475,6 +476,124 @@ async def bulk_enrol_from_csv(
         total_rows=len(rows), enrolled_count=len(matched_user_ids),
         promoted_to_teacher_count=len(teacher_user_ids), grouped_count=len(user_group_name),
         enrolled=enrolled, skipped=skipped, groups_not_found=groups_not_found,
+    )
+
+
+async def bulk_unenrol_from_csv(
+    db: AsyncSession, course: Course, org_id: uuid.UUID, file_bytes: bytes,
+    separator: str, encoding: str, enclosure: str, mapping: list[str],
+) -> BulkUnenrolResult:
+    """The reverse of bulk_enrol_from_csv above, same CSV shape and same
+    column-mapping UI/workflow (no header row, Username/Email mandatory
+    to match a row to a user, Country accepted-but-unused) — but this
+    only ever un-assigns a row's matched user from the course, nothing
+    else gets read from the row (no role/group columns, since there's
+    nothing left to set once someone's leaving).
+
+    Only removes DIRECT assignment (Course.assigned_user_ids) — the same
+    thing assign_course/bulk_enrol_from_csv add someone to. A user who's
+    only a participant via their team, as an Org/Super Admin, or as this
+    course's own teacher (see _course_participants) isn't in
+    assigned_user_ids at all, so there's nothing here to remove them
+    from; that row is skipped with a reason rather than silently doing
+    nothing or reaching for a team-unassign/role-change this feature was
+    never asked to do.
+
+    Cleans up what a removed learner leaves behind on THIS course: their
+    membership in any of this course's own CourseGroups, and their
+    personal CourseDueOverride row, if either exists — both are
+    course-scoped and meaningless once they're not enrolled, same as
+    what happens if that course is ever reasoned about via
+    _effective_due/_course_participants.
+    """
+    if "username" not in mapping and "email" not in mapping:
+        raise HTTPException(status_code=400, detail="Map at least one column to Username or Email so rows can be matched to a user")
+
+    try:
+        text = file_bytes.decode(encoding)
+    except (LookupError, UnicodeDecodeError) as e:
+        raise HTTPException(status_code=400, detail=f"Couldn't read the file as {encoding}: {e}")
+
+    try:
+        rows = list(csv.reader(io.StringIO(text), delimiter=separator, quotechar=enclosure or '"'))
+    except csv.Error as e:
+        raise HTTPException(status_code=400, detail=f"Couldn't parse this CSV: {e}")
+
+    username_col = mapping.index("username") if "username" in mapping else None
+    email_col = mapping.index("email") if "email" in mapping else None
+
+    def cell(row: list[str], col: int | None) -> str:
+        return row[col].strip() if col is not None and len(row) > col else ""
+
+    usernames = {cell(r, username_col) for r in rows} - {""}
+    emails = {cell(r, email_col).lower() for r in rows} - {""}
+    candidates: list[User] = []
+    if usernames or emails:
+        conditions = []
+        if usernames:
+            conditions.append(User.username.in_(usernames))
+        if emails:
+            conditions.append(func.lower(User.email).in_(emails))
+        result = await db.execute(select(User).where(User.org_id == org_id, or_(*conditions)))
+        candidates = list(result.scalars().all())
+    by_username = {u.username: u for u in candidates}
+    by_email = {u.email.lower(): u for u in candidates}
+
+    directly_assigned = set(course.assigned_user_ids or [])
+    removed_user_ids: set[uuid.UUID] = set()
+    removed_users_by_id: dict[uuid.UUID, User] = {}
+    skipped: list[BulkUnenrolSkippedRow] = []
+
+    for i, row in enumerate(rows, start=1):
+        if not any(c.strip() for c in row):
+            continue  # a blank line — not an error, just nothing to do
+
+        username_val = cell(row, username_col)
+        email_val = cell(row, email_col).lower()
+
+        user = None
+        if username_val:
+            user = by_username.get(username_val)
+            if user and email_val and user.email.lower() != email_val:
+                skipped.append(BulkUnenrolSkippedRow(row_number=i, reason=f'"{email_val}" isn\'t this account\'s email on file'))
+                continue
+        elif email_val:
+            user = by_email.get(email_val)
+
+        if user is None:
+            skipped.append(BulkUnenrolSkippedRow(row_number=i, reason=f'No user found matching "{username_val or email_val or "(blank)"}" in this org'))
+            continue
+
+        if user.id not in directly_assigned:
+            skipped.append(BulkUnenrolSkippedRow(row_number=i, reason=f"{user.full_name} isn't directly enrolled in this course (via a team, or as admin/teacher) — remove them from there instead"))
+            continue
+
+        removed_user_ids.add(user.id)
+        removed_users_by_id[user.id] = user
+
+    if removed_user_ids:
+        course.assigned_user_ids = [uid for uid in (course.assigned_user_ids or []) if uid not in removed_user_ids]
+
+        for group in course.groups or []:
+            if any(uid in removed_user_ids for uid in (group.member_user_ids or [])):
+                group.member_user_ids = [uid for uid in (group.member_user_ids or []) if uid not in removed_user_ids]
+
+        overrides_result = await db.execute(
+            select(CourseDueOverride).where(CourseDueOverride.course_id == course.id, CourseDueOverride.user_id.in_(removed_user_ids))
+        )
+        for override in overrides_result.scalars().all():
+            await db.delete(override)
+
+        await db.commit()
+
+    removed = [
+        BulkUnenrolRemovedRow(user_id=uid, name=removed_users_by_id[uid].full_name, email=removed_users_by_id[uid].email)
+        for uid in removed_user_ids
+    ]
+
+    return BulkUnenrolResult(
+        total_rows=len(rows), removed_count=len(removed_user_ids),
+        removed=removed, skipped=skipped,
     )
 
 
