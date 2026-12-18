@@ -1044,4 +1044,12 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_email_sent_hint": "اس امپورٹ کا خلاصہ آپ کو ای میل کر دیا گیا ہے۔",
     "course.bulk_enrol_enrolled_heading": "{count} داخل ہوئے",
     "course.bulk_enrol_teacher_tag": "ٹیچر",
+    "users_admin.bulk_csv_uploading_title": "اپ لوڈ ہو رہا ہے اور اکاؤنٹس بنائے جا رہے ہیں…",
+    "users_admin.bulk_csv_uploading_hint": "بڑی فائل کے لیے اس میں تھوڑا وقت لگ سکتا ہے — یہ ٹیب بند نہ کریں۔",
+    "course.assign_modal_remove_user": "{name} ہٹائیں",
+    "course.assign_modal_search_placeholder": "نام یا ای میل سے تلاش کریں…",
+    "course.assign_modal_no_search_matches": "کوئی مماثل لرنر نہیں ہے۔",
+    "course.assign_modal_role_label": "کردار تفویض کریں",
+    "course.assign_modal_role_learner": "لرنر",
+    "course.assign_modal_role_teacher": "ٹیچر",
 }

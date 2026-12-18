@@ -1033,4 +1033,12 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_email_sent_hint": "ಈ ಇಂಪೋರ್ಟ್‌ನ ಸಾರಾಂಶವನ್ನು ನಿಮಗೆ ಇಮೇಲ್ ಮಾಡಲಾಗಿದೆ.",
     "course.bulk_enrol_enrolled_heading": "{count} ನೋಂದಾಯಿತ",
     "course.bulk_enrol_teacher_tag": "ಟೀಚರ್",
+    "users_admin.bulk_csv_uploading_title": "ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಖಾತೆಗಳನ್ನು ರಚಿಸಲಾಗುತ್ತಿದೆ…",
+    "users_admin.bulk_csv_uploading_hint": "ದೊಡ್ಡ ಫೈಲ್‌ಗೆ ಇದು ಸ್ವಲ್ಪ ಸಮಯ ತೆಗೆದುಕೊಳ್ಳಬಹುದು — ಈ ಟ್ಯಾಬ್ ಅನ್ನು ಮುಚ್ಚಬೇಡಿ.",
+    "course.assign_modal_remove_user": "{name} ಅನ್ನು ತೆಗೆದುಹಾಕಿ",
+    "course.assign_modal_search_placeholder": "ಹೆಸರು ಅಥವಾ ಇಮೇಲ್ ಮೂಲಕ ಹುಡುಕಿ…",
+    "course.assign_modal_no_search_matches": "ಹೊಂದಾಣಿಕೆಯಾಗುವ ಕಲಿಕಾರರಿಲ್ಲ.",
+    "course.assign_modal_role_label": "ಪಾತ್ರ ನಿಯೋಜಿಸಿ",
+    "course.assign_modal_role_learner": "ಕಲಿಕಾರ",
+    "course.assign_modal_role_teacher": "ಟೀಚರ್",
 }

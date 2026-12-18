@@ -1080,4 +1080,12 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_email_sent_hint": "इस इम्पोर्ट का सारांश आपको ईमेल कर दिया गया है।",
     "course.bulk_enrol_enrolled_heading": "{count} एनरोल हुए",
     "course.bulk_enrol_teacher_tag": "टीचर",
+    "users_admin.bulk_csv_uploading_title": "अपलोड हो रहा है और अकाउंट बनाए जा रहे हैं…",
+    "users_admin.bulk_csv_uploading_hint": "बड़ी फ़ाइल के लिए इसमें थोड़ा समय लग सकता है — यह टैब बंद न करें।",
+    "course.assign_modal_remove_user": "{name} हटाएं",
+    "course.assign_modal_search_placeholder": "नाम या ईमेल से खोजें…",
+    "course.assign_modal_no_search_matches": "कोई मेल खाता शिक्षार्थी नहीं मिला।",
+    "course.assign_modal_role_label": "भूमिका तय करें",
+    "course.assign_modal_role_learner": "शिक्षार्थी",
+    "course.assign_modal_role_teacher": "टीचर",
 }

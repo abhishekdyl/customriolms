@@ -1,10 +1,10 @@
 "use client";
 import { useState } from "react";
-import { Check, BookOpen } from "lucide-react";
+import { Check, BookOpen, X } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useTeams } from "@/lib/hooks/use-teams";
 import { useUsers } from "@/lib/hooks/use-users";
-import { useCourses, useAssignCourse, useBulkAssignCourses } from "@/lib/hooks/use-courses";
+import { useCourses, useAssignCourse, useBulkAssignCourses, useSetParticipantRole } from "@/lib/hooks/use-courses";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
 import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 
@@ -22,11 +22,16 @@ function useStr() {
  * preselected course, or a bulk list from the Courses list's select
  * mode all go through this one component.
  *
- * Note: the "due date" field is UI-only for now. CourseAssignRequest on
- * the backend doesn't have a due_date column yet, so it's collected but
- * not sent or persisted — kept here because the prototype has it and
- * removing it silently would be more confusing than a field that
- * visibly doesn't do anything yet.
+ * The Individuals tab is a search-to-select combobox (type a name/email,
+ * pick from the filtered list, picked ones become removable chips above
+ * the search box and drop out of the dropdown) rather than a scroll-and-
+ * checkbox list — the same shape as Moodle's own "Enrolment options"
+ * user picker. The "Assign role" dropdown next to it only applies when
+ * there's one definite course (bulkIds' multi-course case is the only
+ * one skipped), and reuses the existing per-course set_participant_role
+ * endpoint — one
+ * PATCH per selected individual, fired after the assign itself succeeds,
+ * same as how the CSV bulk-enrol's "role" column promotes matched rows.
  */
 export function AssignModal({
   courseId,
@@ -48,25 +53,50 @@ export function AssignModal({
   const [target, setTarget] = useState<"teams" | "users">("teams");
   const [teamIds, setTeamIds] = useState<string[]>([]);
   const [userIds, setUserIds] = useState<string[]>([]);
-  const [dueDate, setDueDate] = useState("");
+  const [userSearch, setUserSearch] = useState("");
+  const [userSearchOpen, setUserSearchOpen] = useState(false);
+  // Only meaningful (and only shown) for a single, already-known course —
+  // "Teacher" is a per-course label, so bulk/course-picker flows (where
+  // there isn't one definite course yet) skip this entirely.
+  const [individualRole, setIndividualRole] = useState<"learner" | "teacher">("learner");
   const [done, setDone] = useState(false);
 
   const showCoursePicker = !hasPreselection;
   const targetCourseIds = bulkIds || [pickedCourseId];
+  // "Teacher" is a per-course label — there just needs to be one definite
+  // course (pickedCourseId), whether it arrived preselected or was picked
+  // from the dropdown above. Only the multi-course bulk-assign flow has
+  // no single course to promote someone's role on.
+  const canAssignRole = !bulkIds;
 
   const assignOne = useAssignCourse(pickedCourseId);
   const assignBulk = useBulkAssignCourses();
-  const isPending = assignOne.isPending || assignBulk.isPending;
+  const setRole = useSetParticipantRole(pickedCourseId);
+  const isPending = assignOne.isPending || assignBulk.isPending || setRole.isPending;
 
   const toggle = (list: string[], setList: (v: string[]) => void, id: string) =>
     setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
   const course = allCourses?.find((c) => c.id === pickedCourseId);
   const recipientCount = teamIds.length + userIds.length;
+  const selectedUsers = userIds.map((id) => users?.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u);
+  const searchMatches = (users ?? [])
+    .filter((u) => !userIds.includes(u.id))
+    .filter((u) => {
+      const q = userSearch.trim().toLowerCase();
+      return !q || u.full_name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+    })
+    .slice(0, 8);
 
   const submit = () => {
     if (recipientCount === 0) return;
-    const onSuccess = () => {
+    const onSuccess = async () => {
+      if (canAssignRole && individualRole === "teacher") {
+        // Best-effort, one PATCH per selected individual — matches each
+        // row's existing per-course role toggle exactly, no new backend
+        // endpoint needed.
+        await Promise.all(userIds.map((uid) => setRole.mutateAsync({ userId: uid, asRole: "teacher" })));
+      }
       setDone(true);
       setTimeout(onClose, 1100);
     };
@@ -163,36 +193,86 @@ export function AssignModal({
               {teams?.length === 0 && <p className="text-xs text-ink-faint">{str("course.assign_modal_no_teams")}</p>}
             </div>
           ) : (
-            <div className="mb-5 flex max-h-[200px] flex-col gap-1.5 overflow-auto">
-              {users?.map((u) => (
-                <button
-                  key={u.id}
-                  onClick={() => toggle(userIds, setUserIds, u.id)}
-                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-left ${userIds.includes(u.id) ? "bg-primary-soft" : ""}`}
-                >
-                  <span
-                    className="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded"
-                    style={{ border: `1.5px solid ${userIds.includes(u.id) ? "var(--color-primary)" : "var(--color-line)"}`, background: userIds.includes(u.id) ? "var(--color-primary)" : "transparent" }}
+            <div className="mb-5">
+              {selectedUsers.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {selectedUsers.map((u) => (
+                    <span
+                      key={u.id}
+                      className="flex items-center gap-1.5 rounded-full bg-primary-soft py-1 pl-1 pr-2 text-[12px] font-medium text-primary"
+                    >
+                      <span className="flex h-4.5 w-4.5 items-center justify-center rounded-full bg-primary text-[9px] font-semibold text-white">
+                        {u.full_name.charAt(0).toUpperCase()}
+                      </span>
+                      {u.full_name}
+                      <button
+                        type="button"
+                        onClick={() => toggle(userIds, setUserIds, u.id)}
+                        className="text-primary/70 hover:text-primary"
+                        aria-label={str("course.assign_modal_remove_user", { name: u.full_name })}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div className="relative">
+                <input
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  onFocus={() => setUserSearchOpen(true)}
+                  onBlur={() => setUserSearchOpen(false)}
+                  placeholder={str("course.assign_modal_search_placeholder")}
+                  className="w-full rounded-md border border-line px-2.5 py-2 text-sm"
+                />
+                {userSearchOpen && (
+                  <div className="absolute z-10 mt-1 max-h-[180px] w-full overflow-auto rounded-lg border border-line bg-surface shadow-md">
+                    {searchMatches.map((u) => (
+                      <button
+                        key={u.id}
+                        type="button"
+                        // Keeps the search input focused (so the dropdown
+                        // stays open) through the click, instead of the
+                        // input's own onBlur firing first and closing it
+                        // before the click is registered.
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => { toggle(userIds, setUserIds, u.id); setUserSearch(""); }}
+                        className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-line-soft"
+                      >
+                        <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-line-soft text-[10px] font-semibold text-ink-soft">
+                          {u.full_name.charAt(0).toUpperCase()}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm text-ink">{u.full_name}</span>
+                          <span className="block truncate text-[11px] text-ink-faint">{u.email}</span>
+                        </span>
+                      </button>
+                    ))}
+                    {searchMatches.length === 0 && (
+                      <p className="px-3 py-2.5 text-xs text-ink-faint">{str("course.assign_modal_no_search_matches")}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+              {users?.length === 0 && <p className="mt-1.5 text-xs text-ink-faint">{str("course.assign_modal_no_learners")}</p>}
+
+              {canAssignRole && (
+                <div className="mt-3.5">
+                  <p className="mb-1.5 text-[11.5px] text-ink-soft">{str("course.assign_modal_role_label")}</p>
+                  <select
+                    value={individualRole}
+                    onChange={(e) => setIndividualRole(e.target.value as "learner" | "teacher")}
+                    className="w-full rounded-md border border-line px-2.5 py-2 text-sm"
                   >
-                    {userIds.includes(u.id) && <Check className="h-2.5 w-2.5 text-white" />}
-                  </span>
-                  <span className="text-sm text-ink">{u.full_name}</span>
-                  {u.team_name && <span className="text-[11px] text-ink-faint">· {u.team_name}</span>}
-                </button>
-              ))}
-              {users?.length === 0 && <p className="text-xs text-ink-faint">{str("course.assign_modal_no_learners")}</p>}
+                    <option value="learner">{str("course.assign_modal_role_learner")}</option>
+                    <option value="teacher">{str("course.assign_modal_role_teacher")}</option>
+                  </select>
+                </div>
+              )}
             </div>
           )}
-
-          <div className="mb-6">
-            <p className="mb-1.5 text-[11.5px] text-ink-soft">{str("course.assign_modal_due_date_label")}</p>
-            <input
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              className="rounded-md border border-line px-2.5 py-2 text-sm"
-            />
-          </div>
 
           <button
             onClick={submit}

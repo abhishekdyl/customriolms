@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import {
   Upload, Send, QrCode, Smartphone, ShieldCheck, ShieldQuestion, UserMinus, Check, X, UserCog, Users as UsersIcon,
-  Plus, Trash2,
+  Plus, Trash2, Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -614,51 +614,65 @@ export default function UsersPage() {
       <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
         {/* Bulk CSV */}
         <div
-          onDragOver={(e) => { e.preventDefault(); if (!atLimit) setIsDraggingCsv(true); }}
+          onDragOver={(e) => { e.preventDefault(); if (!atLimit && !bulkInvite.isPending) setIsDraggingCsv(true); }}
           onDragLeave={() => setIsDraggingCsv(false)}
-          onDrop={handleCsvDrop}
+          onDrop={bulkInvite.isPending ? undefined : handleCsvDrop}
           className={`flex flex-col items-center justify-center rounded-xl border border-dashed p-6 text-center transition-colors ${
             isDraggingCsv ? "border-primary bg-primary-soft" : "border-line bg-surface"
           }`}
         >
-          <Upload className="h-5 w-5 text-ink-faint" />
-          <div className="mt-2.5 text-[13px] text-ink">{str("users_admin.bulk_csv_drop")}</div>
-          <div className="mt-1 text-xs text-ink-faint">
-            {str("users_admin.bulk_csv_auto_assign")}
-            {domainRestricted ? str("users_admin.bulk_csv_rows_skipped_suffix", { domains: org!.allowed_domains.map((d) => "@" + d).join("/") }) : ""}
-          </div>
-          <div className="mt-1 text-[11px] text-ink-faint">
-            {str("users_admin.bulk_csv_required_cols")}
-          </div>
-          {requiredFields.length > 0 && (
-            <div className="mt-1 text-[11px] text-ink-faint">
-              {str("users_admin.bulk_csv_must_include", { fields: requiredFields.map((f) => f.shortname).join(", ") })}
-            </div>
-          )}
-          {atLimit ? (
-            <div className="mt-2.5 text-[11.5px] text-danger">{str("users_admin.bulk_csv_blocked")}</div>
+          {bulkInvite.isPending ? (
+            // Replaces the whole drop-zone (not just the button text) while
+            // the request is in flight — a bulk file can take a real few
+            // seconds to process, and the button-label-only version before
+            // this read as the page having silently done nothing.
+            <>
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+              <div className="mt-2.5 text-[13px] font-medium text-ink">{str("users_admin.bulk_csv_uploading_title")}</div>
+              <div className="mt-1 text-xs text-ink-faint">{str("users_admin.bulk_csv_uploading_hint")}</div>
+            </>
           ) : (
             <>
-              <button onClick={() => fileInputRef.current?.click()} className="mt-2.5 text-xs font-medium text-primary">
-                {bulkInvite.isPending ? str("users_admin.uploading") : str("users_admin.choose_csv")}
-              </button>
-              <button
-                onClick={async () => {
-                  // Org fields can be added/removed at any time, so pull
-                  // the latest list right before building the file
-                  // instead of trusting whatever happened to be cached —
-                  // a stale template missing a newly-required column is
-                  // exactly the "mandatory field nahi bana" bug this is
-                  // meant to prevent.
-                  const fresh = await refetchProfileFields();
-                  downloadCsvTemplate(fresh.data ?? profileFields ?? []);
-                }}
-                disabled={fieldsLoading}
-                className="mt-1 text-[11px] text-ink-faint underline disabled:opacity-50"
-              >
-                {str("users_admin.download_template")}
-              </button>
-              <input ref={fileInputRef} type="file" accept=".csv" onChange={onCsvSelected} className="hidden" />
+              <Upload className="h-5 w-5 text-ink-faint" />
+              <div className="mt-2.5 text-[13px] text-ink">{str("users_admin.bulk_csv_drop")}</div>
+              <div className="mt-1 text-xs text-ink-faint">
+                {str("users_admin.bulk_csv_auto_assign")}
+                {domainRestricted ? str("users_admin.bulk_csv_rows_skipped_suffix", { domains: org!.allowed_domains.map((d) => "@" + d).join("/") }) : ""}
+              </div>
+              <div className="mt-1 text-[11px] text-ink-faint">
+                {str("users_admin.bulk_csv_required_cols")}
+              </div>
+              {requiredFields.length > 0 && (
+                <div className="mt-1 text-[11px] text-ink-faint">
+                  {str("users_admin.bulk_csv_must_include", { fields: requiredFields.map((f) => f.shortname).join(", ") })}
+                </div>
+              )}
+              {atLimit ? (
+                <div className="mt-2.5 text-[11.5px] text-danger">{str("users_admin.bulk_csv_blocked")}</div>
+              ) : (
+                <>
+                  <button onClick={() => fileInputRef.current?.click()} className="mt-2.5 text-xs font-medium text-primary">
+                    {str("users_admin.choose_csv")}
+                  </button>
+                  <button
+                    onClick={async () => {
+                      // Org fields can be added/removed at any time, so pull
+                      // the latest list right before building the file
+                      // instead of trusting whatever happened to be cached —
+                      // a stale template missing a newly-required column is
+                      // exactly the "mandatory field nahi bana" bug this is
+                      // meant to prevent.
+                      const fresh = await refetchProfileFields();
+                      downloadCsvTemplate(fresh.data ?? profileFields ?? []);
+                    }}
+                    disabled={fieldsLoading}
+                    className="mt-1 text-[11px] text-ink-faint underline disabled:opacity-50"
+                  >
+                    {str("users_admin.download_template")}
+                  </button>
+                  <input ref={fileInputRef} type="file" accept=".csv" onChange={onCsvSelected} className="hidden" />
+                </>
+              )}
             </>
           )}
           {bulkResult && (

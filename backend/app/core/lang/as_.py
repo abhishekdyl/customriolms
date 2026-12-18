@@ -1036,4 +1036,12 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_email_sent_hint": "এই ইম্পৰ্টৰ এটা সাৰাংশ আপোনাক ইমেইল কৰা হৈছে।",
     "course.bulk_enrol_enrolled_heading": "{count} তালিকাভুক্ত হ'ল",
     "course.bulk_enrol_teacher_tag": "টিচাৰ",
+    "users_admin.bulk_csv_uploading_title": "আপলোড হৈ আছে আৰু একাউণ্ট তৈয়াৰ হৈ আছে…",
+    "users_admin.bulk_csv_uploading_hint": "ডাঙৰ ফাইলৰ বাবে ইয়াত অলপ সময় লাগিব পাৰে — এই টেবখন বন্ধ নকৰিব।",
+    "course.assign_modal_remove_user": "{name} আঁতৰাওক",
+    "course.assign_modal_search_placeholder": "নাম বা ইমেইলৰ দ্বাৰা বিচাৰক…",
+    "course.assign_modal_no_search_matches": "কোনো মিল থকা শিক্ষাৰ্থী নাই।",
+    "course.assign_modal_role_label": "ভূমিকা বৰাদ্দ কৰক",
+    "course.assign_modal_role_learner": "শিক্ষাৰ্থী",
+    "course.assign_modal_role_teacher": "টিচাৰ",
 }

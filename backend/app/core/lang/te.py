@@ -1035,4 +1035,12 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_email_sent_hint": "ఈ ఇంపోర్ట్ యొక్క సారాంశం మీకు ఇమెయిల్ చేయబడింది.",
     "course.bulk_enrol_enrolled_heading": "{count} నమోదయ్యారు",
     "course.bulk_enrol_teacher_tag": "టీచర్",
+    "users_admin.bulk_csv_uploading_title": "అప్‌లోడ్ చేసి ఖాతాలు సృష్టిస్తోంది…",
+    "users_admin.bulk_csv_uploading_hint": "పెద్ద ఫైల్ కోసం ఇది కొంత సమయం పట్టవచ్చు — ఈ ట్యాబ్‌ను మూసివేయవద్దు.",
+    "course.assign_modal_remove_user": "{name}ని తొలగించండి",
+    "course.assign_modal_search_placeholder": "పేరు లేదా ఇమెయిల్ ద్వారా వెతకండి…",
+    "course.assign_modal_no_search_matches": "సరిపోలే లర్నర్లు లేరు.",
+    "course.assign_modal_role_label": "పాత్రను కేటాయించండి",
+    "course.assign_modal_role_learner": "లర్నర్",
+    "course.assign_modal_role_teacher": "టీచర్",
 }

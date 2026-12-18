@@ -1035,4 +1035,12 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_email_sent_hint": "ഈ ഇമ്പോർട്ടിന്റെ ഒരു സംഗ്രഹം നിങ്ങൾക്ക് ഇമെയിൽ ചെയ്തിട്ടുണ്ട്.",
     "course.bulk_enrol_enrolled_heading": "{count} എൻറോൾ ചെയ്തു",
     "course.bulk_enrol_teacher_tag": "ടീച്ചർ",
+    "users_admin.bulk_csv_uploading_title": "അപ്‌ലോഡ് ചെയ്ത് അക്കൗണ്ടുകൾ സൃഷ്ടിക്കുന്നു…",
+    "users_admin.bulk_csv_uploading_hint": "വലിയ ഫയലിന് ഇത് കുറച്ച് സമയമെടുത്തേക്കാം — ഈ ടാബ് അടയ്ക്കരുത്.",
+    "course.assign_modal_remove_user": "{name} നീക്കം ചെയ്യുക",
+    "course.assign_modal_search_placeholder": "പേര് അല്ലെങ്കിൽ ഇമെയിൽ ഉപയോഗിച്ച് തിരയുക…",
+    "course.assign_modal_no_search_matches": "പൊരുത്തപ്പെടുന്ന പഠിതാക്കളില്ല.",
+    "course.assign_modal_role_label": "റോൾ അസൈൻ ചെയ്യുക",
+    "course.assign_modal_role_learner": "പഠിതാവ്",
+    "course.assign_modal_role_teacher": "ടീച്ചർ",
 }

@@ -1052,4 +1052,12 @@ STRINGS: dict[str, str] = {
     "course.bulk_enrol_email_sent_hint": "இந்த இம்போர்ட்டின் சுருக்கம் உங்களுக்கு மின்னஞ்சல் செய்யப்பட்டுள்ளது.",
     "course.bulk_enrol_enrolled_heading": "{count} பதிவு செய்யப்பட்டனர்",
     "course.bulk_enrol_teacher_tag": "டீச்சர்",
+    "users_admin.bulk_csv_uploading_title": "பதிவேற்றி கணக்குகளை உருவாக்குகிறது…",
+    "users_admin.bulk_csv_uploading_hint": "பெரிய கோப்புக்கு இது சிறிது நேரம் எடுக்கலாம் — இந்த டேபை மூடாதீர்கள்.",
+    "course.assign_modal_remove_user": "{name}-ஐ அகற்று",
+    "course.assign_modal_search_placeholder": "பெயர் அல்லது மின்னஞ்சல் மூலம் தேடுங்கள்…",
+    "course.assign_modal_no_search_matches": "பொருந்தும் கற்பவர்கள் இல்லை.",
+    "course.assign_modal_role_label": "பங்கை ஒதுக்கு",
+    "course.assign_modal_role_learner": "கற்பவர்",
+    "course.assign_modal_role_teacher": "டீச்சர்",
 }
