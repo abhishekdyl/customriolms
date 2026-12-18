@@ -183,7 +183,13 @@ UI_STRINGS: list[UIString] = [
     UIString("course.date_rule_note", "Course management", "The open date can't be in the past, and a close date (if set) must be later than it."),
     UIString("course.due_date_hint", "Course management", "Click a due date to set a personal one for that learner · * = personal override"),
     UIString("course.notify_whatsapp_button", "Course management", "Notify via WhatsApp"),
-    UIString("course.assign_teams_button", "Course management", "Assign ({count} teams)"),
+    # The Participants tab's action row collapsed Bulk enrol/Bulk
+    # unenrol/Assign into one "Enroll user/team" dropdown — this key is
+    # now that dropdown's own trigger button (it used to be the
+    # standalone Assign button, with a "({count} teams)" suffix that's
+    # gone now there's no per-button count to show).
+    UIString("course.assign_teams_button", "Course management", "Enroll user/team"),
+    UIString("course.assign_menu_item", "Course management", "Assign team/user"),
     UIString("course.no_one_enrolled", "Course management", "No one's enrolled yet — assign a team or a learner above."),
     UIString("course.via_team_fallback", "Course management", "via team"),
     UIString("course.via_org_admin", "Course management", "Org Admin"),
@@ -420,7 +426,11 @@ UI_STRINGS: list[UIString] = [
     UIString("course.tab_groups", "Course management", "Groups"),
     # Bulk enrolment via CSV (components/shell/courses/bulk-enrol-csv-modal.tsx)
     # — Moodle-style column mapping, matches EXISTING org users only.
-    UIString("course.bulk_enrol_button", "Course management", "Bulk enrol via CSV"),
+    # bulk_enrol_button is now a menu item under the "Enroll user/team"
+    # dropdown (course.assign_teams_button), not a standalone button —
+    # bulk_enrol_title stays "Bulk enrol via CSV" as the dialog's own
+    # heading, which still describes what the dialog does.
+    UIString("course.bulk_enrol_button", "Course management", "Bulk Enrolment"),
     UIString("course.bulk_enrol_title", "Course management", "Bulk enrol via CSV"),
     UIString("course.bulk_enrol_file_label", "Course management", "File location"),
     UIString("course.bulk_enrol_drop_hint", "Course management", "You can drag and drop a CSV file here to add it."),
@@ -471,7 +481,10 @@ UI_STRINGS: list[UIString] = [
     # need-identifier/email-sent hints, Done/skipped-row text — none of
     # those mention enrolling either way). Only what's specific to
     # REMOVING someone gets its own key here.
-    UIString("course.bulk_unenrol_button", "Course management", "Bulk unenrol via CSV"),
+    # Same change as bulk_enrol_button above — now a dropdown menu item,
+    # not a standalone button; bulk_unenrol_title keeps describing the
+    # dialog itself.
+    UIString("course.bulk_unenrol_button", "Course management", "Bulk Unenrolment"),
     UIString("course.bulk_unenrol_title", "Course management", "Bulk unenrol via CSV"),
     UIString("course.bulk_unenrol_intro_hint", "Course management", "Choose a CSV of people already in your org — after it loads, map each column to Username, Email or Country below. Rows matching a user directly enrolled in this course get removed (along with any group membership/due-date override on this course); everything else is skipped and listed below."),
     UIString("course.bulk_unenrol_submit_button", "Course management", "Unenrol learners"),

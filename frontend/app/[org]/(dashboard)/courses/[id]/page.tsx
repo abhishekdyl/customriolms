@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, Plus, ChevronUp, ChevronDown, Users, Award, Lock, BookOpen, Settings as SettingsIcon,
-  BarChart3, MoreHorizontal, Loader2, ImagePlus, X, History, Eye, MessageCircle, Upload, Ban,
+  BarChart3, MoreHorizontal, Loader2, ImagePlus, X, History, Eye, MessageCircle, Ban,
 } from "lucide-react";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
 import { CourseReviewsAdminPanel } from "@/components/shell/courses/course-reviews-admin";
@@ -174,6 +174,11 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
   const [assigning, setAssigning] = useState(false);
   const [bulkEnrolling, setBulkEnrolling] = useState(false);
   const [bulkUnenrolling, setBulkUnenrolling] = useState(false);
+  // The Participants tab's "Enroll user/team" dropdown — collapses what
+  // used to be 3 separate buttons (Assign, Bulk enrol, Bulk unenrol)
+  // into one trigger + menu, same click-outside-to-close pattern as the
+  // tab bar's own "More" dropdown above.
+  const [enrollMenuOpen, setEnrollMenuOpen] = useState(false);
   const [suspendingFor, setSuspendingFor] = useState<{ userId: string; name: string } | null>(null);
   const [notifying, setNotifying] = useState(false);
   const previewNotify = usePreviewCourseLaunch(id);
@@ -798,15 +803,37 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                   <MessageCircle className="h-3.5 w-3.5" /> {str("course.notify_whatsapp_button")}
                 </Button>
               )}
-              <Button size="sm" variant="secondary" onClick={() => setBulkEnrolling(true)}>
-                <Upload className="h-3.5 w-3.5" /> {str("course.bulk_enrol_button")}
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => setBulkUnenrolling(true)}>
-                <Upload className="h-3.5 w-3.5" /> {str("course.bulk_unenrol_button")}
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => setAssigning(true)}>
-                <Users className="h-3.5 w-3.5" /> {str("course.assign_teams_button", { count: course.assigned_team_count })}
-              </Button>
+              <div className="relative">
+                <Button size="sm" variant="secondary" onClick={() => setEnrollMenuOpen((v) => !v)}>
+                  <Users className="h-3.5 w-3.5" /> {str("course.assign_teams_button")}
+                  <ChevronDown className={cn("h-3 w-3 transition-transform", enrollMenuOpen && "rotate-180")} />
+                </Button>
+                {enrollMenuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-10" onClick={() => setEnrollMenuOpen(false)} />
+                    <div className="absolute right-0 top-full z-20 mt-1 w-56 rounded-lg border border-line bg-surface py-1 shadow-md">
+                      <button
+                        onClick={() => { setAssigning(true); setEnrollMenuOpen(false); }}
+                        className="block w-full px-3 py-2 text-left text-[12.5px] text-ink-soft hover:bg-line-soft"
+                      >
+                        {str("course.assign_menu_item")}
+                      </button>
+                      <button
+                        onClick={() => { setBulkEnrolling(true); setEnrollMenuOpen(false); }}
+                        className="block w-full px-3 py-2 text-left text-[12.5px] text-ink-soft hover:bg-line-soft"
+                      >
+                        {str("course.bulk_enrol_button")}
+                      </button>
+                      <button
+                        onClick={() => { setBulkUnenrolling(true); setEnrollMenuOpen(false); }}
+                        className="block w-full px-3 py-2 text-left text-[12.5px] text-ink-soft hover:bg-line-soft"
+                      >
+                        {str("course.bulk_unenrol_button")}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
           {enrolledLoading && <p className="text-xs text-ink-faint">{str("common.loading")}</p>}
