@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { Check, ChevronDown, Upload } from "lucide-react";
+import { Check, ChevronDown, Plus, Upload, X } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,6 +45,14 @@ const FIELD_OPTIONS: { value: BulkEnrolColumnField; labelKey: string }[] = [
  * fixed header names — see course_service.bulk_enrol_from_csv for what
  * happens server-side (matches EXISTING org users only, never creates
  * an account).
+ *
+ * Mapping comes first in this form, and isn't gated behind picking a
+ * file — an admin who already knows their CSV's shape can set Column 1
+ * = Username, Column 2 = Role, etc. (addColumn/removeColumn) before
+ * ever touching the drop-zone below. Picking a file still runs
+ * detectColumns to read its real column count and reconcile it against
+ * whatever's already mapped (index-preserving merge), so uploading
+ * first with no setup still works exactly as it always has.
  */
 export function BulkEnrolCsvModal({ courseId, onClose }: { courseId: string; onClose: () => void }) {
   const str = useStr();
@@ -57,8 +65,16 @@ export function BulkEnrolCsvModal({ courseId, onClose }: { courseId: string; onC
   const [separator, setSeparator] = useState(",");
   const [encoding, setEncoding] = useState("utf-8");
   const [enclosure, setEnclosure] = useState('"');
-  const [columnCount, setColumnCount] = useState(0);
-  const [mapping, setMapping] = useState<BulkEnrolColumnField[]>([]);
+  // Starts with one column, mappable before any file is even chosen —
+  // an admin who already knows their CSV's shape can set up Column 1 =
+  // Username, Column 2 = Role, etc. first via addColumn/removeColumn
+  // below, then upload a matching file. Picking a file still
+  // auto-detects the real column count via detectColumns and reconciles
+  // it against whatever's already set (same index-preserving merge as
+  // before) — so this also keeps working exactly as before for an admin
+  // who just uploads a file first without configuring anything.
+  const [columnCount, setColumnCount] = useState(1);
+  const [mapping, setMapping] = useState<BulkEnrolColumnField[]>(["none"]);
   const [mappingsOpen, setMappingsOpen] = useState(true);
   const [result, setResult] = useState<BulkEnrolResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -110,6 +126,15 @@ export function BulkEnrolCsvModal({ courseId, onClose }: { courseId: string; onC
 
   const setColumnMapping = (index: number, field: BulkEnrolColumnField) =>
     setMapping((prev) => prev.map((m, i) => (i === index ? field : m)));
+
+  const addColumn = () => {
+    setColumnCount((c) => c + 1);
+    setMapping((prev) => [...prev, "none"]);
+  };
+  const removeColumn = (index: number) => {
+    setColumnCount((c) => Math.max(1, c - 1));
+    setMapping((prev) => prev.filter((_, i) => i !== index));
+  };
 
   const hasIdentifierColumn = mapping.includes("username") || mapping.includes("email");
   const canSubmit = !!file && hasIdentifierColumn && !bulkEnrol.isPending;
@@ -211,6 +236,63 @@ export function BulkEnrolCsvModal({ courseId, onClose }: { courseId: string; onC
             </div>
           ) : (
             <>
+              <div className="mb-4 overflow-hidden rounded-lg border border-line">
+                <button
+                  onClick={() => setMappingsOpen((v) => !v)}
+                  className="flex w-full items-center justify-between bg-line-soft px-3 py-2.5 text-[12.5px] font-semibold text-ink"
+                >
+                  {str("course.bulk_enrol_mappings_heading")}
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${mappingsOpen ? "rotate-180" : ""}`} />
+                </button>
+                {mappingsOpen && (
+                  <div className="flex flex-col gap-3 p-3">
+                    <p className="text-[11px] text-ink-faint">{str("course.bulk_enrol_mappings_hint")}</p>
+                    {mapping.map((field, i) => (
+                      <div key={i} className="flex items-center justify-between gap-2">
+                        <Label className="text-[11.5px] text-ink-soft">
+                          {str("course.bulk_enrol_column_label", { n: i + 1 })}
+                        </Label>
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            value={field}
+                            onChange={(e) => setColumnMapping(i, e.target.value as BulkEnrolColumnField)}
+                            className="w-44 rounded-md border border-line px-2.5 py-1.5 text-sm"
+                          >
+                            {FIELD_OPTIONS.map((o) => <option key={o.value} value={o.value}>{str(o.labelKey)}</option>)}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => removeColumn(i)}
+                            disabled={columnCount <= 1}
+                            className="rounded-md p-1 text-ink-faint hover:text-danger disabled:pointer-events-none disabled:opacity-30"
+                            title={str("course.bulk_enrol_remove_column_tooltip")}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={addColumn}
+                      className="flex items-center gap-1 self-start text-[12px] font-medium text-primary"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> {str("course.bulk_enrol_add_column_button")}
+                    </button>
+                    {!hasIdentifierColumn && (
+                      <p className="text-[11px] text-danger">{str("course.bulk_enrol_need_identifier_hint")}</p>
+                    )}
+                    {mapping.includes("group") && (
+                      <p className="text-[11px] text-ink-faint">
+                        {(existingGroups?.length ?? 0) > 0
+                          ? str("course.bulk_enrol_group_hint", { names: existingGroups!.map((g) => g.name).join(", ") })
+                          : str("course.bulk_enrol_no_groups_hint")}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <Label className="mb-1 block text-[11.5px] text-ink-soft">
                 {str("course.bulk_enrol_file_label")} <span className="text-danger">*</span>
               </Label>
@@ -261,46 +343,6 @@ export function BulkEnrolCsvModal({ courseId, onClose }: { courseId: string; onC
                 <Label className="mb-1 block text-[11.5px] text-ink-soft">{str("course.bulk_enrol_enclosure_label")}</Label>
                 <Input value={enclosure} onChange={(e) => setEnclosure(e.target.value)} maxLength={1} className="w-20" />
               </div>
-
-              {columnCount > 0 && (
-                <div className="mb-4 overflow-hidden rounded-lg border border-line">
-                  <button
-                    onClick={() => setMappingsOpen((v) => !v)}
-                    className="flex w-full items-center justify-between bg-line-soft px-3 py-2.5 text-[12.5px] font-semibold text-ink"
-                  >
-                    {str("course.bulk_enrol_mappings_heading")}
-                    <ChevronDown className={`h-3.5 w-3.5 transition-transform ${mappingsOpen ? "rotate-180" : ""}`} />
-                  </button>
-                  {mappingsOpen && (
-                    <div className="flex flex-col gap-3 p-3">
-                      {mapping.map((field, i) => (
-                        <div key={i} className="flex items-center justify-between gap-3">
-                          <Label className="text-[11.5px] text-ink-soft">
-                            {str("course.bulk_enrol_column_label", { n: i + 1 })}
-                          </Label>
-                          <select
-                            value={field}
-                            onChange={(e) => setColumnMapping(i, e.target.value as BulkEnrolColumnField)}
-                            className="w-44 rounded-md border border-line px-2.5 py-1.5 text-sm"
-                          >
-                            {FIELD_OPTIONS.map((o) => <option key={o.value} value={o.value}>{str(o.labelKey)}</option>)}
-                          </select>
-                        </div>
-                      ))}
-                      {!hasIdentifierColumn && (
-                        <p className="text-[11px] text-danger">{str("course.bulk_enrol_need_identifier_hint")}</p>
-                      )}
-                      {mapping.includes("group") && (
-                        <p className="text-[11px] text-ink-faint">
-                          {(existingGroups?.length ?? 0) > 0
-                            ? str("course.bulk_enrol_group_hint", { names: existingGroups!.map((g) => g.name).join(", ") })
-                            : str("course.bulk_enrol_no_groups_hint")}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
 
               {error && <p className="mb-3 text-[11.5px] text-danger">{error}</p>}
 
