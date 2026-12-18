@@ -424,12 +424,44 @@ class EnrolledLearnerOut(BaseModel):
     # to, by name — just for display on the Participants list; membership
     # itself is only ever edited through the group endpoints below.
     group_names: list[str] = []
+    # True when there's a CourseSuspension row covering right now for
+    # this (course, user) — see course_service.is_suspended_now. Everyone
+    # defaults to False/Active; suspending is a separate action, not part
+    # of enrolling/assigning.
+    suspended: bool = False
 
 
 class ParticipantRoleUpdate(BaseModel):
     """Promotes/demotes one participant between "teacher" and "learner"
     on a course — see course_service.set_participant_role."""
     as_role: Literal["learner", "teacher"]
+
+
+class CourseSuspensionIn(BaseModel):
+    """Suspends one participant (any role) from this one course for a
+    period — see CourseSuspension's docstring and
+    course_service.suspend_participant. suspended_from defaults to now
+    if not given; suspended_until left null means indefinite, until
+    someone ends it."""
+    suspended_from: datetime | None = None
+    suspended_until: datetime | None = None
+
+
+class CourseSuspensionOut(BaseModel):
+    id: uuid.UUID
+    course_id: uuid.UUID
+    user_id: uuid.UUID
+    suspended_from: datetime
+    suspended_until: datetime | None
+    created_by: uuid.UUID
+    created_by_name: str
+    created_at: datetime
+    # Whether THIS row is the one currently in effect (suspended_from <=
+    # now and (suspended_until is null or suspended_until > now)) — the
+    # history list shows every past row too, each with this computed per
+    # its own dates rather than just "is the user suspended right now"
+    # repeated on every row.
+    active_now: bool
 
 
 class CourseGroupIn(BaseModel):

@@ -398,6 +398,25 @@ export interface EnrolledLearner {
   /** Which of this course's groups (see CourseGroup) this learner belongs
    * to, by name — display only. */
   group_names: string[];
+  /** True when a CourseSuspension row currently covers this (course,
+   * user) — see useCourseSuspensions/useSuspendParticipant. */
+  suspended: boolean;
+}
+
+/** One period a participant was suspended from one course — see backend
+ * CourseSuspension's docstring. A log, not a single toggle: history for
+ * a learner on a course is exactly their list of these rows. */
+export interface CourseSuspension {
+  id: string;
+  course_id: string;
+  user_id: string;
+  suspended_from: string;
+  suspended_until: string | null;
+  created_by: string;
+  created_by_name: string;
+  created_at: string;
+  /** Whether THIS row is the one in effect right now. */
+  active_now: boolean;
 }
 
 /** A course-scoped sub-group of enrolled learners — e.g. "Batch A" —

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, Plus, ChevronUp, ChevronDown, Users, Award, Lock, BookOpen, Settings as SettingsIcon,
-  BarChart3, MoreHorizontal, Loader2, ImagePlus, X, History, Eye, MessageCircle, Upload,
+  BarChart3, MoreHorizontal, Loader2, ImagePlus, X, History, Eye, MessageCircle, Upload, Ban,
 } from "lucide-react";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
 import { CourseReviewsAdminPanel } from "@/components/shell/courses/course-reviews-admin";
@@ -14,7 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   useCourse, useCourses, useAddModule, useUpdateModule, useDeleteModule, useReorderModules, useUpdateCourse,
   useEnrolledLearners, useUploadCourseCoverImage, useRemoveCourseCoverImage, useSetDueOverride, useCourseGroups,
-  useDuplicateCourse, useExportCourse, useSetParticipantRole,
+  useDuplicateCourse, useExportCourse, useSetParticipantRole, useRemoveCourseParticipant,
 } from "@/lib/hooks/use-courses";
 import { useCategories } from "@/lib/hooks/use-categories";
 import { useBadges } from "@/lib/hooks/use-badges";
@@ -28,6 +28,7 @@ import { ActivityPanel } from "@/components/shell/courses/activity-panel";
 import { AssignModal } from "@/components/shell/courses/assign-modal";
 import { BulkEnrolCsvModal } from "@/components/shell/courses/bulk-enrol-csv-modal";
 import { BulkUnenrolCsvModal } from "@/components/shell/courses/bulk-unenrol-csv-modal";
+import { SuspendParticipantModal } from "@/components/shell/courses/suspend-participant-modal";
 import { CourseAnnouncementsAdminPanel } from "@/components/shell/courses/course-announcements-admin";
 import { WhatsAppNotifyModal } from "@/components/shell/notifications/whatsapp-notify-modal";
 import { usePreviewCourseLaunch, useSendCourseLaunch } from "@/lib/hooks/use-notifications";
@@ -154,6 +155,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
   const { data: groups } = useCourseGroups(id);
   const setDueOverride = useSetDueOverride(id);
   const setParticipantRole = useSetParticipantRole(id);
+  const removeParticipant = useRemoveCourseParticipant(id);
   // Staged Teacher/Learner picks, keyed by user_id — the dropdown only
   // edits this draft; nothing is sent to the server until that row's
   // own Save button is clicked, so a role never changes by accident
@@ -172,6 +174,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
   const [assigning, setAssigning] = useState(false);
   const [bulkEnrolling, setBulkEnrolling] = useState(false);
   const [bulkUnenrolling, setBulkUnenrolling] = useState(false);
+  const [suspendingFor, setSuspendingFor] = useState<{ userId: string; name: string } | null>(null);
   const [notifying, setNotifying] = useState(false);
   const previewNotify = usePreviewCourseLaunch(id);
   const sendNotify = useSendCourseLaunch(id);
@@ -874,6 +877,13 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                           {e.as_role === "teacher" ? str("course.role_instructor") : str("course.role_learner")}
                         </span>
                       )}
+                      <span
+                        className={`flex-shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium ${
+                          e.suspended ? "bg-danger-soft text-danger" : "bg-success-soft text-success"
+                        }`}
+                      >
+                        {e.suspended ? str("course.status_suspended") : str("course.status_active")}
+                      </span>
                     </div>
                     <p className="truncate text-[11px] text-ink-faint">
                       {e.email} ·{" "}
@@ -940,6 +950,29 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
                     <span className="text-xs text-ink-soft">{e.progress_pct}%</span>
                     {e.completed && (
                       <span className="rounded-full bg-success-soft px-2 py-0.5 text-[10.5px] text-success">{str("course.done_badge")}</span>
+                    )}
+                    <button
+                      type="button"
+                      title={str("course.suspend_tooltip")}
+                      onClick={() => setSuspendingFor({ userId: e.user_id, name: e.name })}
+                      className="text-ink-faint hover:text-ink-soft"
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                    </button>
+                    {(e.via === "direct" || e.via === "teacher") && (
+                      <button
+                        type="button"
+                        title={str("course.remove_participant_tooltip")}
+                        disabled={removeParticipant.isPending && removeParticipant.variables === e.user_id}
+                        onClick={() => {
+                          if (confirm(str("course.remove_participant_confirm", { name: e.name }))) {
+                            removeParticipant.mutate(e.user_id);
+                          }
+                        }}
+                        className="text-ink-faint hover:text-danger disabled:pointer-events-none disabled:opacity-40"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
                     )}
                   </div>
                 </div>
@@ -1142,6 +1175,12 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
       {assigning && <AssignModal courseId={id} onClose={() => setAssigning(false)} />}
       {bulkEnrolling && <BulkEnrolCsvModal courseId={id} onClose={() => setBulkEnrolling(false)} />}
       {bulkUnenrolling && <BulkUnenrolCsvModal courseId={id} onClose={() => setBulkUnenrolling(false)} />}
+      {suspendingFor && (
+        <SuspendParticipantModal
+          courseId={id} userId={suspendingFor.userId} userName={suspendingFor.name}
+          onClose={() => setSuspendingFor(null)}
+        />
+      )}
       <WhatsAppNotifyModal
         open={notifying}
         onClose={() => setNotifying(false)}

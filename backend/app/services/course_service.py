@@ -14,6 +14,7 @@ from app.models.course import Course
 from app.models.course_due_override import CourseDueOverride
 from app.models.course_enrolment_payment import CourseEnrolmentPayment, CourseEnrolmentPaymentStatus
 from app.models.course_group import CourseGroup
+from app.models.course_suspension import CourseSuspension
 from app.models.module import Module, ModuleQuizQuestion, ModuleType
 from app.models.quiz_attempt import QuizAttempt
 from app.models.skill import Skill
@@ -24,6 +25,7 @@ from app.schemas.course import (
     AttemptOverrideOut, BulkEnrolEnrolledRow, BulkEnrolGroupNotFoundRow, BulkEnrolResult, BulkEnrolSkippedRow, CalendarItemOut, CatalogCourseOut,
     BulkUnenrolRemovedRow, BulkUnenrolResult, BulkUnenrolSkippedRow,
     CourseGroupIn, CourseGroupOut, CourseGroupUpdate, CourseListItem, CourseModuleProgressOut, DueOverrideOut,
+    CourseSuspensionOut,
     EnrolledLearnerOut,
     GradableModuleOut, GradebookOut, GradebookRowOut, LearnerCourseOut, LearnerModuleOut, LearnerModuleProgressOut,
     ModuleCreate, ModuleProgressCellOut, ModuleSummaryOut, ModuleUpdate, MyCourseItem, QuizAttemptOut,
@@ -479,6 +481,84 @@ async def bulk_enrol_from_csv(
     )
 
 
+def _is_removable_participant(course: Course, user: User) -> bool:
+    """Whether this user has something on THIS course that remove/unenrol
+    can actually take away: direct assignment (Course.assigned_user_ids)
+    OR a Teacher entry (Course.teacher_user_ids) — either one is enough,
+    and both get cleared together when they do (see _remove_participants)
+    so "remove" always means "not a participant here anymore", never
+    "still listed, just demoted". A user who's a participant only via
+    their team, or as an Org/Super Admin (see _course_participants), has
+    neither — there's nothing here to remove them from."""
+    return user.id in (course.assigned_user_ids or []) or user.id in (course.teacher_user_ids or [])
+
+
+def _is_current_participant(course: Course, user: User) -> bool:
+    """Whether this user shows up on the Participants list at all right
+    now — direct/team assignment, this course's own Teacher, or an
+    Org/Super Admin (see _course_participants) — used to stop Suspend
+    being pointed at someone with no relationship to this course. Wider
+    than _is_removable_participant on purpose: suspending (reversible,
+    just a temporary access block) makes sense for a team-assigned
+    learner or an Org Admin too, unlike removing them outright."""
+    if _is_removable_participant(course, user):
+        return True
+    assigned_team_ids = set(course.assigned_team_ids or [])
+    if any(t.id in assigned_team_ids for t in user.teams):
+        return True
+    return user.role in (RoleName.ORG_ADMIN, RoleName.SUPER_ADMIN)
+
+
+def _not_removable_reason(course: Course, user: User) -> str:
+    assigned_team_ids = set(course.assigned_team_ids or [])
+    if any(t.id in assigned_team_ids for t in user.teams):
+        return f"{user.full_name} is only enrolled in this course via their team — remove them from the team, or unassign the team from this course, instead"
+    if user.role in (RoleName.ORG_ADMIN, RoleName.SUPER_ADMIN):
+        return f"{user.full_name} is an Org/Super Admin — they always have access to every course and can't be removed here"
+    return f"{user.full_name} isn't enrolled in this course"
+
+
+async def _remove_participants(db: AsyncSession, course: Course, user_ids: set[uuid.UUID]) -> None:
+    """Un-assigns every given (already-confirmed-removable, see
+    _is_removable_participant) user id from this course — direct
+    assignment AND Teacher status, whichever they had — and cleans up
+    what they leave behind on this course: their membership in any of
+    this course's own CourseGroups, and their personal
+    CourseDueOverride row, if either exists — both are course-scoped
+    and meaningless once they're not enrolled, same as what happens if
+    that course is ever reasoned about via _effective_due/
+    _course_participants. Commits."""
+    if not user_ids:
+        return
+    course.assigned_user_ids = [uid for uid in (course.assigned_user_ids or []) if uid not in user_ids]
+    course.teacher_user_ids = [uid for uid in (course.teacher_user_ids or []) if uid not in user_ids]
+
+    for group in course.groups or []:
+        if any(uid in user_ids for uid in (group.member_user_ids or [])):
+            group.member_user_ids = [uid for uid in (group.member_user_ids or []) if uid not in user_ids]
+
+    overrides_result = await db.execute(
+        select(CourseDueOverride).where(CourseDueOverride.course_id == course.id, CourseDueOverride.user_id.in_(user_ids))
+    )
+    for override in overrides_result.scalars().all():
+        await db.delete(override)
+
+    await db.commit()
+
+
+async def remove_participant(db: AsyncSession, course: Course, user: User) -> bool:
+    """The Participants list's single-row "Remove" action — unenrols just
+    this one user from this course (see _remove_participants), WITHOUT
+    touching their account anywhere else. Returns False (does nothing)
+    if they're not actually removable here — see
+    _is_removable_participant; the caller decides what to tell the admin
+    in that case."""
+    if not _is_removable_participant(course, user):
+        return False
+    await _remove_participants(db, course, {user.id})
+    return True
+
+
 async def bulk_unenrol_from_csv(
     db: AsyncSession, course: Course, org_id: uuid.UUID, file_bytes: bytes,
     separator: str, encoding: str, enclosure: str, mapping: list[str],
@@ -490,21 +570,13 @@ async def bulk_unenrol_from_csv(
     else gets read from the row (no role/group columns, since there's
     nothing left to set once someone's leaving).
 
-    Only removes DIRECT assignment (Course.assigned_user_ids) — the same
-    thing assign_course/bulk_enrol_from_csv add someone to. A user who's
-    only a participant via their team, as an Org/Super Admin, or as this
-    course's own teacher (see _course_participants) isn't in
-    assigned_user_ids at all, so there's nothing here to remove them
-    from; that row is skipped with a reason rather than silently doing
-    nothing or reaching for a team-unassign/role-change this feature was
-    never asked to do.
-
-    Cleans up what a removed learner leaves behind on THIS course: their
-    membership in any of this course's own CourseGroups, and their
-    personal CourseDueOverride row, if either exists — both are
-    course-scoped and meaningless once they're not enrolled, same as
-    what happens if that course is ever reasoned about via
-    _effective_due/_course_participants.
+    Removes whatever this course's own direct assignment/Teacher status
+    (Course.assigned_user_ids/teacher_user_ids) a row's matched user has
+    — see _is_removable_participant/_remove_participants. A user who's
+    only a participant via their team, or as an Org/Super Admin (see
+    _course_participants), has neither; that row is skipped with a
+    reason rather than silently doing nothing or reaching for a
+    team-unassign this feature was never asked to do.
     """
     if "username" not in mapping and "email" not in mapping:
         raise HTTPException(status_code=400, detail="Map at least one column to Username or Email so rows can be matched to a user")
@@ -539,7 +611,6 @@ async def bulk_unenrol_from_csv(
     by_username = {u.username: u for u in candidates}
     by_email = {u.email.lower(): u for u in candidates}
 
-    directly_assigned = set(course.assigned_user_ids or [])
     removed_user_ids: set[uuid.UUID] = set()
     removed_users_by_id: dict[uuid.UUID, User] = {}
     skipped: list[BulkUnenrolSkippedRow] = []
@@ -564,27 +635,14 @@ async def bulk_unenrol_from_csv(
             skipped.append(BulkUnenrolSkippedRow(row_number=i, reason=f'No user found matching "{username_val or email_val or "(blank)"}" in this org'))
             continue
 
-        if user.id not in directly_assigned:
-            skipped.append(BulkUnenrolSkippedRow(row_number=i, reason=f"{user.full_name} isn't directly enrolled in this course (via a team, or as admin/teacher) — remove them from there instead"))
+        if not _is_removable_participant(course, user):
+            skipped.append(BulkUnenrolSkippedRow(row_number=i, reason=_not_removable_reason(course, user)))
             continue
 
         removed_user_ids.add(user.id)
         removed_users_by_id[user.id] = user
 
-    if removed_user_ids:
-        course.assigned_user_ids = [uid for uid in (course.assigned_user_ids or []) if uid not in removed_user_ids]
-
-        for group in course.groups or []:
-            if any(uid in removed_user_ids for uid in (group.member_user_ids or [])):
-                group.member_user_ids = [uid for uid in (group.member_user_ids or []) if uid not in removed_user_ids]
-
-        overrides_result = await db.execute(
-            select(CourseDueOverride).where(CourseDueOverride.course_id == course.id, CourseDueOverride.user_id.in_(removed_user_ids))
-        )
-        for override in overrides_result.scalars().all():
-            await db.delete(override)
-
-        await db.commit()
+    await _remove_participants(db, course, removed_user_ids)
 
     removed = [
         BulkUnenrolRemovedRow(user_id=uid, name=removed_users_by_id[uid].full_name, email=removed_users_by_id[uid].email)
@@ -838,6 +896,110 @@ async def _due_overrides_map(db: AsyncSession, course_id: uuid.UUID) -> dict[uui
     return {user_id: due_at for user_id, due_at in rows.all()}
 
 
+def _suspension_covers_now(suspended_from: datetime, suspended_until: datetime | None, now: datetime) -> bool:
+    return suspended_from <= now and (suspended_until is None or suspended_until > now)
+
+
+async def _suspended_user_ids_now(db: AsyncSession, course_id: uuid.UUID) -> set[uuid.UUID]:
+    """Every user with a CourseSuspension row covering this exact instant
+    on this course — one batch query for the whole Participants list,
+    same convention as _due_overrides_map above, rather than a
+    per-row is_suspended_now call."""
+    now = datetime.now(timezone.utc)
+    rows = await db.execute(
+        select(CourseSuspension.user_id, CourseSuspension.suspended_from, CourseSuspension.suspended_until)
+        .where(CourseSuspension.course_id == course_id)
+    )
+    return {user_id for user_id, suspended_from, suspended_until in rows.all() if _suspension_covers_now(suspended_from, suspended_until, now)}
+
+
+async def is_suspended_now(db: AsyncSession, course_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Single-user version of _suspended_user_ids_now — the access gate
+    (learn_service.assigned_course_or_404) checks exactly one (course,
+    user) pair per request, so this stays a narrow query rather than
+    pulling the whole course's suspension list."""
+    now = datetime.now(timezone.utc)
+    rows = await db.execute(
+        select(CourseSuspension.suspended_from, CourseSuspension.suspended_until)
+        .where(CourseSuspension.course_id == course_id, CourseSuspension.user_id == user_id)
+    )
+    return any(_suspension_covers_now(suspended_from, suspended_until, now) for suspended_from, suspended_until in rows.all())
+
+
+def _suspension_out(s: CourseSuspension, created_by_name: str, now: datetime) -> CourseSuspensionOut:
+    return CourseSuspensionOut(
+        id=s.id, course_id=s.course_id, user_id=s.user_id,
+        suspended_from=s.suspended_from, suspended_until=s.suspended_until,
+        created_by=s.created_by, created_by_name=created_by_name, created_at=s.created_at,
+        active_now=_suspension_covers_now(s.suspended_from, s.suspended_until, now),
+    )
+
+
+async def suspend_participant(
+    db: AsyncSession, course: Course, user: User, actor: User,
+    suspended_from: datetime | None, suspended_until: datetime | None,
+) -> CourseSuspensionOut:
+    """Suspends one participant (any role shown on the Participants list —
+    see CourseSuspension's docstring on why this isn't limited to the
+    narrower "directly assigned" set remove_participant works with) from
+    this one course, for a period. suspended_from defaults to now;
+    suspended_until=None means indefinite, until end_suspension is
+    called. Always INSERTS a new row — the history this course keeps for
+    this learner is exactly its past CourseSuspension rows, never
+    overwritten."""
+    if not _is_current_participant(course, user):
+        raise HTTPException(status_code=400, detail="This user isn't a participant on this course")
+    now = datetime.now(timezone.utc)
+    effective_from = suspended_from or now
+    if suspended_until is not None and suspended_until <= effective_from:
+        raise HTTPException(status_code=400, detail="The suspension's end date must be after its start date")
+    if await is_suspended_now(db, course.id, user.id):
+        raise HTTPException(status_code=400, detail="This person is already suspended from this course")
+
+    suspension = CourseSuspension(
+        org_id=course.org_id, course_id=course.id, user_id=user.id,
+        suspended_from=effective_from, suspended_until=suspended_until, created_by=actor.id,
+    )
+    db.add(suspension)
+    await db.commit()
+    return _suspension_out(suspension, actor.full_name, now)
+
+
+async def end_suspension(db: AsyncSession, course: Course, user_id: uuid.UUID) -> CourseSuspensionOut | None:
+    """Ends whichever of this (course, user)'s CourseSuspension rows is
+    currently covering now, by setting its suspended_until to this exact
+    moment — the row itself stays, so it still shows in the history as
+    "suspended from X to (when it was ended)" rather than being deleted.
+    Returns None (does nothing) if nobody's currently suspended."""
+    now = datetime.now(timezone.utc)
+    rows = await db.execute(
+        select(CourseSuspension).where(CourseSuspension.course_id == course.id, CourseSuspension.user_id == user_id)
+    )
+    active = next(
+        (s for s in rows.scalars().all() if _suspension_covers_now(s.suspended_from, s.suspended_until, now)), None,
+    )
+    if active is None:
+        return None
+    active.suspended_until = now
+    await db.commit()
+    creator = (await db.execute(select(User).where(User.id == active.created_by))).scalar_one_or_none()
+    return _suspension_out(active, creator.full_name if creator else "", now)
+
+
+async def list_suspensions(db: AsyncSession, course: Course, user_id: uuid.UUID) -> list[CourseSuspensionOut]:
+    """This one learner's full suspension history on this one course,
+    most recent first — see CourseSuspension's docstring on why this is
+    a log rather than a single row."""
+    now = datetime.now(timezone.utc)
+    rows = await db.execute(
+        select(CourseSuspension, User.full_name)
+        .join(User, User.id == CourseSuspension.created_by)
+        .where(CourseSuspension.course_id == course.id, CourseSuspension.user_id == user_id)
+        .order_by(CourseSuspension.suspended_from.desc())
+    )
+    return [_suspension_out(s, creator_name, now) for s, creator_name in rows.all()]
+
+
 def _effective_due(course: Course, overrides: dict[uuid.UUID, datetime], user_id: uuid.UUID) -> tuple[datetime | None, bool]:
     """(due_at, overridden) for one learner on one course. Precedence:
     1. their own CourseDueOverride, if one is set (overridden=True) —
@@ -917,6 +1079,7 @@ async def list_enrolled(db: AsyncSession, course: Course, viewer: User) -> list[
     they manage, by default every team in the org); an Org Admin sees
     everyone."""
     overrides = await _due_overrides_map(db, course.id)
+    suspended_ids = await _suspended_user_ids_now(db, course.id)
     team_ids = visible_team_ids(viewer)
     out: list[EnrolledLearnerOut] = []
     for user, team_name, via, as_role in await _course_participants(db, course):
@@ -930,6 +1093,7 @@ async def list_enrolled(db: AsyncSession, course: Course, viewer: User) -> list[
             user_id=user.id, name=user.full_name, email=user.email, team_name=team_name,
             via=via, progress_pct=pct, completed=pct >= 100,
             due_at=due_at, due_overridden=overridden, group_names=group_names, as_role=as_role,
+            suspended=user.id in suspended_ids,
         ))
     out.sort(key=lambda r: r.name.lower())
     return out

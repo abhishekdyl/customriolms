@@ -4,7 +4,7 @@ import { api } from "@/lib/api-client";
 import type {
   AttemptOverride, AuditLogEntry, BulkEnrolColumnField, BulkEnrolResult, BulkUnenrolColumnField, BulkUnenrolResult,
   CalendarItem, Course, CourseExportFile,
-  CourseGroup, CourseImportResult, CourseListItem, CourseModuleProgress, EnrolledLearner, Gradebook, Module,
+  CourseGroup, CourseImportResult, CourseListItem, CourseModuleProgress, CourseSuspension, EnrolledLearner, Gradebook, Module,
   QuestionInput, QuizAttempt,
 } from "@/lib/types";
 
@@ -336,6 +336,63 @@ export function useSetParticipantRole(courseId: string) {
       qc.invalidateQueries({ queryKey: ["courses", courseId, "enrolled"] });
       qc.invalidateQueries({ queryKey: ["courses", courseId] });
     },
+  });
+}
+
+/** Participants list's single-row "Remove" action — see backend
+ * course_service.remove_participant. Only unenrols from THIS course
+ * (direct assignment and/or Teacher status, whichever the row had);
+ * never deletes the user's account. */
+export function useRemoveCourseParticipant(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) => api.delete(`/api/v1/courses/${courseId}/participants/${userId}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["courses", courseId, "enrolled"] });
+      qc.invalidateQueries({ queryKey: ["courses", courseId] });
+    },
+  });
+}
+
+/** Suspends one Participants-list row (any role) from THIS course for a
+ * period — see backend course_service.suspend_participant. suspendedFrom
+ * defaults to now server-side if omitted; suspendedUntil left undefined
+ * means indefinite, until useUnsuspendCourseParticipant ends it. */
+export function useSuspendCourseParticipant(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, suspendedFrom, suspendedUntil }: { userId: string; suspendedFrom?: string; suspendedUntil?: string | null }) =>
+      api.post<CourseSuspension>(`/api/v1/courses/${courseId}/participants/${userId}/suspend`, {
+        suspended_from: suspendedFrom ?? null, suspended_until: suspendedUntil ?? null,
+      }),
+    onSuccess: (_r, { userId }) => {
+      qc.invalidateQueries({ queryKey: ["courses", courseId, "enrolled"] });
+      qc.invalidateQueries({ queryKey: ["courses", courseId, "participants", userId, "suspensions"] });
+    },
+  });
+}
+
+/** Ends whichever suspension is active right now for this participant on
+ * this course — see backend course_service.end_suspension. The row
+ * stays (for history), just with its end date set to now. */
+export function useUnsuspendCourseParticipant(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) => api.post<CourseSuspension | null>(`/api/v1/courses/${courseId}/participants/${userId}/unsuspend`, {}),
+    onSuccess: (_r, userId) => {
+      qc.invalidateQueries({ queryKey: ["courses", courseId, "enrolled"] });
+      qc.invalidateQueries({ queryKey: ["courses", courseId, "participants", userId, "suspensions"] });
+    },
+  });
+}
+
+/** This one learner's full suspension history on this one course, most
+ * recent first — see backend course_service.list_suspensions. */
+export function useCourseParticipantSuspensions(courseId: string, userId: string | null) {
+  return useQuery({
+    queryKey: ["courses", courseId, "participants", userId, "suspensions"],
+    queryFn: () => api.get<CourseSuspension[]>(`/api/v1/courses/${courseId}/participants/${userId}/suspensions`),
+    enabled: !!courseId && !!userId,
   });
 }
 

@@ -51,7 +51,7 @@ from app.models import (  # noqa: F401
     org, team, team_membership, user, category, course, module, skill, badge,
     certificate, platform_settings, notification, module_progress, quiz_attempt,
     activity, question_bank, attempt_override, watch_progress, scorm_progress,
-    audit_log, course_due_override, course_group, custom_role, org_payment,
+    audit_log, course_due_override, course_group, course_suspension, custom_role, org_payment,
     point_rule, point_level, course_enrolment_payment, course_announcement,
     support_ticket, org_request_stat, app_activity_day, file, live_class,
     course_rating, landing_page,

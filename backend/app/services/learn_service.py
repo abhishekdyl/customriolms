@@ -38,6 +38,13 @@ async def assigned_courses(db: AsyncSession, user: User) -> list[Course]:
 async def assigned_course_or_404(db: AsyncSession, user: User, course_id: uuid.UUID) -> Course:
     for c in await assigned_courses(db, user):
         if c.id == course_id:
+            # Local import — course_service imports this module (as
+            # progress_svc) at the top level, so importing it back up
+            # there would be circular; this one call site is the only
+            # place this module needs it.
+            from app.services.course_service import is_suspended_now
+            if await is_suspended_now(db, course_id, user.id):
+                raise HTTPException(status_code=403, detail="You've been temporarily suspended from this course")
             return c
     raise HTTPException(status_code=404, detail="Course not found")
 

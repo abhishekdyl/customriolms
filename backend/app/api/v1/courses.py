@@ -38,7 +38,7 @@ from app.schemas.course import (
     AttemptOverrideOut, AttemptOverrideSet, BulkEnrolResult, BulkUnenrolResult, CalendarItemOut, CatalogCourseOut, CourseAssignRequest,
     CourseCreate, CourseDuplicateRequest, CourseEnrolCheckoutOut, CourseEnrolVerifyOut, CourseEnrolVerifyRequest,
     CourseEnrolmentPaymentOut, CourseGroupIn, CourseGroupOut, CourseGroupUpdate, CourseImportRequest,
-    CourseImportResult, CourseListItem, CourseModuleProgressOut, CourseOut, CourseUpdate, DueOverrideOut,
+    CourseImportResult, CourseListItem, CourseModuleProgressOut, CourseOut, CourseSuspensionIn, CourseSuspensionOut, CourseUpdate, DueOverrideOut,
     DueOverrideSet, EnrolledLearnerOut, GradebookOut, LearnerCourseOut, ModuleCreate, ModuleOut,
     ModuleReorderRequest, ModuleUpdate, MyCourseItem, ParticipantRoleUpdate, QuizAttemptOut, SelfEnrolOut,
 )
@@ -48,12 +48,12 @@ from app.schemas.learn import (
     WatchProgressOut,
 )
 from app.services.course_service import (
-    _assigned_to, _validate_ids_belong_to_org, _would_create_cycle, activate_course_payment, add_module,
+    _assigned_to, _not_removable_reason, _validate_ids_belong_to_org, _would_create_cycle, activate_course_payment, add_module,
     assign_course, bulk_enrol_from_csv, bulk_unenrol_from_csv, can_manage_participant_roles, create_course_group, delete_course_group,
-    get_course_or_404, get_my_course, list_attempt_overrides, list_calendar, list_course_groups, list_courses,
-    list_enrolable_courses, list_enrolled, list_gradebook, list_module_progress, list_my_courses, list_quiz_attempts,
-    remove_module_content, reorder_modules, self_enrol, set_attempt_override, set_due_override, set_participant_role,
-    update_course_group, update_module, upload_module_content, upload_scorm_package,
+    end_suspension, get_course_or_404, get_my_course, list_attempt_overrides, list_calendar, list_course_groups, list_courses,
+    list_enrolable_courses, list_enrolled, list_gradebook, list_module_progress, list_my_courses, list_quiz_attempts, list_suspensions,
+    remove_module_content, remove_participant, reorder_modules, self_enrol, set_attempt_override, set_due_override, set_participant_role,
+    suspend_participant, update_course_group, update_module, upload_module_content, upload_scorm_package,
 )
 from app.services.invoice_service import compose_address, render_invoice_pdf
 from app.services.course_transfer_service import duplicate_course, export_course_snapshot, import_course_snapshot
@@ -914,6 +914,99 @@ async def bulk_unenrol(
             body=_bulk_unenrol_email_body(course.title, result),
         )
     return result
+
+
+@router.delete(
+    "/{course_id}/participants/{user_id}", status_code=204, dependencies=[Depends(require_capability("courses.assign"))],
+)
+async def remove_course_participant(
+    course_id: uuid.UUID, user_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user),
+):
+    """The Participants list's single-row "Remove" action — unenrols just
+    this ONE user from this course (see course_service.remove_participant):
+    their direct assignment and/or Teacher status on this course, whichever
+    they had, plus this course's own group membership/due-date override.
+    Never touches the user's account, any other course, or team
+    membership — a participant only here via their team, or as an
+    Org/Super Admin (see _course_participants), isn't removable this way;
+    see course_service._not_removable_reason for the message in that case."""
+    course = await get_course_or_404(db, course_id, current_user.org_id)
+    if is_team_scoped(current_user) and not course.published:
+        raise HTTPException(status_code=404, detail="Course not found")
+    result = await db.execute(select(User).where(User.id == user_id, User.org_id == current_user.org_id))
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    removed = await remove_participant(db, course, user)
+    if not removed:
+        raise HTTPException(status_code=400, detail=_not_removable_reason(course, user))
+    await audit_log_service.record(
+        db, org_id=current_user.org_id, actor=current_user, action="course.participant_removed",
+        entity_type="course", entity_id=course_id, entity_label=course.title,
+        detail=f"Removed {user.full_name} from this course", course_id=course_id,
+    )
+
+
+@router.post(
+    "/{course_id}/participants/{user_id}/suspend", response_model=CourseSuspensionOut,
+    dependencies=[Depends(require_capability("courses.assign"))],
+)
+async def suspend_course_participant(
+    course_id: uuid.UUID, user_id: uuid.UUID, body: CourseSuspensionIn,
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user),
+):
+    """Suspends one participant (any role on the Participants list) from
+    THIS course for a period — see course_service.suspend_participant.
+    Doesn't remove them, doesn't touch any other course — while a
+    suspension covers "now", learn_service.assigned_course_or_404 blocks
+    them from this course's content; everything about it (who, when,
+    for how long) is kept as history (course_service.CourseSuspension),
+    never overwritten."""
+    course = await get_course_or_404(db, course_id, current_user.org_id)
+    result = await db.execute(select(User).where(User.id == user_id, User.org_id == current_user.org_id))
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    suspension = await suspend_participant(db, course, user, current_user, body.suspended_from, body.suspended_until)
+    await audit_log_service.record(
+        db, org_id=current_user.org_id, actor=current_user, action="course.participant_suspended",
+        entity_type="course", entity_id=course_id, entity_label=course.title,
+        detail=f"Suspended user {user_id} from this course from {suspension.suspended_from}"
+               + (f" to {suspension.suspended_until}" if suspension.suspended_until else " (indefinitely)"),
+        course_id=course_id,
+    )
+    return suspension
+
+
+@router.post(
+    "/{course_id}/participants/{user_id}/unsuspend", response_model=CourseSuspensionOut | None,
+    dependencies=[Depends(require_capability("courses.assign"))],
+)
+async def unsuspend_course_participant(
+    course_id: uuid.UUID, user_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user),
+):
+    """Ends whichever of this user's suspensions on this course is active
+    right now (see course_service.end_suspension) — the row stays, just
+    with its suspended_until set to now, so the history still shows
+    exactly when it ran. Returns null if nobody's currently suspended."""
+    course = await get_course_or_404(db, course_id, current_user.org_id)
+    return await end_suspension(db, course, user_id)
+
+
+@router.get(
+    "/{course_id}/participants/{user_id}/suspensions", response_model=list[CourseSuspensionOut],
+    dependencies=[Depends(require_capability("courses.assign"))],
+)
+async def course_participant_suspensions(
+    course_id: uuid.UUID, user_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user),
+):
+    """This one learner's full suspension history on this one course,
+    most recent first — see course_service.list_suspensions."""
+    course = await get_course_or_404(db, course_id, current_user.org_id)
+    return await list_suspensions(db, course, user_id)
 
 
 @router.patch("/{course_id}/participants/{user_id}/role", status_code=204)
