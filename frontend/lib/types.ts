@@ -173,11 +173,16 @@ export interface BulkInviteResult {
   seat_limited: string[];
 }
 
-export type BulkEnrolColumnField = "none" | "username" | "email" | "country" | "role";
+export type BulkEnrolColumnField = "none" | "username" | "email" | "country" | "role" | "group";
 
 export interface BulkEnrolSkippedRow {
   row_number: number;
   reason: string;
+}
+
+export interface BulkEnrolGroupNotFoundRow {
+  row_number: number;
+  group_name: string;
 }
 
 export interface BulkEnrolEnrolledRow {
@@ -185,14 +190,17 @@ export interface BulkEnrolEnrolledRow {
   name: string;
   email: string;
   promoted_to_teacher: boolean;
+  group_name: string | null;
 }
 
 export interface BulkEnrolResult {
   total_rows: number;
   enrolled_count: number;
   promoted_to_teacher_count: number;
+  grouped_count: number;
   enrolled: BulkEnrolEnrolledRow[];
   skipped: BulkEnrolSkippedRow[];
+  groups_not_found: BulkEnrolGroupNotFoundRow[];
 }
 
 export interface Category {

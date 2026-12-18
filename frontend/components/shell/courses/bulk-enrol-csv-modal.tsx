@@ -9,6 +9,7 @@ import { useBulkEnrolCourseCsv } from "@/lib/hooks/use-courses";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
 import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import type { BulkEnrolColumnField, BulkEnrolResult } from "@/lib/types";
+import { useCourseGroups } from "@/lib/hooks/use-courses";
 
 function useStr() {
   const { data: resolvedStrings } = useResolvedUIStrings();
@@ -34,12 +35,13 @@ const FIELD_OPTIONS: { value: BulkEnrolColumnField; labelKey: string }[] = [
   { value: "email", labelKey: "course.bulk_enrol_field_email" },
   { value: "country", labelKey: "course.bulk_enrol_field_country" },
   { value: "role", labelKey: "course.bulk_enrol_field_role" },
+  { value: "group", labelKey: "course.bulk_enrol_field_group" },
 ];
 
 /**
  * Moodle-style "upload users" bulk course enrolment: a CSV with no
  * header row, where the admin tells us column-by-column what each one
- * means (Username/Email/Country/Role/None) rather than us assuming
+ * means (Username/Email/Country/Role/Group/None) rather than us assuming
  * fixed header names — see course_service.bulk_enrol_from_csv for what
  * happens server-side (matches EXISTING org users only, never creates
  * an account).
@@ -47,6 +49,7 @@ const FIELD_OPTIONS: { value: BulkEnrolColumnField; labelKey: string }[] = [
 export function BulkEnrolCsvModal({ courseId, onClose }: { courseId: string; onClose: () => void }) {
   const str = useStr();
   const bulkEnrol = useBulkEnrolCourseCsv(courseId);
+  const { data: existingGroups } = useCourseGroups(courseId);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [file, setFile] = useState<File | null>(null);
@@ -148,6 +151,11 @@ export function BulkEnrolCsvModal({ courseId, onClose }: { courseId: string; onC
                   {str("course.bulk_enrol_done_teachers", { count: result.promoted_to_teacher_count })}
                 </div>
               )}
+              {result.grouped_count > 0 && (
+                <div className="text-xs text-ink-faint">
+                  {str("course.bulk_enrol_done_grouped", { count: result.grouped_count })}
+                </div>
+              )}
               <div className="mt-1 text-[11px] text-ink-faint">{str("course.bulk_enrol_email_sent_hint")}</div>
               {result.enrolled.length > 0 && (
                 <div className="mt-4 w-full rounded-lg border border-line bg-line-soft/40 p-3 text-left">
@@ -155,11 +163,17 @@ export function BulkEnrolCsvModal({ courseId, onClose }: { courseId: string; onC
                     {str("course.bulk_enrol_enrolled_heading", { count: result.enrolled.length })}
                   </div>
                   <div className="flex max-h-40 flex-col gap-1 overflow-y-auto">
-                    {result.enrolled.map((r) => (
-                      <div key={r.user_id} className="text-[11px] text-ink-faint">
-                        {r.name} &lt;{r.email}&gt;{r.promoted_to_teacher ? ` — ${str("course.bulk_enrol_teacher_tag")}` : ""}
-                      </div>
-                    ))}
+                    {result.enrolled.map((r) => {
+                      const tags = [
+                        r.promoted_to_teacher ? str("course.bulk_enrol_teacher_tag") : null,
+                        r.group_name ? str("course.bulk_enrol_group_tag", { name: r.group_name }) : null,
+                      ].filter(Boolean);
+                      return (
+                        <div key={r.user_id} className="text-[11px] text-ink-faint">
+                          {r.name} &lt;{r.email}&gt;{tags.length > 0 ? ` — ${tags.join(", ")}` : ""}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -172,6 +186,20 @@ export function BulkEnrolCsvModal({ courseId, onClose }: { courseId: string; onC
                     {result.skipped.map((s) => (
                       <div key={s.row_number} className="text-[11px] text-ink-faint">
                         {str("course.bulk_enrol_skipped_row", { row: s.row_number })}: {s.reason}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {result.groups_not_found.length > 0 && (
+                <div className="mt-4 w-full rounded-lg border border-line bg-line-soft/40 p-3 text-left">
+                  <div className="mb-1.5 text-[11.5px] font-medium text-ink-soft">
+                    {str("course.bulk_enrol_groups_not_found_heading", { count: result.groups_not_found.length })}
+                  </div>
+                  <div className="flex max-h-40 flex-col gap-1 overflow-y-auto">
+                    {result.groups_not_found.map((g) => (
+                      <div key={g.row_number} className="text-[11px] text-ink-faint">
+                        {str("course.bulk_enrol_groups_not_found_row", { row: g.row_number, name: g.group_name })}
                       </div>
                     ))}
                   </div>
@@ -261,6 +289,13 @@ export function BulkEnrolCsvModal({ courseId, onClose }: { courseId: string; onC
                       ))}
                       {!hasIdentifierColumn && (
                         <p className="text-[11px] text-danger">{str("course.bulk_enrol_need_identifier_hint")}</p>
+                      )}
+                      {mapping.includes("group") && (
+                        <p className="text-[11px] text-ink-faint">
+                          {(existingGroups?.length ?? 0) > 0
+                            ? str("course.bulk_enrol_group_hint", { names: existingGroups!.map((g) => g.name).join(", ") })
+                            : str("course.bulk_enrol_no_groups_hint")}
+                        </p>
                       )}
                     </div>
                   )}

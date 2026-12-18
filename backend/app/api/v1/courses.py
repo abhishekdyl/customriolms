@@ -772,13 +772,23 @@ def _bulk_enrol_email_body(course_title: str, result: BulkEnrolResult) -> str:
         lines.append("")
         lines.append("Enrolled:")
         for row in result.enrolled:
-            tag = " (made Teacher)" if row.promoted_to_teacher else ""
+            tags = []
+            if row.promoted_to_teacher:
+                tags.append("made Teacher")
+            if row.group_name:
+                tags.append(f'added to group "{row.group_name}"')
+            tag = f" ({', '.join(tags)})" if tags else ""
             lines.append(f"  - {row.name} <{row.email}>{tag}")
     if result.skipped:
         lines.append("")
         lines.append(f"Skipped ({len(result.skipped)}):")
         for row in result.skipped:
             lines.append(f"  - Row {row.row_number}: {row.reason}")
+    if result.groups_not_found:
+        lines.append("")
+        lines.append(f"Group not found ({len(result.groups_not_found)}) — these rows still enrolled, just without a group:")
+        for row in result.groups_not_found:
+            lines.append(f'  - Row {row.row_number}: no group named "{row.group_name}" on this course')
     return "\n".join(lines)
 
 
@@ -798,7 +808,9 @@ async def bulk_enrol(
     """Moodle-style "upload users" — matches each CSV row to an EXISTING
     user in this org (by whichever of username/email the admin mapped a
     column to) and merge-enrols every match into this course; a "role"
-    column can additionally promote a matched row to Teacher. Never
+    column can additionally promote a matched row to Teacher, and a
+    "group" column can additionally add a matched row to one of this
+    course's own existing groups (by name — see CourseGroup). Never
     creates a new account — see course_service.bulk_enrol_from_csv's
     docstring for how it differs from /users/bulk-invite."""
     course = await get_course_or_404(db, course_id, current_user.org_id)

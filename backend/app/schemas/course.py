@@ -335,7 +335,7 @@ class CourseAssignRequest(BaseModel):
 # course_service.bulk_enrol_from_csv) — that's how a row is matched to
 # an EXISTING user in this org; this never creates a new account, only
 # app/services/invite_service.py's bulk-invite does that.
-BulkEnrolColumnField = Literal["none", "username", "email", "country", "role"]
+BulkEnrolColumnField = Literal["none", "username", "email", "country", "role", "group"]
 
 
 class BulkEnrolSkippedRow(BaseModel):
@@ -343,19 +343,33 @@ class BulkEnrolSkippedRow(BaseModel):
     reason: str
 
 
+class BulkEnrolGroupNotFoundRow(BaseModel):
+    """A row whose user matched and got enrolled fine, but whose mapped
+    Group column named a group that doesn't exist on this course yet
+    (see CourseGroup — these aren't auto-created from the CSV, only
+    matched by name against groups the admin already made on the
+    Groups panel). The row's own enrolment/role still went through;
+    only the group membership was skipped."""
+    row_number: int
+    group_name: str
+
+
 class BulkEnrolEnrolledRow(BaseModel):
     user_id: uuid.UUID
     name: str
     email: str
     promoted_to_teacher: bool
+    group_name: str | None = None  # the existing CourseGroup they were added to, if the CSV mapped one and it matched
 
 
 class BulkEnrolResult(BaseModel):
     total_rows: int
     enrolled_count: int
     promoted_to_teacher_count: int
+    grouped_count: int
     enrolled: list[BulkEnrolEnrolledRow]
     skipped: list[BulkEnrolSkippedRow]
+    groups_not_found: list[BulkEnrolGroupNotFoundRow]
 
 
 class EnrolledLearnerOut(BaseModel):

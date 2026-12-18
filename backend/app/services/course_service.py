@@ -21,7 +21,7 @@ from app.models.team import Team
 from app.models.team_membership import TeamMembership
 from app.models.user import RoleName, User
 from app.schemas.course import (
-    AttemptOverrideOut, BulkEnrolEnrolledRow, BulkEnrolResult, BulkEnrolSkippedRow, CalendarItemOut, CatalogCourseOut,
+    AttemptOverrideOut, BulkEnrolEnrolledRow, BulkEnrolGroupNotFoundRow, BulkEnrolResult, BulkEnrolSkippedRow, CalendarItemOut, CatalogCourseOut,
     CourseGroupIn, CourseGroupOut, CourseGroupUpdate, CourseListItem, CourseModuleProgressOut, DueOverrideOut,
     EnrolledLearnerOut,
     GradableModuleOut, GradebookOut, GradebookRowOut, LearnerCourseOut, LearnerModuleOut, LearnerModuleProgressOut,
@@ -353,6 +353,14 @@ async def bulk_enrol_from_csv(
     "country" can be mapped but isn't used for matching or validation —
     it's accepted so the UI can offer the same column choices an admin
     expects from a Moodle-shaped export, with no effect yet.
+
+    A "group" column names one of this course's own existing CourseGroup
+    rows (see that model's docstring) by its exact name, case-insensitive
+    — never auto-created from the CSV, since a group also carries its
+    own due date/module-restriction meaning the admin set up on purpose.
+    A row whose group name doesn't match anything still enrols the user
+    normally; only that row's own group membership is skipped (see
+    BulkEnrolGroupNotFoundRow).
     """
     if "username" not in mapping and "email" not in mapping:
         raise HTTPException(status_code=400, detail="Map at least one column to Username or Email so rows can be matched to a user")
@@ -370,6 +378,7 @@ async def bulk_enrol_from_csv(
     username_col = mapping.index("username") if "username" in mapping else None
     email_col = mapping.index("email") if "email" in mapping else None
     role_col = mapping.index("role") if "role" in mapping else None
+    group_col = mapping.index("group") if "group" in mapping else None
 
     def cell(row: list[str], col: int | None) -> str:
         return row[col].strip() if col is not None and len(row) > col else ""
@@ -390,10 +399,23 @@ async def bulk_enrol_from_csv(
     by_username = {u.username: u for u in candidates}
     by_email = {u.email.lower(): u for u in candidates}
 
+    # Only looked up when the admin actually mapped a Group column —
+    # every other import skips this query entirely.
+    groups_by_name_lower: dict[str, CourseGroup] = {}
+    if group_col is not None:
+        groups_result = await db.execute(select(CourseGroup).where(CourseGroup.course_id == course.id))
+        groups_by_name_lower = {g.name.strip().lower(): g for g in groups_result.scalars().all()}
+
     matched_user_ids: set[uuid.UUID] = set()
     matched_users_by_id: dict[uuid.UUID, User] = {}
     teacher_user_ids: set[uuid.UUID] = set()
     skipped: list[BulkEnrolSkippedRow] = []
+    groups_not_found: list[BulkEnrolGroupNotFoundRow] = []
+    # Which existing group (by id) each matched user ends up in, if any
+    # — collected across all rows so every group's member_user_ids is
+    # updated once at the end, not once per row.
+    user_group_name: dict[uuid.UUID, str] = {}
+    group_member_additions: dict[uuid.UUID, set[uuid.UUID]] = {}
 
     for i, row in enumerate(rows, start=1):
         if not any(c.strip() for c in row):
@@ -420,22 +442,39 @@ async def bulk_enrol_from_csv(
         if role_col is not None and cell(row, role_col).lower() in ("teacher", "instructor"):
             teacher_user_ids.add(user.id)
 
+        group_val = cell(row, group_col)
+        if group_val:
+            group = groups_by_name_lower.get(group_val.lower())
+            if group is None:
+                groups_not_found.append(BulkEnrolGroupNotFoundRow(row_number=i, group_name=group_val))
+            else:
+                user_group_name[user.id] = group.name
+                group_member_additions.setdefault(group.id, set()).add(user.id)
+
     if matched_user_ids:
         await assign_course(db, course, [], list(matched_user_ids))
         for uid in teacher_user_ids:
             await set_participant_role(db, course, uid, "teacher")
 
+    if group_member_additions:
+        groups_by_id = {g.id: g for g in groups_by_name_lower.values()}
+        for group_id, user_ids_to_add in group_member_additions.items():
+            group = groups_by_id[group_id]
+            group.member_user_ids = list(set(group.member_user_ids or []) | user_ids_to_add)
+        await db.commit()
+
     enrolled = [
         BulkEnrolEnrolledRow(
             user_id=uid, name=matched_users_by_id[uid].full_name, email=matched_users_by_id[uid].email,
-            promoted_to_teacher=uid in teacher_user_ids,
+            promoted_to_teacher=uid in teacher_user_ids, group_name=user_group_name.get(uid),
         )
         for uid in matched_user_ids
     ]
 
     return BulkEnrolResult(
         total_rows=len(rows), enrolled_count=len(matched_user_ids),
-        promoted_to_teacher_count=len(teacher_user_ids), enrolled=enrolled, skipped=skipped,
+        promoted_to_teacher_count=len(teacher_user_ids), grouped_count=len(user_group_name),
+        enrolled=enrolled, skipped=skipped, groups_not_found=groups_not_found,
     )
 
 
