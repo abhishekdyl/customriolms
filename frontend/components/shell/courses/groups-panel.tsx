@@ -1,10 +1,10 @@
 "use client";
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import {
   useCourseGroups, useCreateCourseGroup, useUpdateCourseGroup, useDeleteCourseGroup,
 } from "@/lib/hooks/use-courses";
-import { isoToLocal, localToIso } from "@/lib/utils";
+import { cn, isoToLocal, localToIso } from "@/lib/utils";
 import type { CourseGroup, EnrolledLearner } from "@/lib/types";
 import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
 import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
@@ -104,7 +104,11 @@ function GroupCard({
 
 /** Groups/cohorts inside this course — create, rename, pick members, set
  * an optional group-wide due date, delete. Lives in the course's "More"
- * tab, Org Admin only (see courses.py's group routes). */
+ * tab, Org Admin only (see courses.py's group routes). A collapsible
+ * sub-section (chevron toggles open/closed) rather than always-expanded
+ * — same accordion shape as the Org Settings page's own sections. Starts
+ * open so existing behavior doesn't change for anyone who's never
+ * collapsed it. */
 export function GroupsPanel({ courseId, enrolled }: { courseId: string; enrolled: EnrolledLearner[] }) {
   const heading = useUIString("course.groups_heading");
   const str = useStr();
@@ -114,6 +118,7 @@ export function GroupsPanel({ courseId, enrolled }: { courseId: string; enrolled
   const deleteGroup = useDeleteCourseGroup(courseId);
   const [newName, setNewName] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [open, setOpen] = useState(true);
 
   const update = (groupId: string, patch: { name?: string; member_user_ids?: string[]; due_at?: string | null }) => {
     setSavingId(groupId);
@@ -121,52 +126,64 @@ export function GroupsPanel({ courseId, enrolled }: { courseId: string; enrolled
   };
 
   return (
-    <div className="rounded-xl border border-line bg-surface p-4">
-      <p className="mb-1 text-xs font-medium text-ink-faint">{heading}</p>
-      <p className="mb-3 text-[10.5px] text-ink-faint">
-        {str("course.groups_desc")}
-      </p>
-
-      {isLoading && <p className="text-xs text-ink-faint">{str("common.loading")}</p>}
-
-      <div className="mb-3 flex flex-col gap-2">
-        {(groups ?? []).map((g) => (
-          <GroupCard
-            key={g.id}
-            group={g}
-            enrolled={enrolled}
-            saving={savingId === g.id}
-            onUpdate={(patch) => update(g.id, patch)}
-            onDelete={() => { if (confirm(str("course.group_delete_confirm", { name: g.name }))) deleteGroup.mutate(g.id); }}
-          />
-        ))}
-        {groups && groups.length === 0 && (
-          <p className="text-xs text-ink-faint">{str("course.groups_none_yet")}</p>
-        )}
-      </div>
-
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!newName.trim()) return;
-          createGroup.mutate({ name: newName.trim() }, { onSuccess: () => setNewName("") });
-        }}
-        className="flex gap-2"
+    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-2 p-4 text-left"
       >
-        <input
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          placeholder={str("course.group_new_name_placeholder")}
-          className="h-8 flex-1 rounded-md border border-line px-2 text-xs outline-none focus-visible:border-primary"
-        />
-        <button
-          type="submit"
-          disabled={!newName.trim() || createGroup.isPending}
-          className="flex items-center gap-1 rounded-md bg-primary px-3 text-xs font-medium text-white disabled:opacity-40"
-        >
-          <Plus className="h-3.5 w-3.5" /> {str("course.group_add_button")}
-        </button>
-      </form>
+        <span className="text-xs font-medium text-ink-faint">{heading}</span>
+        <ChevronDown size={14} className={cn("flex-shrink-0 text-ink-faint transition-transform", open && "rotate-180")} />
+      </button>
+
+      {open && (
+        <div className="px-4 pb-4">
+          <p className="mb-3 text-[10.5px] text-ink-faint">
+            {str("course.groups_desc")}
+          </p>
+
+          {isLoading && <p className="text-xs text-ink-faint">{str("common.loading")}</p>}
+
+          <div className="mb-3 flex flex-col gap-2">
+            {(groups ?? []).map((g) => (
+              <GroupCard
+                key={g.id}
+                group={g}
+                enrolled={enrolled}
+                saving={savingId === g.id}
+                onUpdate={(patch) => update(g.id, patch)}
+                onDelete={() => { if (confirm(str("course.group_delete_confirm", { name: g.name }))) deleteGroup.mutate(g.id); }}
+              />
+            ))}
+            {groups && groups.length === 0 && (
+              <p className="text-xs text-ink-faint">{str("course.groups_none_yet")}</p>
+            )}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newName.trim()) return;
+              createGroup.mutate({ name: newName.trim() }, { onSuccess: () => setNewName("") });
+            }}
+            className="flex gap-2"
+          >
+            <input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder={str("course.group_new_name_placeholder")}
+              className="h-8 flex-1 rounded-md border border-line px-2 text-xs outline-none focus-visible:border-primary"
+            />
+            <button
+              type="submit"
+              disabled={!newName.trim() || createGroup.isPending}
+              className="flex items-center gap-1 rounded-md bg-primary px-3 text-xs font-medium text-white disabled:opacity-40"
+            >
+              <Plus className="h-3.5 w-3.5" /> {str("course.group_add_button")}
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
