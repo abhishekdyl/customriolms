@@ -1,9 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { Users, BookOpen, ShieldCheck, Sparkles, Bell, Building2, LayoutDashboard, Server, LogOut, Library, History, BarChart3, KeyRound, CreditCard, Video, LifeBuoy, Activity, Globe, ChevronDown } from "lucide-react";
+import { Users, BookOpen, ShieldCheck, Sparkles, Bell, Building2, LayoutDashboard, Server, LogOut, Library, History, BarChart3, KeyRound, CreditCard, Video, LifeBuoy, Activity, Globe, ChevronDown, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useCurrentUser, useLogout } from "@/lib/hooks/use-auth";
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
@@ -128,6 +128,8 @@ const SETTINGS_SUBMENU_LABEL_KEYS: Record<string, string> = {
 // server-side).
 const ORG_ADMIN_ONLY_HREFS = new Set(["/roles", "/billing", "/support"]);
 
+const SIDEBAR_COLLAPSED_KEY = "sidebar_collapsed";
+
 // A Team Lead's /teams and /users pages aren't /dashboard's "My Team"
 // — they're the Org Admin's own org-wide team/user management screens.
 // Even if an Org Admin grants a Team Lead the underlying teams.view/
@@ -183,6 +185,25 @@ export function Sidebar() {
   // independently toggleable by clicking the chevron itself, which
   // doesn't navigate.
   const [expandOverride, setExpandOverride] = useState<Record<string, boolean>>({});
+  // Collapsed (icon-only) vs expanded rail — defaults to expanded
+  // (today's look), same as before this feature existed. Read from
+  // localStorage after mount (not during the initial render) to avoid a
+  // server/client hydration mismatch, same pattern impersonation-banner.tsx
+  // and guest-guard.tsx already use for their own localStorage reads.
+  // Mounted independently in two separate dashboard layouts (org-admin's
+  // and the platform one) — sharing the same key is what keeps the
+  // choice in sync between them without any shared state/store.
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    setCollapsed(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1");
+  }, []);
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
+      return next;
+    });
+  };
   // Super Admin isn't a member of any customer org — they always see the
   // platform's own name. Every other role sees THEIR org's name here,
   // so if an Org Admin renames their org on the Settings page, every
@@ -223,10 +244,13 @@ export function Sidebar() {
       initial={{ x: -20, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       transition={{ duration: 0.2 }}
-      className="flex h-full w-[232px] flex-shrink-0 flex-col bg-rail"
+      className={cn(
+        "flex h-full flex-shrink-0 flex-col overflow-hidden bg-rail transition-[width] duration-200 ease-in-out",
+        collapsed ? "w-[68px]" : "w-[232px]"
+      )}
     >
-      <div className="border-b border-white/10 px-5 pb-5 pt-6">
-        <div className="flex items-center gap-2.5">
+      <div className={cn("border-b border-white/10 pb-5 pt-6", collapsed ? "px-0" : "px-5")}>
+        <div className={cn("flex items-center gap-2.5", collapsed && "justify-center")}>
           {/* Org's own uploaded logo (Org Settings) takes over this
            * badge once set — Super Admin never has one (brandName stays
            * "Riosmart LMS" for that role, see above), so the letter
@@ -240,9 +264,26 @@ export function Sidebar() {
               {brandName.charAt(0).toUpperCase()}
             </div>
           )}
-          <span className="truncate font-head text-[15px] text-white">{brandName}</span>
+          {!collapsed && <span className="truncate font-head text-[15px] text-white">{brandName}</span>}
         </div>
       </div>
+
+      {/* Collapse/expand toggle — own row so it's always reachable
+       * regardless of how long the nav list is. Icon flips meaning
+       * (PanelLeftClose when expanded = "click to collapse", and vice
+       * versa) rather than needing separate copy. */}
+      <button
+        type="button"
+        onClick={toggleCollapsed}
+        title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        className={cn(
+          "flex flex-shrink-0 items-center gap-3 border-b border-white/10 py-2.5 text-white/55 hover:text-white",
+          collapsed ? "justify-center px-0" : "px-5"
+        )}
+      >
+        {collapsed ? <PanelLeftOpen className="h-[17px] w-[17px]" /> : <PanelLeftClose className="h-[17px] w-[17px]" />}
+        {!collapsed && <span className="text-[13px]">Collapse</span>}
+      </button>
 
       {/* min-h-0 is required alongside flex-1 for the overflow-y-auto
        * below to actually scroll instead of pushing the sidebar taller
@@ -253,7 +294,11 @@ export function Sidebar() {
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.15)_transparent]">
         {items.map((item) => {
           const active = pathname.startsWith(item.href);
-          const hasSubItems = !!item.subItems?.length;
+          // While collapsed there's no room for a submenu, and the
+          // chevron has nothing useful to toggle — the parent link
+          // still navigates to item.href either way (e.g. "Org
+          // Settings" → /settings, same as clicking "General" would).
+          const hasSubItems = !collapsed && !!item.subItems?.length;
           // WordPress-admin default: the submenu stays hidden until
           // you're actually on (or under) this item, then expands
           // beneath the parent — but the chevron is its own click
@@ -271,10 +316,14 @@ export function Sidebar() {
               >
                 <Link
                   href={item.href}
-                  className={cn("flex min-w-0 flex-1 items-center gap-3 py-2.5", hasSubItems ? "pl-3" : "px-3")}
+                  title={collapsed ? item.label : undefined}
+                  className={cn(
+                    "flex min-w-0 flex-1 items-center gap-3 py-2.5",
+                    collapsed ? "justify-center px-0" : hasSubItems ? "pl-3" : "px-3"
+                  )}
                 >
                   <item.icon className="h-[17px] w-[17px] flex-shrink-0" />
-                  <span className="truncate">{item.label}</span>
+                  {!collapsed && <span className="truncate">{item.label}</span>}
                 </Link>
                 {hasSubItems && (
                   <button
@@ -315,13 +364,22 @@ export function Sidebar() {
         })}
       </nav>
 
-      <div className="flex items-center gap-2.5 border-t border-white/10 px-5 py-4">
-        <div className="flex h-7 w-7 items-center justify-center rounded-full bg-amber font-head text-[11px] font-bold text-white">
-          {user?.full_name?.split(" ").map((n) => n[0]).join("") || "…"}
-        </div>
-        <Link href={profileHref} className="min-w-0 flex-1" title="Your profile">
-          <div className="truncate text-xs text-white">{user?.full_name || "Loading…"}</div>
-          <div className="text-[11px] text-white/50">{user?.role?.replace("_", " ") || ""}</div>
+      <div
+        className={cn(
+          "flex items-center border-t border-white/10 py-4",
+          collapsed ? "flex-col gap-3 px-0" : "gap-2.5 px-5"
+        )}
+      >
+        <Link href={profileHref} className={cn("flex min-w-0 items-center gap-2.5", collapsed ? "flex-col" : "flex-1")} title="Your profile">
+          <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-amber font-head text-[11px] font-bold text-white">
+            {user?.full_name?.split(" ").map((n) => n[0]).join("") || "…"}
+          </div>
+          {!collapsed && (
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs text-white">{user?.full_name || "Loading…"}</div>
+              <div className="text-[11px] text-white/50">{user?.role?.replace("_", " ") || ""}</div>
+            </div>
+          )}
         </Link>
         <button onClick={logout} title="Log out"><LogOut className="h-4 w-4 text-white/50" /></button>
       </div>
