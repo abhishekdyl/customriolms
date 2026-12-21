@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import type {
   CertDetail, CompleteResult, LeaderRow, LearnCourseDetail, LearnCourseItem, LearnNotification, LearnProfile,
-  LearnProgress, LearnSummary, QuizResult,
+  LearnProgress, LearnReferral, LearnSummary, QuizResult,
 } from "@/lib/learn";
 
 const base = "/api/v1/learn";
@@ -22,6 +22,9 @@ export function useLearnProgress() {
 }
 export function useLearnLeaderboard() {
   return useQuery({ queryKey: ["learn", "leaderboard"], queryFn: () => api.get<LeaderRow[]>(`${base}/leaderboard`) });
+}
+export function useMyReferral() {
+  return useQuery({ queryKey: ["learn", "referral"], queryFn: () => api.get<LearnReferral>(`${base}/referral`) });
 }
 export function useLearnProfile() {
   return useQuery({ queryKey: ["learn", "profile"], queryFn: () => api.get<LearnProfile>(`${base}/profile`) });

@@ -1,10 +1,10 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { Award, ChevronRight, Globe2, Lock, MapPin, Sparkles } from "lucide-react";
+import { Award, ChevronRight, Copy, Gift, Globe2, Lock, MapPin, Sparkles } from "lucide-react";
 import { LearnerPage } from "@/components/learner/shell";
 import { SkillRadar } from "@/components/learner/widgets";
-import { useLearnLeaderboard, useLearnProgress } from "@/lib/hooks/use-learn";
+import { useLearnLeaderboard, useLearnProgress, useMyReferral } from "@/lib/hooks/use-learn";
 import { usePointLevels } from "@/lib/hooks/use-point-levels";
 import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
 import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
@@ -158,6 +158,46 @@ function BadgesBlock({ badges, str }: { badges: { id: string; name: string; crit
 // depends on which language the dropdown's label happens to render in.
 const ALL_TEAMS = "__all_teams__";
 
+function ReferralCard({ str }: { str: ReturnType<typeof useStr> }) {
+  const { data } = useMyReferral();
+  const [copied, setCopied] = useState(false);
+
+  if (!data) return null;
+
+  const copy = () => {
+    navigator.clipboard.writeText(data.code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <div className="p-4 bg-surface border border-line rounded-xl mb-4">
+      <div className="flex items-center gap-1.5 mb-2">
+        <Gift size={14} className="text-primary" />
+        <span className="text-[13px] font-semibold text-ink">{str("learner_progress.referral_title")}</span>
+      </div>
+      <p className="text-[12px] text-ink-faint mb-3">
+        {data.points_per_referral > 0
+          ? str("learner_progress.referral_subtitle", { points: data.points_per_referral })
+          : str("learner_progress.referral_subtitle_no_points")}
+      </p>
+      <div className="flex items-center gap-2 mb-3">
+        <div className="flex-1 rounded-md bg-paper px-3 py-2 font-head text-[14px] tracking-wide text-ink">{data.code}</div>
+        <button
+          type="button" onClick={copy}
+          className="flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-[12px] font-medium text-ink-soft active:opacity-70"
+        >
+          <Copy size={13} /> {copied ? str("learner_progress.referral_copied") : str("learner_progress.referral_copy")}
+        </button>
+      </div>
+      <div className="flex items-center gap-4 text-[11.5px] text-ink-faint">
+        <span>{str("learner_progress.referral_count", { count: data.referral_count })}</span>
+        <span>{str("learner_progress.referral_points_earned", { points: data.points_earned })}</span>
+      </div>
+    </div>
+  );
+}
+
 function LeaderboardTab({ str }: { str: ReturnType<typeof useStr> }) {
   const { data: rows = [], isLoading } = useLearnLeaderboard();
   const { data: levels = [] } = usePointLevels();
@@ -248,6 +288,8 @@ function LeaderboardTab({ str }: { str: ReturnType<typeof useStr> }) {
           )}
         </div>
       )}
+
+      <ReferralCard str={str} />
 
       {isLoading && <div className="text-[12.5px] text-ink-faint">{str("common.loading")}</div>}
       <div className="flex flex-col gap-2">

@@ -778,6 +778,7 @@ export interface Org {
   default_module_points: number;
   default_course_points: number;
   default_perfect_quiz_points: number;
+  referral_points: number;
   user_count: number;
   admin_id: string | null;
   admin_name: string | null;

@@ -34,6 +34,9 @@ export interface LeaderRow {
   // This learner's current tier per the org's configured Levels/Tiers — null/Unranked if nothing covers their total yet.
   tier_name: string | null; tier_color: string | null; tier_image_url: string | null;
 }
+export interface LearnReferral {
+  code: string; points_per_referral: number; referral_count: number; points_earned: number;
+}
 export interface LearnProfile {
   name: string; email: string; team_name: string | null; role: string;
   phone: string | null; job_title: string | null; location: string | null; bio: string | null;

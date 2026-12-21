@@ -1,9 +1,11 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Award, Globe2, MapPin, Settings2 } from "lucide-react";
 import { PageLoader } from "@/components/ui/loading";
+import { Label } from "@/components/ui/label";
 import { useAdminLeaderboard } from "@/lib/hooks/use-point-rules";
 import { usePointLevels } from "@/lib/hooks/use-point-levels";
+import { useMyOrg, useUpdateMyOrg } from "@/lib/hooks/use-orgs";
 import { PointsRulesPanel } from "./points-rules-panel";
 import { LevelsPanel } from "./levels-panel";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
@@ -20,15 +22,56 @@ function useStr() {
 
 const medal: Record<number, string> = { 0: "#FFC542", 1: "#C7CBDB", 2: "#E0A672" };
 
+function ReferralSettingsPanel() {
+  const { data: org } = useMyOrg();
+  const update = useUpdateMyOrg();
+  const [points, setPoints] = useState("0");
+  const str = useStr();
+
+  // Seeded from the fetched org once it loads — same "plain useState,
+  // filled via useEffect" convention used elsewhere in this app to
+  // avoid flashing a stale/default value before the real one arrives.
+  useEffect(() => {
+    if (org) setPoints(String(org.referral_points));
+  }, [org]);
+
+  const dirty = org != null && Number(points || 0) !== org.referral_points;
+
+  const save = () => {
+    const n = Math.max(0, Math.min(100_000, Number(points) || 0));
+    update.mutate({ referral_points: n });
+  };
+
+  return (
+    <div>
+      <p className="text-[12px] text-ink-faint mb-3">{str("recognition.referral_points_hint")}</p>
+      <div className="flex items-center gap-2">
+        <Label className="text-[12.5px] text-ink shrink-0">{str("recognition.referral_points_label")}</Label>
+        <input
+          type="number" min={0} max={100_000} value={points}
+          onChange={(e) => setPoints(e.target.value)}
+          className="w-24 text-[12.5px] border border-line rounded-md px-2 py-1 bg-paper"
+        />
+        <button
+          type="button" onClick={save} disabled={!dirty || update.isPending}
+          className="text-[12px] font-medium text-white bg-primary rounded-md px-3 py-1.5 disabled:opacity-40"
+        >
+          {update.isSuccess && !dirty ? str("recognition.referral_saved") : str("recognition.referral_save")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function SettingsPanel() {
-  // Levels/Tiers is what the admin lands on — Points rules is a step
-  // away via the toggle, since levels is the more frequent edit.
-  const [tab, setTab] = useState<"levels" | "rules">("levels");
+  // Levels/Tiers is what the admin lands on — Points rules and Referral
+  // are a step away via the toggle, since levels is the more frequent edit.
+  const [tab, setTab] = useState<"levels" | "rules" | "referral">("levels");
   const str = useStr();
   return (
     <div className="mb-4 bg-surface border border-line rounded-[10px] p-4">
       <div className="flex items-center gap-1 mb-4 border-b border-line pb-2">
-        {([["levels", str("recognition.levels_tiers")], ["rules", str("recognition.points_rules")]] as const).map(([id, label]) => (
+        {([["levels", str("recognition.levels_tiers")], ["rules", str("recognition.points_rules")], ["referral", str("recognition.referral_tab")]] as const).map(([id, label]) => (
           <button
             key={id} type="button" onClick={() => setTab(id)}
             className={`px-2.5 py-1 rounded-md text-[12px] font-medium ${tab === id ? "bg-primary/10 text-primary" : "text-ink-soft"}`}
@@ -39,6 +82,7 @@ function SettingsPanel() {
       </div>
       {tab === "levels" && <LevelsPanel />}
       {tab === "rules" && <PointsRulesPanel />}
+      {tab === "referral" && <ReferralSettingsPanel />}
     </div>
   );
 }

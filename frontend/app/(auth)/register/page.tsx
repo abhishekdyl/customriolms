@@ -2,7 +2,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Building2, Mail, Lock, AlertCircle, User as UserIcon, Hash, CheckCircle2, XCircle } from "lucide-react";
+import { Building2, Mail, Lock, AlertCircle, User as UserIcon, Hash, CheckCircle2, XCircle, Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,14 +41,19 @@ function RegisterFormWithParams() {
   const params = useSearchParams();
   const initialMode: Mode = params.get("mode") === "user" ? "user" : "org";
   const initialOrgSlug = params.get("org") ?? "";
-  return <RegisterForm initialMode={initialMode} initialOrgSlug={initialOrgSlug} />;
+  // Lets a learner share a link that pre-fills their own referral code
+  // (see referral_service.py) — nobody generates these links from the
+  // UI yet, but the plain input below still lets someone type a code
+  // by hand, so this is a free bonus rather than something this needs.
+  const initialReferralCode = params.get("ref") ?? "";
+  return <RegisterForm initialMode={initialMode} initialOrgSlug={initialOrgSlug} initialReferralCode={initialReferralCode} />;
 }
 
 /** Already logged in-aware wrapper lives in GuestGuard above — this is
  * the actual toggle + form, unchanged otherwise, plus (this session) an
  * optional brand panel mirroring the login page's, off by default since
  * /register has never had one — see Platform Settings' Branding tab. */
-function RegisterForm({ initialMode, initialOrgSlug }: { initialMode: Mode; initialOrgSlug: string }) {
+function RegisterForm({ initialMode, initialOrgSlug, initialReferralCode }: { initialMode: Mode; initialOrgSlug: string; initialReferralCode: string }) {
   const [mode, setMode] = useState<Mode>(initialMode);
   const { data: status } = usePlatformStatus();
   const b = status?.branding;
@@ -78,7 +83,7 @@ function RegisterForm({ initialMode, initialOrgSlug }: { initialMode: Mode; init
         </button>
       </div>
 
-      {mode === "org" ? <OrgRegisterForm /> : <UserRegisterForm initialOrgSlug={initialOrgSlug} />}
+      {mode === "org" ? <OrgRegisterForm /> : <UserRegisterForm initialOrgSlug={initialOrgSlug} initialReferralCode={initialReferralCode} />}
 
       <div className="flex items-center justify-center gap-1.5 pt-6">
         <span className="text-xs text-ink-faint">{b?.register_footer_prompt ?? DEFAULTS.footerPrompt}</span>
@@ -243,10 +248,16 @@ function OrgRegisterForm() {
   );
 }
 
-function UserRegisterForm({ initialOrgSlug }: { initialOrgSlug: string }) {
+function UserRegisterForm({ initialOrgSlug, initialReferralCode }: { initialOrgSlug: string; initialReferralCode: string }) {
   const [orgSlug, setOrgSlug] = useState(initialOrgSlug);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  // Who referred this visitor (see referral_service.py) — optional,
+  // validated against the chosen org on submit by the backend. Placed
+  // last, right before the password fields, same low-emphasis spot a
+  // promo/coupon code usually gets — it's the one field here that
+  // isn't about the visitor themselves.
+  const [referralCode, setReferralCode] = useState(initialReferralCode);
   // Field order below matches what's actually asked for on the form —
   // phone, location, city, country, then this org's own custom fields
   // (if any), then password + confirm password last. Job
@@ -294,6 +305,7 @@ function UserRegisterForm({ initialOrgSlug }: { initialOrgSlug: string }) {
       phone: phone || undefined, location: location || undefined,
       city: city || undefined, country: country || undefined,
       custom_fields: customValues, password,
+      referral_code: referralCode.trim() || undefined,
     });
   };
 
@@ -390,6 +402,15 @@ function UserRegisterForm({ initialOrgSlug }: { initialOrgSlug: string }) {
         </div>
       ))}
       {errors.customFields && <p className="mb-3.5 -mt-2 text-xs text-danger">{errors.customFields}</p>}
+
+      <div className="mb-3.5">
+        <Label className="mb-1.5 block">Referral code <span className="text-ink-faint font-normal">(optional)</span></Label>
+        <div className="relative"><Gift className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
+          <Input
+            className="pl-9" placeholder="Got a code from a colleague?"
+            value={referralCode} onChange={(e) => setReferralCode(e.target.value)}
+          /></div>
+      </div>
 
       <div className="mb-3.5">
         <Label className="mb-1.5 block">Password <span className="text-danger">*</span></Label>

@@ -66,6 +66,7 @@ export function useRegisterUser() {
       phone?: string; job_title?: string; location?: string; city?: string;
       country?: string;
       custom_fields?: Record<string, string | null>;
+      referral_code?: string;
     }) => api.post<{ detail: string }>("/api/v1/auth/register-user", body),
   });
 }
