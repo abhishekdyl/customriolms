@@ -369,6 +369,7 @@ export default function UsersPage() {
   const pageTitle = useUIString("nav.users");
   const createUserHeading = useUIString("users.create_user_heading");
   const qrScanHeading = useUIString("users.qr_scan_heading");
+  const qrInstallHeading = useUIString("users_admin.qr_install_heading");
   const allUsersLabel = useUIString("users.all_users_label");
   const activeLabel = useUIString("users.active_label");
   const str = useStr();
@@ -443,7 +444,19 @@ export default function UsersPage() {
   const seatLimit = org?.user_limit ?? 0;
   const atLimit = seatLimit > 0 && activeCount >= seatLimit;
   const suspendedCount = users?.filter((u) => u.status === "suspended").length ?? 0;
-  const joinUrl = org ? `https://app.riosmartlms.com/join/${org.slug}` : "";
+  // Dynamic origin (not a hardcoded domain) so this works correctly on
+  // whatever this deployment is actually reachable at — a custom
+  // domain in production, or a LAN IP while testing locally.
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  // Prefills the "Register as a user" tab with this org's code already
+  // typed in (see app/(auth)/register/page.tsx's query-param handling) —
+  // was previously a dead link (https://app.riosmartlms.com/join/{slug}
+  // with no matching page anywhere in the app).
+  const joinUrl = org ? `${origin}/register?mode=user&org=${org.slug}` : "";
+  // Not org-scoped — installing the PWA is the same one app for
+  // everyone, see app/install/page.tsx.
+  const installUrl = `${origin}/install`;
+  const [qrMode, setQrMode] = useState<"join" | "install">("join");
 
   // Mirrors the backend's own check (invite_single_user 400s on exactly
   // this) — caught here first so the admin sees which field is missing
@@ -774,24 +787,66 @@ export default function UsersPage() {
 
         {/* QR invite */}
         <div className="flex flex-col items-center rounded-xl border border-line bg-surface p-6 text-center">
-          <div className="mb-3 flex items-center gap-1.5 self-start">
-            <QrCode className="h-3.5 w-3.5 text-primary" />
-            <span className="font-head text-sm text-ink">{qrScanHeading}</span>
+          <div className="mb-3 flex w-full items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <QrCode className="h-3.5 w-3.5 text-primary" />
+              <span className="font-head text-sm text-ink">{qrMode === "join" ? qrScanHeading : qrInstallHeading}</span>
+            </div>
+            {/* Two different QR codes live in one tile rather than a
+             * second grid tile — same compact-UI preference as the
+             * Enroll dropdown elsewhere in this app. */}
+            <div className="flex rounded-md border border-line bg-paper p-0.5">
+              <button
+                type="button"
+                onClick={() => setQrMode("join")}
+                className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${qrMode === "join" ? "bg-primary text-white" : "text-ink-faint hover:text-ink"}`}
+              >
+                {str("users_admin.qr_tab_join")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setQrMode("install")}
+                className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${qrMode === "install" ? "bg-primary text-white" : "text-ink-faint hover:text-ink"}`}
+              >
+                {str("users_admin.qr_tab_install")}
+              </button>
+            </div>
           </div>
-          {joinUrl && <QRCodeSVG value={joinUrl} size={140} />}
-          <div className="mt-3 flex items-center gap-1.5">
-            <Smartphone className="h-3 w-3 text-ink-faint" />
-            <span className="text-[11.5px] text-ink-faint">{str("users_admin.app_install_hint")}</span>
-          </div>
-          <div className="mt-3 flex w-full items-center gap-2 rounded-md bg-paper px-2.5 py-2">
-            <span className="flex-1 truncate text-left text-[11px] text-ink-soft">{joinUrl}</span>
-            <button
-              onClick={() => joinUrl && navigator.clipboard.writeText(joinUrl)}
-              className="flex-shrink-0 text-[11px] font-semibold text-primary"
-            >
-              {str("users_admin.copy")}
-            </button>
-          </div>
+          {qrMode === "join" ? (
+            <>
+              {joinUrl && <QRCodeSVG value={joinUrl} size={140} />}
+              <div className="mt-3 flex items-center gap-1.5">
+                <Smartphone className="h-3 w-3 text-ink-faint" />
+                <span className="text-[11.5px] text-ink-faint">{str("users_admin.join_qr_hint")}</span>
+              </div>
+              <div className="mt-3 flex w-full items-center gap-2 rounded-md bg-paper px-2.5 py-2">
+                <span className="flex-1 truncate text-left text-[11px] text-ink-soft">{joinUrl}</span>
+                <button
+                  onClick={() => joinUrl && navigator.clipboard.writeText(joinUrl)}
+                  className="flex-shrink-0 text-[11px] font-semibold text-primary"
+                >
+                  {str("users_admin.copy")}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <QRCodeSVG value={installUrl} size={140} />
+              <div className="mt-3 flex items-center gap-1.5">
+                <Smartphone className="h-3 w-3 text-ink-faint" />
+                <span className="text-[11.5px] text-ink-faint">{str("users_admin.app_install_hint")}</span>
+              </div>
+              <div className="mt-3 flex w-full items-center gap-2 rounded-md bg-paper px-2.5 py-2">
+                <span className="flex-1 truncate text-left text-[11px] text-ink-soft">{installUrl}</span>
+                <button
+                  onClick={() => navigator.clipboard.writeText(installUrl)}
+                  className="flex-shrink-0 text-[11px] font-semibold text-primary"
+                >
+                  {str("users_admin.copy")}
+                </button>
+              </div>
+            </>
+          )}
           <span className="mt-2 text-[10.5px] text-ink-faint">{str("users_admin.kiosk_hint")}</span>
         </div>
       </div>

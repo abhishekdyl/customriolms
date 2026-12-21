@@ -1,6 +1,7 @@
 "use client";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Building2, Mail, Lock, AlertCircle, User as UserIcon, Hash, CheckCircle2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,17 +24,32 @@ const DEFAULTS = {
 export default function RegisterPage() {
   return (
     <GuestGuard>
-      <RegisterForm />
+      <Suspense fallback={null}>
+        <RegisterFormWithParams />
+      </Suspense>
     </GuestGuard>
   );
+}
+
+/** Reads ?mode=user&org=<slug> (the Users & Access page's "Scan to
+ * join" QR links here, see users/page.tsx's joinUrl) so a visitor who
+ * scans it lands straight on the "Register as a user" tab with their
+ * organisation's code already filled in, instead of the blank default
+ * form. Isolated in its own component because useSearchParams needs a
+ * Suspense boundary — same pattern as login/page.tsx's ResetSuccessBanner. */
+function RegisterFormWithParams() {
+  const params = useSearchParams();
+  const initialMode: Mode = params.get("mode") === "user" ? "user" : "org";
+  const initialOrgSlug = params.get("org") ?? "";
+  return <RegisterForm initialMode={initialMode} initialOrgSlug={initialOrgSlug} />;
 }
 
 /** Already logged in-aware wrapper lives in GuestGuard above — this is
  * the actual toggle + form, unchanged otherwise, plus (this session) an
  * optional brand panel mirroring the login page's, off by default since
  * /register has never had one — see Platform Settings' Branding tab. */
-function RegisterForm() {
-  const [mode, setMode] = useState<Mode>("org");
+function RegisterForm({ initialMode, initialOrgSlug }: { initialMode: Mode; initialOrgSlug: string }) {
+  const [mode, setMode] = useState<Mode>(initialMode);
   const { data: status } = usePlatformStatus();
   const b = status?.branding;
   const panelPosition = usePanelPosition();
@@ -62,7 +78,7 @@ function RegisterForm() {
         </button>
       </div>
 
-      {mode === "org" ? <OrgRegisterForm /> : <UserRegisterForm />}
+      {mode === "org" ? <OrgRegisterForm /> : <UserRegisterForm initialOrgSlug={initialOrgSlug} />}
 
       <div className="flex items-center justify-center gap-1.5 pt-6">
         <span className="text-xs text-ink-faint">{b?.register_footer_prompt ?? DEFAULTS.footerPrompt}</span>
@@ -227,8 +243,8 @@ function OrgRegisterForm() {
   );
 }
 
-function UserRegisterForm() {
-  const [orgSlug, setOrgSlug] = useState("");
+function UserRegisterForm({ initialOrgSlug }: { initialOrgSlug: string }) {
+  const [orgSlug, setOrgSlug] = useState(initialOrgSlug);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   // Field order below matches what's actually asked for on the form —
@@ -309,7 +325,7 @@ function UserRegisterForm() {
       <div className="mb-3.5">
         <Label className="mb-1.5 block">Organisation code <span className="text-danger">*</span></Label>
         <div className="relative"><Hash className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-          <Input className="pl-9" placeholder="solara-industries" value={orgSlug} onChange={(e) => setOrgSlug(e.target.value)} autoFocus /></div>
+          <Input className="pl-9" placeholder="solara-industries" value={orgSlug} onChange={(e) => setOrgSlug(e.target.value)} autoFocus={!initialOrgSlug} /></div>
         {errors.orgSlug && <p className="mt-1 text-xs text-danger">{errors.orgSlug}</p>}
         {!errors.orgSlug && orgSlug.trim().length > 1 && (
           lookup.isLoading ? (
@@ -324,7 +340,7 @@ function UserRegisterForm() {
       <div className="mb-3.5">
         <Label className="mb-1.5 block">Your name <span className="text-danger">*</span></Label>
         <div className="relative"><UserIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-          <Input className="pl-9" placeholder="Rios Sharma" value={name} onChange={(e) => setName(e.target.value)} /></div>
+          <Input className="pl-9" placeholder="Rios Sharma" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!!initialOrgSlug} /></div>
         {errors.name && <p className="mt-1 text-xs text-danger">{errors.name}</p>}
       </div>
       <div className="mb-3.5">

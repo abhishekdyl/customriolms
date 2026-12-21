@@ -1049,6 +1049,13 @@ UI_STRINGS: list[UIString] = [
     UIString("users_admin.app_install_hint", "Users & Access", "Opens the Riosmart app — installs on any phone"),
     UIString("users_admin.copy", "Users & Access", "Copy"),
     UIString("users_admin.kiosk_hint", "Users & Access", "Good for a printed poster at a shift-floor kiosk"),
+    UIString("users_admin.qr_tab_join", "Users & Access", "Join"),
+    UIString("users_admin.qr_tab_install", "Users & Access", "Install app"),
+    UIString("users_admin.qr_install_heading", "Users & Access", "Scan to install"),
+    UIString(
+        "users_admin.join_qr_hint", "Users & Access",
+        "Opens the sign-up form with this organisation already filled in",
+    ),
     UIString("users_admin.selected_count", "Users & Access", "{count} selected"),
     UIString("users_admin.move_to_team_placeholder", "Users & Access", "Move to team…"),
     UIString("users_admin.no_team_unassign", "Users & Access", "No team (unassign)"),
