@@ -42,7 +42,7 @@ export function useLogin() {
 export function useLookupOrg(slug: string) {
   return useQuery({
     queryKey: ["org-lookup", slug],
-    queryFn: () => api.get<{ name: string; slug: string; profile_fields: ProfileField[] }>(
+    queryFn: () => api.get<{ name: string; slug: string; profile_fields: ProfileField[]; logo_url: string | null }>(
       `/api/v1/orgs/lookup/${encodeURIComponent(slug)}`
     ),
     enabled: slug.trim().length > 1,

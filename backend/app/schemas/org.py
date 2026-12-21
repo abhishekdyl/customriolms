@@ -18,9 +18,20 @@ class OrgLookupOut(BaseModel):
     name: str
     slug: str
     profile_fields: list[ProfileFieldOut] = []
+    # A logo is just branding, not sensitive like plan/seats/admin/domains
+    # above — exposed here too so the per-org favicon route
+    # (frontend/app/[org]/icon.tsx) can look it up without needing auth.
+    logo_url: str | None = None
+    logo_key: str | None = Field(default=None, exclude=True)
 
     class Config:
         from_attributes = True
+
+    @model_validator(mode="after")
+    def _resolve_logo_url(self):
+        if self.logo_key:
+            self.logo_url = storage_service.presigned_get_url(self.logo_key)
+        return self
 
 
 class OrgOut(BaseModel):

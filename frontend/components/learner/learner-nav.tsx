@@ -65,9 +65,13 @@ export function LearnerSidebar() {
            * admin-side sidebar. */}
           {myOrg?.logo_url ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={myOrg.logo_url} alt="" className="h-[26px] w-[26px] shrink-0 rounded-[7px] object-cover" />
+            // Same h-7/w-7/rounded-lg as the admin sidebar's own logo
+            // badge (components/shell/sidebar.tsx) — was a slightly
+            // different 26px/7px here, now consistent everywhere an
+            // org's logo appears in the app chrome.
+            <img src={myOrg.logo_url} alt="" className="h-7 w-7 shrink-0 rounded-lg object-cover" />
           ) : (
-            <div className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[7px] bg-primary font-head text-[13px] font-bold text-white">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary font-head text-[13px] font-bold text-white">
               {brandName.charAt(0).toUpperCase()}
             </div>
           )}

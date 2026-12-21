@@ -10,6 +10,37 @@ import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import { ApiError } from "@/lib/api-client";
 import { industryOptions, timezoneOptions, planLabel } from "@/components/shell/settings/cards";
 
+/** Advisory only — the backend only checks file type (PNG/SVG) and a 2MB
+ * size cap (see storage_service.validate_logo_upload), nothing about
+ * dimensions. A non-square logo still uploads fine; it just gets
+ * cropped wherever the app shows it at a fixed square size (the
+ * sidebar, learner nav, the favicon) — this warns about that upfront
+ * rather than the admin discovering it after the fact. Resolves null
+ * for a file whose intrinsic size can't be read (e.g. a malformed or
+ * dimension-less SVG) rather than guessing. */
+function checkLogoAspectRatio(file: File): Promise<string | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const { naturalWidth: w, naturalHeight: h } = img;
+      if (!w || !h) return resolve(null);
+      const ratio = w / h;
+      if (Math.abs(ratio - 1) > 0.15) {
+        resolve("This logo isn't square — it'll be cropped in the sidebar, navigation, and favicon. A square image (e.g. 256×256) looks best.");
+      } else {
+        resolve(null);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
+}
+
 function useStr() {
   const { data: resolvedStrings } = useResolvedUIStrings();
   return (key: string, vars?: Record<string, string | number>) => {
@@ -41,6 +72,7 @@ export default function OrgSettingsPage() {
   const deleteLogo = useDeleteOrgLogo();
   const logoInputRef = useRef<HTMLInputElement>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
+  const [logoWarning, setLogoWarning] = useState<string | null>(null);
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saved, setSaved] = useState(false);
@@ -126,11 +158,12 @@ export default function OrgSettingsPage() {
         <div>
           <input
             ref={logoInputRef} type="file" accept="image/png,image/svg+xml,.png,.svg" className="hidden"
-            onChange={(e) => {
+            onChange={async (e) => {
               const f = e.target.files?.[0];
               e.target.value = "";
               if (!f) return;
               setLogoError(null);
+              setLogoWarning(await checkLogoAspectRatio(f));
               uploadLogo.mutate(f, { onError: (err) => setLogoError(err instanceof ApiError ? err.message : "Couldn't upload logo.") });
             }}
           />
@@ -156,6 +189,7 @@ export default function OrgSettingsPage() {
           </div>
           <div className="text-[11px] text-ink-faint">{str("settings.logo_hint")}</div>
           {logoError && <p className="mt-1 text-[11px] text-danger">{logoError}</p>}
+          {!logoError && logoWarning && <p className="mt-1 text-[11px] text-amber">{logoWarning}</p>}
         </div>
       </div>
 

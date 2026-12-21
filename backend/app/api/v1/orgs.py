@@ -606,7 +606,7 @@ async def lookup_org(slug: str, db: AsyncSession = Depends(get_db)):
     if org is None or org.status == OrgStatus.SUSPENDED:
         raise HTTPException(status_code=404, detail="Organisation not found")
     fields = await profile_field_service.list_fields(db, org.id)
-    return OrgLookupOut(name=org.name, slug=org.slug, profile_fields=fields)
+    return OrgLookupOut(name=org.name, slug=org.slug, profile_fields=fields, logo_key=org.logo_key)
 
 
 # Also kept above the /{org_id}... routes for the same route-ordering
