@@ -1,4 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { PwaRegister } from "@/components/shell/pwa-register";
+import { InstallAppPrompt } from "@/components/shell/install-app-prompt";
 import { Providers } from "./providers";
 import { ImpersonationBanner } from "@/components/shell/impersonation-banner";
 import { DebugBar } from "@/components/shell/debug-bar";
@@ -14,6 +16,28 @@ import "@videojs/react/video/skin.css";
 export const metadata: Metadata = {
   title: "Riosmart LMS",
   description: "Enterprise learning, powered by AI",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    // iOS ignores manifest.json for most of this — these meta tags are
+    // what actually make "Add to Home Screen" behave like an app there
+    // (standalone chrome, no Safari UI, our own icon).
+    capable: true,
+    statusBarStyle: "default",
+    title: "Riosmart",
+  },
+  // app/icon.png is picked up automatically by Next's file-convention
+  // metadata (serves at /icon.png, links itself) — only the apple
+  // touch icon (a different file, under public/icons/) needs declaring
+  // here explicitly.
+  icons: {
+    apple: "/icons/apple-touch-icon.png",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#3D5AFE",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -38,6 +62,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <ImpersonationBanner />
           {children}
           <Toaster />
+          <PwaRegister />
+          <InstallAppPrompt />
         </Providers>
       </body>
     </html>
