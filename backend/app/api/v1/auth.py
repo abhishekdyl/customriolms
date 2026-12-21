@@ -26,6 +26,7 @@ from app.services import storage_service
 from app.services import profile_field_service
 from app.services import permission_service
 from app.services import org_access_service
+from app.services import referral_service
 from app.schemas.auth import (
     ChangePasswordRequest, ForgotPasswordRequest, GoogleJoinRequest, GoogleLoginRequest, GoogleRegisterRequest, LoginRequest,
     RegisterRequest, ResetPasswordRequest, TokenResponse, UpdateLanguageRequest, UpdateProfileRequest, UserOut, UserRegisterRequest,
@@ -189,6 +190,18 @@ async def register_user(body: UserRegisterRequest, db: AsyncSession = Depends(ge
     if missing:
         raise HTTPException(status_code=400, detail=f"Missing required field(s): {', '.join(missing)}")
 
+    # Optional "who referred you" code (see referral_service.py) — only
+    # resolved within this org, same as org_slug itself. A non-empty
+    # code that doesn't match anyone here is rejected outright rather
+    # than silently ignored, same as org_slug's own 404 above: the
+    # visitor typed something specific and should know it didn't work,
+    # not quietly lose the referral.
+    referrer = None
+    if body.referral_code and body.referral_code.strip():
+        referrer = await referral_service.find_referrer(db, org.id, body.referral_code)
+        if referrer is None:
+            raise HTTPException(status_code=400, detail="That referral code wasn't found. Check it with whoever shared it.")
+
     firstname, lastname = split_full_name(body.name)
     user = User(
         org_id=org.id,
@@ -204,6 +217,7 @@ async def register_user(body: UserRegisterRequest, db: AsyncSession = Depends(ge
         location=body.location,
         country=body.country,
         city=body.city,
+        referred_by_user_id=referrer.id if referrer else None,
     )
     db.add(user)
     await db.flush()  # need user.id before writing its custom field values

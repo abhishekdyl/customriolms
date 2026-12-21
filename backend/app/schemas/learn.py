@@ -243,6 +243,15 @@ class LeaderRow(BaseModel):
     tier_image_url: str | None = None
 
 
+class LearnReferralOut(BaseModel):
+    """The "Refer & earn" card on the learner's own Leaderboard tab —
+    see referral_service.py."""
+    code: str
+    points_per_referral: int  # org.referral_points right now — just informational, each past award kept its own snapshot
+    referral_count: int
+    points_earned: int
+
+
 class ProfileOut(BaseModel):
     name: str
     email: str

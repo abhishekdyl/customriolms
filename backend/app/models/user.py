@@ -112,6 +112,24 @@ class User(Base):
     reset_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     reset_token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    # Referral program (see referral_service.py). NULL until this user
+    # has actually opened the "Refer & earn" card once — generated
+    # lazily on first read rather than at every account-creation call
+    # site (register/register_user/google_register/google_join/admin
+    # invite/bulk CSV invite all create a User row; a code only needs to
+    # exist once someone's actually going to share it). A code that's
+    # never been generated simply can't be typed in by anyone yet,
+    # which is fine — nobody could have been given it.
+    referral_code: Mapped[str | None] = mapped_column(String(16), nullable=True, unique=True, index=True)
+    # Set once, at registration (register_user/google_join — the two
+    # self-serve "join an existing org" flows; an admin-invited or
+    # org-creator account never has one), when the visitor typed a
+    # referral_code that resolved to this user. Read by
+    # users.update_user_status when flipping INVITED -> ACTIVE, which is
+    # when the referral actually pays out (see ReferralAward's
+    # docstring for why approval-time, not signup-time).
+    referred_by_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
     # Google Sign-In (see auth.google_login). The Google account's stable
     # numeric "sub" claim — never the email, which a Google account can
     # change. Unique and null for every account that has never linked

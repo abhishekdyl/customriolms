@@ -350,6 +350,9 @@ async def points_by_user(db: AsyncSession, org_id: uuid.UUID) -> dict[uuid.UUID,
         populated with one that could never fire;
       - one perfect (100%) quiz attempt on a module is worth the org's
         flat default_perfect_quiz_points (not rule-overridable).
+      - a successful referral (see referral_service.py) is worth
+        whatever org.referral_points was AT THE TIME it was awarded —
+        the only source below that isn't itself a learning event.
     """
     org = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one()
     rules = (await db.execute(select(PointRule).where(PointRule.org_id == org_id))).scalars().all()
@@ -378,6 +381,10 @@ async def points_by_user(db: AsyncSession, org_id: uuid.UUID) -> dict[uuid.UUID,
     certs = await db.execute(select(Certificate.user_id, Certificate.course_id).where(Certificate.org_id == org_id))
     for uid, cid in certs.all():
         pts[uid] = pts.get(uid, 0) + course_complete_rules.get(cid, org.default_course_points)
+
+    from app.services import referral_service  # local import — avoids a module-level cycle (see referral_service's own note)
+    for uid, referral_pts in (await referral_service.referral_points_by_user(db, org_id)).items():
+        pts[uid] = pts.get(uid, 0) + referral_pts
     return pts
 
 

@@ -71,6 +71,13 @@ class UserRegisterRequest(BaseModel):
     city: str | None = Field(default=None, max_length=100)
     country: str | None = Field(default=None, max_length=100)
     custom_fields: dict[str, str | None] = {}
+    # An existing member's own referral code (see User.referral_code /
+    # referral_service.py) typed in by whoever referred this visitor —
+    # optional, validated against this org specifically in
+    # auth.register_user (a code only resolves within its own org, same
+    # as org_slug itself). Case folded to uppercase there, same as
+    # generate_referral_code always produces uppercase.
+    referral_code: str | None = Field(default=None, max_length=16)
 
     @field_validator("name")
     @classmethod

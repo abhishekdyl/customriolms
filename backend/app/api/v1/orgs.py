@@ -94,7 +94,7 @@ async def update_my_org(body: OrgProfileUpdateRequest, db: AsyncSession = Depend
 
     for field in (
         "name", "slug", "industry", "timezone", "contact_email", "allow_custom_username",
-        "default_module_points", "default_course_points", "default_perfect_quiz_points",
+        "default_module_points", "default_course_points", "default_perfect_quiz_points", "referral_points",
         "razorpay_key_id", "razorpay_key_secret", "razorpay_webhook_secret",
         "gstin", "billing_address", "city", "pincode", "country", "billing_state",
         "bbb_server_url", "bbb_shared_secret", "zoom_account_id", "zoom_client_id", "zoom_client_secret",

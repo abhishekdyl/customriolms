@@ -657,6 +657,15 @@ UI_STRINGS: list[UIString] = [
     UIString("learner_progress.pts_to", "Learner Progress", "pts to {name}"),
     UIString("learner_progress.no_one_yet", "Learner Progress", "No one on the leaderboard yet."),
 
+    # Referral card (learn/progress/page.tsx's Leaderboard tab) — see referral_service.py
+    UIString("learner_progress.referral_title", "Learner Progress", "Refer & earn"),
+    UIString("learner_progress.referral_subtitle", "Learner Progress", "Share your code — earn {points} points on the leaderboard every time someone joins using it."),
+    UIString("learner_progress.referral_subtitle_no_points", "Learner Progress", "Share your code with people joining this organisation."),
+    UIString("learner_progress.referral_copy", "Learner Progress", "Copy"),
+    UIString("learner_progress.referral_copied", "Learner Progress", "Copied!"),
+    UIString("learner_progress.referral_count", "Learner Progress", "{count} people joined"),
+    UIString("learner_progress.referral_points_earned", "Learner Progress", "{points} points earned"),
+
     # Learner Payments (learn/payments/page.tsx)
     UIString("learner_payments.page_title", "Learner Payments", "Payments"),
     UIString("learner_payments.description", "Learner Payments", "Every course you've paid to enrol in, with a downloadable invoice."),
@@ -1158,6 +1167,14 @@ UI_STRINGS: list[UIString] = [
     UIString("recognition.points_settings", "Recognition", "Points settings"),
     UIString("recognition.levels_tiers", "Recognition", "Levels/Tiers"),
     UIString("recognition.points_rules", "Recognition", "Points rules"),
+    UIString("recognition.referral_tab", "Recognition", "Referral"),
+    UIString("recognition.referral_points_label", "Recognition", "Points per referral"),
+    UIString(
+        "recognition.referral_points_hint", "Recognition",
+        "Awarded to the referring learner once an Org Admin approves the person they referred. Set to 0 to turn off the reward — referrals are still counted either way.",
+    ),
+    UIString("recognition.referral_save", "Recognition", "Save"),
+    UIString("recognition.referral_saved", "Recognition", "Saved"),
     UIString("recognition.global_scope", "Recognition", "Global"),
     UIString("recognition.country_scope", "Recognition", "Country"),
     UIString("recognition.all_countries", "Recognition", "All countries"),

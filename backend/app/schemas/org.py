@@ -60,6 +60,9 @@ class OrgOut(BaseModel):
     default_module_points: int = 10
     default_course_points: int = 50
     default_perfect_quiz_points: int = 20
+    # Referral program (see referral_service.py) — same Points settings
+    # section as the three above.
+    referral_points: int = 0
     user_count: int = 0  # filled in by the endpoint, not stored on the row
     # This org's (first) Org Admin — filled in by the endpoint, not stored
     # on the row. See list_orgs' docstring for why "first" rather than
@@ -198,6 +201,7 @@ class OrgProfileUpdateRequest(BaseModel):
     default_module_points: int | None = Field(default=None, ge=0, le=100_000)
     default_course_points: int | None = Field(default=None, ge=0, le=100_000)
     default_perfect_quiz_points: int | None = Field(default=None, ge=0, le=100_000)
+    referral_points: int | None = Field(default=None, ge=0, le=100_000)
     # This org's own Razorpay account — see Org model's docstring. None
     # (omitted) leaves the existing value alone, same convention as
     # PlatformSettingsUpdateRequest's own razorpay_* fields; there's no

@@ -14,10 +14,11 @@ from app.models.team import Team
 from app.models.user import RoleName, User, split_full_name
 from app.schemas.learn import (
     CertDetail, CompleteRequest, CompleteResult, LearnCourseDetail, LearnCourseItem, LearnModule, LearnNotification,
-    LearnProgress, LearnSummary, LeaderRow, ProfileOut, ProfileUpdate, QuizResult, QuizSubmit,
+    LearnProgress, LearnSummary, LeaderRow, LearnReferralOut, ProfileOut, ProfileUpdate, QuizResult, QuizSubmit,
 )
 from app.schemas.question import QuestionLearnerOut
 from app.services import learn_service as svc
+from app.services import referral_service
 from app.services.certificate_service import ensure_org_has_a_template
 
 # The whole learner app lives behind this one dependency: only LEARNER (and platform
@@ -127,6 +128,14 @@ async def progress(db: AsyncSession = Depends(get_db), user: User = Depends(get_
 @router.get("/leaderboard", response_model=list[LeaderRow])
 async def leaderboard(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     return await svc.leaderboard(db, user)
+
+
+@router.get("/referral", response_model=LearnReferralOut)
+async def my_referral(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    code = await referral_service.get_or_create_referral_code(db, user)
+    org = (await db.execute(select(Org).where(Org.id == user.org_id))).scalar_one()
+    count, earned = await referral_service.referral_stats_for(db, user.id)
+    return LearnReferralOut(code=code, points_per_referral=org.referral_points, referral_count=count, points_earned=earned)
 
 
 async def _profile(db: AsyncSession, user: User) -> ProfileOut:

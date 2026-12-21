@@ -32,6 +32,7 @@ from app.services import audit_log_service, custom_role_service, dashboard_servi
 from app.services import permission_service
 from app.services import profile_field_service
 from app.services import team_service
+from app.services import referral_service
 from app.services.invite_service import bulk_invite_from_csv, invite_user
 from app.services.permission_service import is_team_scoped, visible_team_ids
 
@@ -379,6 +380,7 @@ async def update_user_status(user_id: uuid.UUID, body: UpdateUserStatusRequest, 
         raise HTTPException(status_code=400, detail="status must be 'active' or 'suspended'")
 
     user = await _get_user_or_404(db, user_id, current_user.org_id)
+    was_invited = user.status == UserStatus.INVITED
     user.status = body.status
     await db.commit()
 
@@ -387,6 +389,13 @@ async def update_user_status(user_id: uuid.UUID, body: UpdateUserStatusRequest, 
     # through right now so "suspend" takes effect immediately.
     if body.status == UserStatus.SUSPENDED:
         await revoke_all_sessions(str(user.id))
+
+    # This is the actual "approve a pending self-registration" moment —
+    # INVITED -> ACTIVE, specifically (not e.g. reactivating someone who
+    # was merely SUSPENDED) — so it's the one point a referral (see
+    # auth.register_user / referral_service.py) actually pays out.
+    if was_invited and body.status == UserStatus.ACTIVE:
+        await referral_service.award_referral(db, user)
 
     return _user_out(user, team_lead_capabilities=getattr(current_user, "_team_lead_capabilities", None), learner_capabilities=getattr(current_user, "_learner_capabilities", None))
 

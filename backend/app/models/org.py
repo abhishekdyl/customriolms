@@ -218,6 +218,13 @@ class Org(Base):
     default_module_points: Mapped[int] = mapped_column(Integer, default=10, nullable=False)
     default_course_points: Mapped[int] = mapped_column(Integer, default=50, nullable=False)
     default_perfect_quiz_points: Mapped[int] = mapped_column(Integer, default=20, nullable=False)
+    # Points a learner earns when someone they referred (typed this
+    # learner's own referral code while joining this org — see
+    # referral_service.py) is approved by an Org Admin. 0 = the referral
+    # program is effectively off: codes still exist/resolve, but no
+    # points are paid out for using one. Same Org Settings section as
+    # the three points above.
+    referral_points: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     # This org's OWN Razorpay account — also edited from Org Settings,
     # same self-service section as everything else above. Deliberately
