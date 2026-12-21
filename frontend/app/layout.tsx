@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { PwaRegister } from "@/components/shell/pwa-register";
-import { InstallAppPrompt } from "@/components/shell/install-app-prompt";
 import { Providers } from "./providers";
 import { ImpersonationBanner } from "@/components/shell/impersonation-banner";
 import { DebugBar } from "@/components/shell/debug-bar";
@@ -63,7 +62,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {children}
           <Toaster />
           <PwaRegister />
-          <InstallAppPrompt />
         </Providers>
       </body>
     </html>

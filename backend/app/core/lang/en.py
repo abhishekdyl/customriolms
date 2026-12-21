@@ -409,6 +409,10 @@ STRINGS: dict[str, str] = {
     "course_status.not_started": "Not started",
     "course_status.modules_suffix": "{count} modules",
     # Learner Home
+    "learner_home.install_banner_title": "Get RioLMS on your phone",
+    "learner_home.install_banner_subtitle": "Opens full screen like any app, straight from your home screen.",
+    "learner_home.install_banner_button": "Install",
+    "learner_home.install_success_toast": "RioLMS installed on this device.",
     "learner_home.greeting_morning": "Good morning",
     "learner_home.greeting_afternoon": "Good afternoon",
     "learner_home.greeting_evening": "Good evening",

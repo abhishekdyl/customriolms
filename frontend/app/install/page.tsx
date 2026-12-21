@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Download, Share, SquarePlus, CheckCircle2, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { usePwaInstall } from "@/lib/hooks/use-pwa-install";
 
 // The "Install app" QR on org-admin's Users & Access page (see
 // app/[org]/(dashboard)/users/page.tsx's installUrl) opens this —
@@ -19,31 +20,17 @@ import { Button } from "@/components/ui/button";
 //     there's no programmatic install at all there, only the Share-sheet's
 //     own "Add to Home Screen", so we show those steps by hand instead.
 export default function InstallPage() {
-  const [promptEvent, setPromptEvent] = useState<any>(null);
+  const { canInstall, standalone, install: triggerInstall } = usePwaInstall();
   const [installed, setInstalled] = useState(false);
-  const [standalone, setStandalone] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
 
   useEffect(() => {
-    setStandalone(
-      window.matchMedia("(display-mode: standalone)").matches || (window.navigator as any).standalone === true
-    );
     setIsIOS(/iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream);
-
-    const onBeforeInstallPrompt = (e: Event) => {
-      e.preventDefault();
-      setPromptEvent(e);
-    };
-    window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
-    return () => window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
   }, []);
 
   const install = async () => {
-    if (!promptEvent) return;
-    promptEvent.prompt();
-    const choice = await promptEvent.userChoice;
-    setPromptEvent(null);
-    if (choice.outcome === "accepted") setInstalled(true);
+    const outcome = await triggerInstall();
+    if (outcome === "accepted") setInstalled(true);
   };
 
   // Set NEXT_PUBLIC_APK_DOWNLOAD_URL once the app is live on a public
@@ -71,7 +58,7 @@ export default function InstallPage() {
           <CheckCircle2 className="h-8 w-8 text-success" />
           <p className="text-sm font-medium text-ink">You're all set — the app is installed.</p>
         </div>
-      ) : promptEvent ? (
+      ) : canInstall ? (
         <Button size="lg" onClick={install} className="w-full max-w-xs">
           <Download className="h-4 w-4" /> Install app
         </Button>

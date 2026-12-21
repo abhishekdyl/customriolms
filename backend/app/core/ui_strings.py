@@ -556,6 +556,13 @@ UI_STRINGS: list[UIString] = [
     UIString("course_status.modules_suffix", "Course status", "{count} modules"),
 
     # Learner Home (learn/page.tsx)
+    UIString("learner_home.install_banner_title", "Learner Home", "Get RioLMS on your phone"),
+    UIString(
+        "learner_home.install_banner_subtitle", "Learner Home",
+        "Opens full screen like any app, straight from your home screen.",
+    ),
+    UIString("learner_home.install_banner_button", "Learner Home", "Install"),
+    UIString("learner_home.install_success_toast", "Learner Home", "RioLMS installed on this device."),
     UIString("learner_home.greeting_morning", "Learner Home", "Good morning"),
     UIString("learner_home.greeting_afternoon", "Learner Home", "Good afternoon"),
     UIString("learner_home.greeting_evening", "Learner Home", "Good evening"),

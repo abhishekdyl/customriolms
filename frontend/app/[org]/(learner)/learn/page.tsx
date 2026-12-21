@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Bell, ChevronRight, Flame, MessageCircleQuestion, Sparkles } from "lucide-react";
 import { CourseCard } from "@/components/learner/course-card";
+import { InstallAppBanner } from "@/components/shell/learn/install-banner";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
 import { useMyCourses } from "@/lib/hooks/use-my-courses";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
@@ -186,6 +187,8 @@ export default function LearnerHomePage() {
           />
         ))}
       </div>
+
+      <InstallAppBanner />
 
       {/* floating "Ask AI" — page for it comes with the AI tutor backend */}
       <Link
