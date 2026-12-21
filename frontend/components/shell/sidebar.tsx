@@ -130,6 +130,11 @@ const SETTINGS_SUBMENU_LABEL_KEYS: Record<string, string> = {
 const ORG_ADMIN_ONLY_HREFS = new Set(["/roles", "/billing", "/support"]);
 
 const SIDEBAR_COLLAPSED_KEY = "sidebar_collapsed";
+// Collapsed-mode sub-item flyout's hard cap — kept well under a typical
+// viewport height so it reliably fits even clamped near the top of the
+// screen; the box scrolls internally (see its own overflow-y-auto)
+// rather than growing past this for an org with a lot of sub-items.
+const FLYOUT_MAX_HEIGHT = 320;
 
 // A Team Lead's /teams and /users pages aren't /dashboard's "My Team"
 // — they're the Org Admin's own org-wide team/user management screens.
@@ -217,8 +222,14 @@ export function Sidebar() {
   // merely absolutely-positioned.
   const [flyout, setFlyout] = useState<{ item: NavItem; top: number } | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const openFlyout = (item: NavItem, top: number) => {
+  // Clamped so the box never starts low enough to run off the bottom
+  // of the screen (an item near the end of a long nav, like "Org
+  // Settings", otherwise would) — paired with the fixed max-height +
+  // overflow-y-auto on the box itself below, for an org with enough
+  // sub-items that even a clamped position still isn't tall enough.
+  const openFlyout = (item: NavItem, triggerTop: number) => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
+    const top = Math.max(8, Math.min(triggerTop, window.innerHeight - FLYOUT_MAX_HEIGHT - 8));
     setFlyout({ item, top });
   };
   // Small delay so moving the mouse from the icon to the flyout itself
@@ -401,12 +412,12 @@ export function Sidebar() {
 
       {collapsed && flyout && typeof document !== "undefined" && createPortal(
         <div
-          style={{ top: flyout.top }}
-          className="fixed left-[76px] z-50 w-52 rounded-lg border border-white/10 bg-rail py-2 shadow-[0_8px_24px_rgba(0,0,0,0.35)]"
+          style={{ top: flyout.top, maxHeight: FLYOUT_MAX_HEIGHT }}
+          className="fixed left-[76px] z-50 w-52 overflow-y-auto rounded-lg border border-white/10 bg-rail py-2 shadow-[0_8px_24px_rgba(0,0,0,0.35)] [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.15)_transparent]"
           onMouseEnter={() => openFlyout(flyout.item, flyout.top)}
           onMouseLeave={scheduleCloseFlyout}
         >
-          <div className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/40">
+          <div className="sticky top-0 bg-rail px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/40">
             {flyout.item.label}
           </div>
           {flyout.item.subItems!.map((sub) => {
