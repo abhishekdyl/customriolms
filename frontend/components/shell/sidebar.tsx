@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
@@ -204,6 +205,27 @@ export function Sidebar() {
       return next;
     });
   };
+
+  // Collapsed-mode flyout for an item like "Org Settings" — its
+  // sub-items (General/Billing/Payment Gateway/...) have no icons of
+  // their own, so there's nothing sensible to show for them in the
+  // 68px rail; hovering the parent icon instead pops this list out to
+  // its right. Rendered via a portal straight into <body> (not just
+  // `position: fixed`) because the sidebar's own framer-motion
+  // transform would otherwise make "fixed" relative to IT instead of
+  // the viewport, and the scrollable <nav> below would clip anything
+  // merely absolutely-positioned.
+  const [flyout, setFlyout] = useState<{ item: NavItem; top: number } | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openFlyout = (item: NavItem, top: number) => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    setFlyout({ item, top });
+  };
+  // Small delay so moving the mouse from the icon to the flyout itself
+  // (across the gap between them) doesn't close it mid-hop.
+  const scheduleCloseFlyout = () => {
+    closeTimer.current = setTimeout(() => setFlyout(null), 150);
+  };
   // Super Admin isn't a member of any customer org — they always see the
   // platform's own name. Every other role sees THEIR org's name here,
   // so if an Org Admin renames their org on the Settings page, every
@@ -245,7 +267,11 @@ export function Sidebar() {
       animate={{ x: 0, opacity: 1 }}
       transition={{ duration: 0.2 }}
       className={cn(
-        "flex h-full flex-shrink-0 flex-col overflow-hidden bg-rail transition-[width] duration-200 ease-in-out",
+        // No overflow-hidden here — the collapsed flyout submenu below
+        // (for an item like "Org Settings") deliberately renders
+        // outside this rail's own narrow width, so it must not get
+        // clipped by it.
+        "flex h-full flex-shrink-0 flex-col bg-rail transition-[width] duration-200 ease-in-out",
         collapsed ? "w-[68px]" : "w-[232px]"
       )}
     >
@@ -306,8 +332,17 @@ export function Sidebar() {
           // item, that explicit choice wins over the route-based
           // default until clicked again.
           const expanded = hasSubItems && (expandOverride[item.href] ?? active);
+          // Collapsed + has sub-items → the native title tooltip is
+          // replaced by the flyout instead (both at once would be
+          // redundant/overlapping), triggered by hover on this row.
+          const collapsedWithSubItems = collapsed && !!item.subItems?.length;
           return (
-            <div key={item.href} className="mb-1">
+            <div
+              key={item.href}
+              className="mb-1"
+              onMouseEnter={collapsedWithSubItems ? (e) => openFlyout(item, e.currentTarget.getBoundingClientRect().top) : undefined}
+              onMouseLeave={collapsedWithSubItems ? scheduleCloseFlyout : undefined}
+            >
               <div
                 className={cn(
                   "flex items-center gap-1 rounded text-[13.5px]",
@@ -316,7 +351,7 @@ export function Sidebar() {
               >
                 <Link
                   href={item.href}
-                  title={collapsed ? item.label : undefined}
+                  title={collapsed && !collapsedWithSubItems ? item.label : undefined}
                   className={cn(
                     "flex min-w-0 flex-1 items-center gap-3 py-2.5",
                     collapsed ? "justify-center px-0" : hasSubItems ? "pl-3" : "px-3"
@@ -363,6 +398,35 @@ export function Sidebar() {
           );
         })}
       </nav>
+
+      {collapsed && flyout && typeof document !== "undefined" && createPortal(
+        <div
+          style={{ top: flyout.top }}
+          className="fixed left-[76px] z-50 w-52 rounded-lg border border-white/10 bg-rail py-2 shadow-[0_8px_24px_rgba(0,0,0,0.35)]"
+          onMouseEnter={() => openFlyout(flyout.item, flyout.top)}
+          onMouseLeave={scheduleCloseFlyout}
+        >
+          <div className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/40">
+            {flyout.item.label}
+          </div>
+          {flyout.item.subItems!.map((sub) => {
+            const subActive = pathname === sub.href;
+            return (
+              <Link
+                key={sub.href}
+                href={sub.href}
+                className={cn(
+                  "block px-3 py-2 text-[13px]",
+                  subActive ? "bg-white/8 text-white" : "text-white/60 hover:bg-white/5 hover:text-white"
+                )}
+              >
+                {sub.label}
+              </Link>
+            );
+          })}
+        </div>,
+        document.body
+      )}
 
       <div
         className={cn(
