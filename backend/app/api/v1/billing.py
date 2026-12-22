@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user_allow_trial_suspended
 from app.core.database import get_db
-from app.models.org import PLAN_USER_LIMITS, Org, OrgStatus
+from app.models.org import PLAN_COURSE_LIMITS, PLAN_USER_LIMITS, Org, OrgStatus
 from app.models.org_payment import OrgPayment, OrgPaymentStatus
 from app.models.platform_settings import SINGLETON_ID, PlatformSettings
 from app.models.user import RoleName, User
@@ -88,7 +88,7 @@ async def get_pricing(db: AsyncSession = Depends(get_db)):
         gst_amount, gateway_fee_amount, total = _compute_breakdown(base, settings_row)
         plans.append(PlanPrice(
             plan=plan, monthly_price=base, gst_amount=gst_amount, gateway_fee_amount=gateway_fee_amount,
-            total_amount=total, user_limit=PLAN_USER_LIMITS[plan],
+            total_amount=total, user_limit=PLAN_USER_LIMITS[plan], course_limit=PLAN_COURSE_LIMITS[plan],
         ))
     return PricingOut(trial_days=settings_row.trial_days, razorpay_key_id=settings_row.razorpay_key_id, plans=plans)
 

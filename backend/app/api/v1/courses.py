@@ -50,6 +50,7 @@ from app.schemas.learn import (
 from app.services.course_service import (
     _assigned_to, _not_removable_reason, _validate_ids_belong_to_org, _would_create_cycle, activate_course_payment, add_module,
     assign_course, bulk_enrol_from_csv, bulk_unenrol_from_csv, can_manage_participant_roles, create_course_group, delete_course_group,
+    enforce_course_limit,
     end_suspension, get_course_or_404, get_my_course, list_attempt_overrides, list_calendar, list_course_groups, list_courses,
     list_enrolable_courses, list_enrolled, list_gradebook, list_module_progress, list_my_courses, list_quiz_attempts, list_suspensions,
     remove_module_content, remove_participant, reorder_modules, self_enrol, set_attempt_override, set_due_override, set_participant_role,
@@ -534,6 +535,10 @@ async def create_course(body: CourseCreate, db: AsyncSession = Depends(get_db), 
             raise HTTPException(status_code=400, detail="Category not found in this organization")
     if body.opens_at and body.closes_at and body.closes_at <= body.opens_at:
         raise HTTPException(status_code=400, detail="Close date must be after the open date")
+    try:
+        await enforce_course_limit(db, current_user.org_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
     course = Course(org_id=current_user.org_id, title=body.title, category_id=body.category_id,
                      description=body.description, duration_label=body.duration_label,

@@ -765,6 +765,7 @@ export interface Org {
   plan: OrgPlan;
   status: OrgStatus;
   user_limit: number;
+  course_limit: number | null; // null = unlimited (Enterprise's plan default)
   allowed_domains: string[];
   created_at: string;
   industry: string | null;
@@ -983,6 +984,7 @@ export interface PlanPrice {
   gateway_fee_amount: number;
   total_amount: number; // monthly_price + gst_amount + gateway_fee_amount — what checkout actually charges right now
   user_limit: number;
+  course_limit: number | null; // null = unlimited (Enterprise)
 }
 
 export interface Pricing {

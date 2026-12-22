@@ -232,7 +232,10 @@ function DeletionRequestPanel({ org, onDeleted }: { org: Org; onDeleted: () => v
 function EditOrgDialog({ org, onOpenChange }: { org: Org | null; onOpenChange: (v: boolean) => void }) {
   const updateOrg = useUpdateOrg();
   const updateAdmin = useUpdateOrgAdmin();
-  const [form, setForm] = useState({ name: org?.name ?? "", plan: (org?.plan ?? "starter") as OrgPlan, user_limit: org?.user_limit ?? 20 });
+  const [form, setForm] = useState({
+    name: org?.name ?? "", plan: (org?.plan ?? "starter") as OrgPlan, user_limit: org?.user_limit ?? 20,
+    course_limit: (org?.course_limit ?? null) as number | null,
+  });
   // Comma/space-separated domains, typed as free text and split on
   // submit — matches how it's DISPLAYED read-only elsewhere (Org Admin's
   // own Settings page, users/page.tsx's bulk-import hint), just editable
@@ -250,7 +253,7 @@ function EditOrgDialog({ org, onOpenChange }: { org: Org | null; onOpenChange: (
   // Reset the form whenever a different org is opened for editing.
   useMemo(() => {
     if (org) {
-      setForm({ name: org.name, plan: org.plan, user_limit: org.user_limit });
+      setForm({ name: org.name, plan: org.plan, user_limit: org.user_limit, course_limit: org.course_limit });
       setAllowedDomains(org.allowed_domains?.join(", ") ?? "");
       setAdminEditable(false);
       setAdminName(org.admin_name ?? "");
@@ -275,7 +278,7 @@ function EditOrgDialog({ org, onOpenChange }: { org: Org | null; onOpenChange: (
       .map((d) => d.trim().replace(/^@+/, ""))
       .filter(Boolean);
     updateOrg.mutate(
-      { id: org.id, name: form.name, plan: form.plan, user_limit: form.user_limit, allowed_domains: domains },
+      { id: org.id, name: form.name, plan: form.plan, user_limit: form.user_limit, course_limit: form.course_limit, allowed_domains: domains },
       {
         onSuccess: () => {
           if (adminChanged && org.admin_id) {
@@ -340,6 +343,19 @@ function EditOrgDialog({ org, onOpenChange }: { org: Org | null; onOpenChange: (
               required
             />
             <p className="mt-1 text-[11px] text-ink-faint">Changing plan resets this to that plan&apos;s default unless you edit it here too.</p>
+          </div>
+          <div>
+            <Label className="mb-1.5 block">Course limit</Label>
+            <Input
+              type="number"
+              min={1}
+              placeholder="Unlimited"
+              value={form.course_limit ?? ""}
+              onChange={(e) => setForm({ ...form, course_limit: e.target.value === "" ? null : Number(e.target.value) })}
+            />
+            <p className="mt-1 text-[11px] text-ink-faint">
+              Leave blank for unlimited (Enterprise&apos;s default). Changing plan resets this to that plan&apos;s default unless you edit it here too.
+            </p>
           </div>
           <div>
             <Label className="mb-1.5 block">Allowed email domains</Label>

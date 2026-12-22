@@ -69,6 +69,14 @@ class SchemaProvisionStatus(str, enum.Enum):
 
 PLAN_USER_LIMITS = {OrgPlan.FREE: 10, OrgPlan.STARTER: 20, OrgPlan.GROWTH: 100, OrgPlan.ENTERPRISE: 500}
 
+# Default course-count quota per plan — same per-plan-default-but-
+# editable-per-org shape as PLAN_USER_LIMITS/user_limit above (see
+# Org.course_limit). None = unlimited (Enterprise's default): a Super
+# Admin can still override any plan's course_limit to a specific
+# number, or override Enterprise down to a number too, via orgs.py's
+# create_org/update_org/activate_license — same as user_limit.
+PLAN_COURSE_LIMITS = {OrgPlan.FREE: 1, OrgPlan.STARTER: 5, OrgPlan.GROWTH: 50, OrgPlan.ENTERPRISE: None}
+
 # Default storage quota per plan, in MB — same per-plan-default-but-
 # editable-per-org shape as PLAN_USER_LIMITS/user_limit above (see
 # Org.storage_limit_mb). Used by usage_monitoring_service to compute
@@ -106,6 +114,11 @@ class Org(Base):
     # plan (e.g. a one-off extra allowance for a specific org), read by
     # usage_monitoring_service to compute "X GB of Y GB used".
     storage_limit_mb: Mapped[int] = mapped_column(Integer, default=5120, nullable=False)
+    # Same shape again, but nullable: None = unlimited (Enterprise's
+    # plan default — see PLAN_COURSE_LIMITS above). Enforced at course
+    # creation/duplication/import time (course_service.enforce_course_limit),
+    # same spot user_limit is enforced for new seats (invite_service).
+    course_limit: Mapped[int | None] = mapped_column(Integer, default=5, nullable=True)
     # Self-serve signup starts every org on a clock: trial_ends_at is set
     # once at creation (now + PlatformSettings.trial_days) and never
     # moved again, even past a license activation (billing.py's

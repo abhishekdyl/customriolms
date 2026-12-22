@@ -42,6 +42,7 @@ class PlanPrice(BaseModel):
     gateway_fee_amount: int
     total_amount: int  # monthly_price + gst_amount + gateway_fee_amount — what checkout actually charges right now
     user_limit: int  # PLAN_USER_LIMITS — shown alongside price on the upgrade screen
+    course_limit: int | None  # PLAN_COURSE_LIMITS — None = unlimited (Enterprise)
 
 
 class PricingOut(BaseModel):

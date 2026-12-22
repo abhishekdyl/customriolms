@@ -16,6 +16,7 @@ from app.models.course_enrolment_payment import CourseEnrolmentPayment, CourseEn
 from app.models.course_group import CourseGroup
 from app.models.course_suspension import CourseSuspension
 from app.models.module import Module, ModuleQuizQuestion, ModuleType
+from app.models.org import Org
 from app.models.quiz_attempt import QuizAttempt
 from app.models.skill import Skill
 from app.models.team import Team
@@ -38,6 +39,30 @@ from app.schemas.question import QuestionLearnerOut
 from app.services import course_rating_service, learn_service as progress_svc
 from app.services import scorm_service, storage_service
 from app.services.permission_service import visible_team_ids
+
+
+class CourseLimitReached(ValueError):
+    """Raised by enforce_course_limit — same ValueError-subclass shape as
+    invite_service.SeatLimitReached, so a caller's plain `except
+    ValueError` still works unchanged."""
+
+
+async def enforce_course_limit(db: AsyncSession, org_id: uuid.UUID) -> None:
+    """Blocks creating a new course once an org is at its plan's course
+    cap — the course-count mirror of invite_service's seat-limit check.
+    org.course_limit of None means unlimited (Enterprise's plan
+    default — see Org model/PLAN_COURSE_LIMITS), so nothing is counted
+    in that case. Called from every place a NEW course row can appear:
+    create_course, duplicate_course, import_course_snapshot."""
+    org = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one_or_none()
+    if org is None or org.course_limit is None:
+        return
+    count = await db.execute(select(func.count(Course.id)).where(Course.org_id == org_id))
+    if count.scalar_one() >= org.course_limit:
+        raise CourseLimitReached(
+            f"{org.name} has reached its {org.course_limit}-course limit for its {org.plan.value} plan — "
+            "archive/delete a course, or ask your platform admin to raise the limit."
+        )
 
 
 async def _validate_ids_belong_to_org(db: AsyncSession, model, ids: list[uuid.UUID], org_id: uuid.UUID, label: str) -> None:

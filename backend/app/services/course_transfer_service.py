@@ -34,7 +34,7 @@ from app.models.course_group import CourseGroup
 from app.models.module import Module, ModuleQuizQuestion, ModuleType, QuestionType
 from app.models.user import User
 from app.services import storage_service
-from app.services.course_service import _MODULE_COMPONENT, get_course_or_404
+from app.services.course_service import _MODULE_COMPONENT, CourseLimitReached, enforce_course_limit, get_course_or_404
 
 EXPORT_FORMAT = "riosmart-course-export-v1"
 
@@ -51,6 +51,11 @@ async def duplicate_course(db: AsyncSession, course: Course, *, title: str | Non
     no closes_at — same "review before it goes live" convention as
     create_course — so the admin can check it over before assigning
     anyone to it."""
+    try:
+        await enforce_course_limit(db, course.org_id)
+    except CourseLimitReached as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
     new_title = (title or "").strip() or f"{course.title} (Copy)"
     new_category_id = category_id if category_id is not None else course.category_id
 
@@ -272,6 +277,10 @@ async def import_course_snapshot(
     (a category/restriction that didn't resolve here)."""
     if not isinstance(snapshot, dict) or snapshot.get("format") != EXPORT_FORMAT:
         raise HTTPException(status_code=400, detail="This doesn't look like a course export file")
+    try:
+        await enforce_course_limit(db, org_id)
+    except CourseLimitReached as e:
+        raise HTTPException(status_code=400, detail=str(e))
     data = snapshot.get("course") or {}
     warnings: list[str] = []
 

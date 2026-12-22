@@ -42,6 +42,7 @@ class OrgOut(BaseModel):
     status: OrgStatus
     user_limit: int
     storage_limit_mb: int
+    course_limit: int | None = None  # None = unlimited (Enterprise's plan default)
     allowed_domains: list[str] = []
     created_at: datetime
     industry: str | None = None
@@ -152,6 +153,12 @@ class OrgUpdateRequest(BaseModel):
     plan: OrgPlan | None = None
     user_limit: int | None = Field(default=None, ge=1)
     storage_limit_mb: int | None = Field(default=None, ge=1)
+    # None here means "no override" (see orgs.py's update_org: falls
+    # back to the new plan's own default when plan is also changing in
+    # the same request, otherwise leaves course_limit untouched) — NOT
+    # "set to unlimited". To keep an org unlimited, simply omit this
+    # field (or leave it blank client-side) rather than sending null.
+    course_limit: int | None = Field(default=None, ge=1)
     allowed_domains: list[str] | None = None
 
 
@@ -443,6 +450,7 @@ class ActivateLicenseRequest(BaseModel):
     paid via Razorpay"."""
     plan: OrgPlan = OrgPlan.STARTER
     user_limit: int | None = Field(default=None, ge=1)
+    course_limit: int | None = Field(default=None, ge=1)
 
 
 class SuperAdminOut(BaseModel):

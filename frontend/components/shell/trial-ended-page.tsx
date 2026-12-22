@@ -121,6 +121,7 @@ export function TrialEndedPage() {
                 </div>
               )}
               <div className="text-xs text-ink-faint">Up to {p.user_limit} users</div>
+              <div className="text-xs text-ink-faint">{p.course_limit == null ? "Unlimited courses" : `Up to ${p.course_limit} course${p.course_limit === 1 ? "" : "s"}`}</div>
               <button
                 onClick={() => pay(p.plan)}
                 disabled={!razorpayReady || payingPlan !== null}
