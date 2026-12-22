@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
-  ArrowLeft, BookOpen, CheckCircle2, Circle, Clock, HelpCircle, Languages, Loader2, Lock, Megaphone, PlayCircle,
+  ArrowLeft, BookOpen, CheckCircle2, ChevronRight, Circle, Clock, HelpCircle, Languages, Loader2, Lock, Megaphone, PlayCircle,
   Sparkles, Star, XCircle,
 } from "lucide-react";
 import { CourseReviewsPanel } from "@/components/learner/course-rating";
@@ -153,9 +153,9 @@ function InVideoQuestionOverlay({
 const TABS = [
   { id: "content", label: "Modules", icon: BookOpen },
   { id: "announcements", label: "Announcements", icon: Megaphone },
-  { id: "summary", label: "AI summary", icon: Sparkles },
   { id: "quiz", label: "Quiz", icon: HelpCircle },
   { id: "reviews", label: "Reviews", icon: Star },
+  { id: "summary", label: "AI summary", icon: Sparkles },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -581,7 +581,9 @@ function ScormModuleRow({
   );
 }
 
-function ModuleRow({ module: m, courseId }: { module: LearnerModule; courseId: string }) {
+function ModuleRow({
+  module: m, courseId, onOpenQuiz,
+}: { module: LearnerModule; courseId: string; onOpenQuiz?: () => void }) {
   const markCompleteLabel = useUIString("learn.mark_complete_button");
   const complete = useCompleteModule(courseId);
 
@@ -595,6 +597,36 @@ function ModuleRow({ module: m, courseId }: { module: LearnerModule; courseId: s
 
   if (m.type === "scorm") {
     return <ScormModuleRow module={m} courseId={courseId} complete={complete} />;
+  }
+
+  // Quiz modules aren't "completed" by clicking a button here — passing
+  // the quiz (over on the Quiz tab, see CourseViewPage's QuizPanel) is
+  // what marks them complete. So this row's only job is to get the
+  // learner there: the whole row is a button that switches the page to
+  // the Quiz tab, same destination the top-nav "Quiz" tab opens.
+  if (m.type === "quiz") {
+    return (
+      <button
+        type="button"
+        onClick={onOpenQuiz}
+        className="flex w-full items-center gap-3 border-b border-line-soft py-3 text-left"
+      >
+        {m.completed ? (
+          <CheckCircle2 size={18} color="var(--color-success)" />
+        ) : (
+          <Circle size={18} color="var(--color-ink-faint)" />
+        )}
+        <div className="flex-1">
+          <div className="text-[13.5px] text-ink">{m.title}</div>
+          <div className="text-[11px] text-ink-faint">
+            {MODULE_TYPE_LABEL[m.type]}
+            {m.skill_count > 0 && ` · builds ${m.skill_count} skill${m.skill_count > 1 ? "s" : ""}`}
+          </div>
+        </div>
+        {m.completed && <span className="text-[11.5px] font-medium text-success">Completed</span>}
+        <ChevronRight size={16} color="var(--color-ink-faint)" />
+      </button>
+    );
   }
 
   return (
@@ -616,19 +648,18 @@ function ModuleRow({ module: m, courseId }: { module: LearnerModule; courseId: s
           </div>
         )}
       </div>
-      {m.type !== "quiz" &&
-        (m.completed ? (
-          <span className="text-[11.5px] font-medium text-success">Completed</span>
-        ) : (
-          <button
-            onClick={() => complete.mutate({ moduleId: m.id })}
-            disabled={complete.isPending}
-            className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[12px] font-medium text-white disabled:opacity-60"
-          >
-            {complete.isPending && <Loader2 size={12} className="animate-spin" />}
-            {markCompleteLabel}
-          </button>
-        ))}
+      {m.completed ? (
+        <span className="text-[11.5px] font-medium text-success">Completed</span>
+      ) : (
+        <button
+          onClick={() => complete.mutate({ moduleId: m.id })}
+          disabled={complete.isPending}
+          className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[12px] font-medium text-white disabled:opacity-60"
+        >
+          {complete.isPending && <Loader2 size={12} className="animate-spin" />}
+          {markCompleteLabel}
+        </button>
+      )}
     </div>
   );
 }
@@ -964,7 +995,7 @@ export default function CourseViewPage() {
           {tab === "content" && (
             <div className="flex flex-col gap-0.5">
               {mods.map((m) => (
-                <ModuleRow key={m.id} module={m} courseId={course.id} />
+                <ModuleRow key={m.id} module={m} courseId={course.id} onOpenQuiz={() => setTab("quiz")} />
               ))}
               {mods.length === 0 && (
                 <div className="text-[13px] text-ink-faint">No modules published for this course yet.</div>
