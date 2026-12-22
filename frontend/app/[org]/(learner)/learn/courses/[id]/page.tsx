@@ -929,6 +929,14 @@ export default function CourseViewPage() {
   const { id } = useParams<{ id: string }>();
   const { data: course, isLoading, isError } = useMyCourse(id);
   const [tab, setTab] = useState<TabId>("content");
+  // Which quiz to show on the Quiz tab, when a course has more than one
+  // quiz-type module — previously this page just grabbed the course's
+  // FIRST quiz module unconditionally, so a second (or third) quiz could
+  // never be reached: clicking it in the Modules list, or even the
+  // top-nav Quiz tab, always re-opened the first one. null means
+  // "nothing explicitly picked yet" — see quizModule below for the
+  // default that's used in that case.
+  const [selectedQuizId, setSelectedQuizId] = useState<string | null>(null);
   const { data: resolvedStrings } = useResolvedUIStrings();
   const tabLabel = (t: (typeof TABS)[number]): string => {
     const key = TAB_LABEL_KEYS[t.id];
@@ -957,7 +965,12 @@ export default function CourseViewPage() {
   }
 
   const mods = course.modules;
-  const quizModule = mods.find((m) => m.type === "quiz" && m.questions.length > 0);
+  const quizModules = mods.filter((m) => m.type === "quiz" && m.questions.length > 0);
+  // Explicit pick wins; otherwise default to the first not-yet-passed
+  // quiz (so opening the Quiz tab cold lands somewhere useful), falling
+  // back to the first quiz at all once everything's passed.
+  const quizModule =
+    quizModules.find((m) => m.id === selectedQuizId) ?? quizModules.find((m) => !m.completed) ?? quizModules[0];
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-[1080px] flex-1 flex-col">
@@ -995,7 +1008,10 @@ export default function CourseViewPage() {
           {tab === "content" && (
             <div className="flex flex-col gap-0.5">
               {mods.map((m) => (
-                <ModuleRow key={m.id} module={m} courseId={course.id} onOpenQuiz={() => setTab("quiz")} />
+                <ModuleRow
+                  key={m.id} module={m} courseId={course.id}
+                  onOpenQuiz={() => { setSelectedQuizId(m.id); setTab("quiz"); }}
+                />
               ))}
               {mods.length === 0 && (
                 <div className="text-[13px] text-ink-faint">No modules published for this course yet.</div>
@@ -1012,19 +1028,42 @@ export default function CourseViewPage() {
             </div>
           )}
 
-          {tab === "quiz" &&
-            (quizModule ? (
-              quizModule.locked ? (
-                <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-4 py-6">
-                  <Lock size={14} color="var(--color-ink-faint)" />
-                  <span className="text-[12.5px] text-ink-faint">{quizModule.lock_reason ?? "This quiz is locked."}</span>
+          {tab === "quiz" && (
+            <div>
+              {/* Only shown when the course actually has more than one
+               * quiz — lets a learner switch between them without going
+               * back to the Modules tab, and makes which one is active
+               * explicit (this is the thing that was missing before). */}
+              {quizModules.length > 1 && (
+                <div className="mb-4 flex flex-wrap gap-2">
+                  {quizModules.map((qm) => (
+                    <button
+                      key={qm.id} type="button" onClick={() => setSelectedQuizId(qm.id)}
+                      className={cn(
+                        "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium",
+                        qm.id === quizModule?.id ? "border-primary bg-primary-soft text-primary" : "border-line text-ink-faint"
+                      )}
+                    >
+                      {qm.completed && <CheckCircle2 size={12} color={qm.id === quizModule?.id ? "var(--color-primary)" : "var(--color-success)"} />}
+                      {qm.title}
+                    </button>
+                  ))}
                 </div>
+              )}
+              {quizModule ? (
+                quizModule.locked ? (
+                  <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-4 py-6">
+                    <Lock size={14} color="var(--color-ink-faint)" />
+                    <span className="text-[12.5px] text-ink-faint">{quizModule.lock_reason ?? "This quiz is locked."}</span>
+                  </div>
+                ) : (
+                  <QuizPanel key={quizModule.id} module={quizModule} courseId={course.id} />
+                )
               ) : (
-                <QuizPanel module={quizModule} courseId={course.id} />
-              )
-            ) : (
-              <div className="text-[13px] text-ink-faint">No quiz on this course yet.</div>
-            ))}
+                <div className="text-[13px] text-ink-faint">No quiz on this course yet.</div>
+              )}
+            </div>
+          )}
 
           {tab === "announcements" && <CourseAnnouncementsPanel courseId={course.id} />}
 
