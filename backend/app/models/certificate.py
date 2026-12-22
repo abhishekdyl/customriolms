@@ -89,5 +89,15 @@ class Certificate(Base):
 
     org: Mapped["Org"] = relationship()
     user: Mapped["User"] = relationship()
-    course: Mapped["Course"] = relationship()
-    template: Mapped["CertTemplate | None"] = relationship()
+    # No `course`/`template` relationship() here (unlike org/user above):
+    # course_id/template_id have no FK for SQLAlchemy to infer a join
+    # from (see the comment on those columns above — courses/
+    # cert_templates are per-tenant, certificates is shared, so a real
+    # FK/relationship can't correctly target either one). Nothing in the
+    # codebase used these two relationships before this change (greped
+    # for cert.course/cert.template — only the columns themselves and
+    # certificate_template_id/course_id were referenced); every caller
+    # that needs the actual Course/CertTemplate row already does its own
+    # explicit, tenant-search-path-scoped `select(Course)...`/
+    # `select(CertTemplate)...` (see certificate_service.py), which is
+    # the only way to reach the right schema's copy anyway.
