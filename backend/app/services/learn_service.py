@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
@@ -24,6 +25,8 @@ from app.models.user import RoleName, User, UserStatus
 from app.models.watch_progress import WatchProgress
 from app.services import storage_service
 from app.services.certificate_service import issue_certificate
+
+logger = logging.getLogger(__name__)
 
 
 # ---------- assignment & progress ----------
@@ -446,8 +449,19 @@ async def _finish_course_if_done(db: AsyncSession, user: User, course: Course) -
             select(Certificate).where(Certificate.user_id == user.id, Certificate.course_id == course.id)
         )).scalar_one_or_none()
         if have is None:
-            cert = await issue_certificate(db, user.org_id, user.id, course.id, course.certificate_template_id)
-            code = cert.code
+            try:
+                cert = await issue_certificate(db, user.org_id, user.id, course.id, course.certificate_template_id)
+                code = cert.code
+            except Exception:
+                # The learner's quiz/module completion itself was already
+                # committed before this point (see submit_quiz/complete_module)
+                # — a certificate-issuance hiccup (see issue_certificate's own
+                # recovery) shouldn't turn that into a 500 for the learner.
+                # They're still marked complete; the certificate can be
+                # issued on a later visit to this endpoint, once whatever
+                # broke is fixed, since `have` will still be None next time.
+                logger.exception("Course %s completed by user %s but certificate issuance failed", course.id, user.id)
+                code = None
         else:
             code = have.code
     return pct, completed, code

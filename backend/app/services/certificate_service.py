@@ -1,14 +1,18 @@
+import logging
 import secrets
 import uuid
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.certificate import Certificate, CertTemplate
 from app.models.course import Course
 from app.models.user import User
 from app.services import whatsapp_service
+
+logger = logging.getLogger(__name__)
 
 # SQL equivalent of User.full_name — lastname is never null (defaults to
 # ""), so plain concat would leave a trailing space for a single-word name.
@@ -77,7 +81,41 @@ async def issue_certificate(db: AsyncSession, org_id: uuid.UUID, user_id: uuid.U
         code=_generate_code(course.title, user.full_name),
     )
     db.add(cert)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # The template we just resolved (an explicit template_id, or
+        # whatever ensure_org_has_a_template's SELECT found) turned out
+        # to not actually be insertable against — e.g. it was deleted by
+        # an Org Admin between our read and this commit, or a course's
+        # own certificate_template_id was left pointing at a template
+        # that's since been removed (deleting a template doesn't clear
+        # it off every course that references it). Either way, a 100%
+        # legitimate course completion shouldn't 500 for this: recover
+        # by rolling back and forcing a brand-new template into
+        # existence in THIS commit, rather than trusting any prior read.
+        await db.rollback()
+        logger.warning(
+            "issue_certificate: template %s wasn't valid at commit time for org %s — creating a fresh default template and retrying once",
+            template_id, org_id,
+        )
+        fresh = CertTemplate(
+            org_id=org_id, name="Default", fields=DEFAULT_TEMPLATE_FIELDS, field_positions=DEFAULT_FIELD_POSITIONS,
+        )
+        db.add(fresh)
+        cert = Certificate(
+            org_id=org_id, user_id=user_id, course_id=course_id, template_id=fresh.id,
+            code=_generate_code(course.title, user.full_name),
+        )
+        db.add(cert)
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            raise HTTPException(
+                status_code=500,
+                detail="Couldn't issue the certificate right now — your course completion was still recorded. Try again shortly.",
+            )
     await db.refresh(cert)
     # Best-effort WhatsApp notification — never blocks/fails certificate
     # issuance itself (see send_certificate_notification's docstring).
