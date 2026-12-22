@@ -76,50 +76,66 @@ async def issue_certificate(db: AsyncSession, org_id: uuid.UUID, user_id: uuid.U
     else:
         template_id = (await ensure_org_has_a_template(db, org_id)).id
 
-    cert = Certificate(
-        org_id=org_id, user_id=user_id, course_id=course_id, template_id=template_id,
-        code=_generate_code(course.title, user.full_name),
-    )
-    db.add(cert)
+    course_title = course.title
+    learner_name = user.full_name
+
+    async def _insert(tid: uuid.UUID) -> Certificate:
+        c = Certificate(
+            org_id=org_id, user_id=user_id, course_id=course_id, template_id=tid,
+            code=_generate_code(course_title, learner_name),
+        )
+        db.add(c)
+        await db.flush()  # forces the FK check now, inside the savepoint below
+        return c
+
     try:
-        await db.commit()
+        # A SAVEPOINT (begin_nested), not a bare commit/rollback — a
+        # full session rollback expires every attribute on every object
+        # still attached to this session (user/course/module included,
+        # since this whole call is nested inside a bigger request like
+        # submit_quiz that loaded them earlier and keeps using them
+        # afterward). Rolling back to a savepoint only undoes what
+        # happened inside it, so an expected recoverable failure here
+        # doesn't also poison objects this function never touched.
+        async with db.begin_nested():
+            cert = await _insert(template_id)
     except IntegrityError:
         # The template we just resolved (an explicit template_id, or
         # whatever ensure_org_has_a_template's SELECT found) turned out
         # to not actually be insertable against — e.g. it was deleted by
-        # an Org Admin between our read and this commit, or a course's
+        # an Org Admin between our read and this flush, or a course's
         # own certificate_template_id was left pointing at a template
         # that's since been removed (deleting a template doesn't clear
         # it off every course that references it). Either way, a 100%
         # legitimate course completion shouldn't 500 for this: recover
-        # by rolling back and forcing a brand-new template into
-        # existence in THIS commit, rather than trusting any prior read.
-        await db.rollback()
+        # by forcing a brand-new template into existence and retrying,
+        # rather than trusting any prior read.
         logger.warning(
-            "issue_certificate: template %s wasn't valid at commit time for org %s — creating a fresh default template and retrying once",
+            "issue_certificate: template %s wasn't valid at flush time for org %s — creating a fresh default template and retrying once",
             template_id, org_id,
         )
-        fresh = CertTemplate(
-            org_id=org_id, name="Default", fields=DEFAULT_TEMPLATE_FIELDS, field_positions=DEFAULT_FIELD_POSITIONS,
-        )
-        db.add(fresh)
-        cert = Certificate(
-            org_id=org_id, user_id=user_id, course_id=course_id, template_id=fresh.id,
-            code=_generate_code(course.title, user.full_name),
-        )
-        db.add(cert)
         try:
-            await db.commit()
+            async with db.begin_nested():
+                # Explicit id, not the column's flush-time default — we
+                # need a real value for template_id below BEFORE this
+                # row is ever sent to the DB, not just after.
+                fresh = CertTemplate(
+                    id=uuid.uuid4(), org_id=org_id, name="Default",
+                    fields=DEFAULT_TEMPLATE_FIELDS, field_positions=DEFAULT_FIELD_POSITIONS,
+                )
+                db.add(fresh)
+                cert = await _insert(fresh.id)
         except IntegrityError:
-            await db.rollback()
             raise HTTPException(
                 status_code=500,
                 detail="Couldn't issue the certificate right now — your course completion was still recorded. Try again shortly.",
             )
+
+    await db.commit()
     await db.refresh(cert)
     # Best-effort WhatsApp notification — never blocks/fails certificate
     # issuance itself (see send_certificate_notification's docstring).
-    await whatsapp_service.send_certificate_notification(db, user, course.title)
+    await whatsapp_service.send_certificate_notification(db, user, course_title)
     return cert
 
 

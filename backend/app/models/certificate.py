@@ -63,8 +63,24 @@ class Certificate(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("orgs.id"), nullable=False, index=True)
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
-    course_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("courses.id"), nullable=False)
-    template_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("cert_templates.id"), nullable=True)
+    # course_id/template_id are deliberately PLAIN uuid columns, not
+    # ForeignKey(...) — courses and cert_templates are per-tenant tables
+    # (one copy per org schema), while `certificates` itself is a SHARED
+    # table (see app.core.tenancy.SHARED_TABLES's own comment on why: the
+    # public verification page looks a certificate up by its own code
+    # with no org/schema in the URL at all). A real FK constraint can
+    # only ever point at ONE schema's copy of courses/cert_templates —
+    # it was `public`'s, a leftover from before multi-schema existed —
+    # so for any org with its own provisioned schema (every org created
+    # since), course_id/template_id point at rows that only exist in
+    # THAT org's schema and never in public, and every insert violated
+    # the FK (certificates_course_id_fkey / certificates_template_id_fkey
+    # — dropped in migration e4a1f0b2c7d3). These stay plain UUIDs,
+    # validated at the application layer (see certificate_service.py,
+    # which already queries them through the request's own tenant
+    # search_path) rather than by a constraint that can't be correct.
+    course_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    template_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
     code: Mapped[str] = mapped_column(String(40), unique=True, index=True, nullable=False)
     # Column is TIMESTAMP WITHOUT TIME ZONE (initial schema), so store naive UTC — an aware

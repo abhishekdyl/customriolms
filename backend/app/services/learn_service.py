@@ -445,12 +445,20 @@ async def _finish_course_if_done(db: AsyncSession, user: User, course: Course) -
     code = None
     completed = pct >= 100
     if completed and course.certificate_enabled:
+        # Captured now, as plain values — issue_certificate may roll the
+        # session back partway through its own recovery (see its
+        # docstring/comments), which expires every attribute on every
+        # object still attached to this session, course/user included.
+        # The except block below must not touch course.id/user.id
+        # directly after that, or logging the failure becomes its own
+        # second crash on top of the first.
+        course_id, user_id, org_id = course.id, user.id, user.org_id
         have = (await db.execute(
-            select(Certificate).where(Certificate.user_id == user.id, Certificate.course_id == course.id)
+            select(Certificate).where(Certificate.user_id == user_id, Certificate.course_id == course_id)
         )).scalar_one_or_none()
         if have is None:
             try:
-                cert = await issue_certificate(db, user.org_id, user.id, course.id, course.certificate_template_id)
+                cert = await issue_certificate(db, org_id, user_id, course_id, course.certificate_template_id)
                 code = cert.code
             except Exception:
                 # The learner's quiz/module completion itself was already
@@ -460,7 +468,7 @@ async def _finish_course_if_done(db: AsyncSession, user: User, course: Course) -
                 # They're still marked complete; the certificate can be
                 # issued on a later visit to this endpoint, once whatever
                 # broke is fixed, since `have` will still be None next time.
-                logger.exception("Course %s completed by user %s but certificate issuance failed", course.id, user.id)
+                logger.exception("Course %s completed by user %s but certificate issuance failed", course_id, user_id)
                 code = None
         else:
             code = have.code
