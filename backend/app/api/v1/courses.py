@@ -7,7 +7,7 @@ import razorpay
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from razorpay.errors import SignatureVerificationError
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_optional_user_via_header_or_query, require_capability
@@ -17,6 +17,8 @@ from app.models.category import Category
 from app.models.course import Course
 from app.models.course_enrolment_payment import CourseEnrolmentPayment, CourseEnrolmentPaymentStatus
 from app.models.course_rating import CourseRating
+from app.models.live_class import LiveClass
+from app.models.notification import ReminderRule
 from app.models.course_announcement import CourseAnnouncement, CourseAnnouncementComment
 from app.models.org import Org
 from app.models.module import Module, ModuleType
@@ -742,7 +744,20 @@ async def delete_course_cover_image(course_id: uuid.UUID, db: AsyncSession = Dep
 async def delete_course(course_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     course = await get_course_or_404(db, course_id, current_user.org_id)
     title = course.title
-    await db.delete(course)  # cascades to modules and their questions
+    # Detach (not delete) every row that merely TAGS this course rather
+    # than being owned by it — a live class session, a calendar reminder
+    # rule scoped to this course, or another course's self-enrol
+    # prerequisite pointing at this one. All three columns are nullable
+    # for exactly this reason. Everything actually owned by the course
+    # (modules + their questions, announcements + their comments, due
+    # overrides, enrolment payments, ratings, suspensions, groups,
+    # course-scoped point rules, and per-module progress/attempts/
+    # overrides) cascades via the relationship()s on Course/Module/
+    # CourseAnnouncement instead — see those models' own comments.
+    await db.execute(update(LiveClass).where(LiveClass.course_id == course_id).values(course_id=None))
+    await db.execute(update(ReminderRule).where(ReminderRule.course_id == course_id).values(course_id=None))
+    await db.execute(update(Course).where(Course.self_enrol_required_course_id == course_id).values(self_enrol_required_course_id=None))
+    await db.delete(course)  # cascades to every owned child row — see comment above
     await db.commit()
     await audit_log_service.record(
         db, org_id=current_user.org_id, actor=current_user, action="course.deleted",

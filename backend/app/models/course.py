@@ -204,3 +204,24 @@ class Course(Base):
     groups: Mapped[list["CourseGroup"]] = relationship(
         back_populates="course", cascade="all, delete-orphan", lazy="selectin"
     )
+    # Every other table that owns a course_id FK and has no reason to
+    # outlive the course it belongs to — added after delete_course
+    # (courses.py) turned out to only cascade modules/groups above,
+    # crashing with a ForeignKeyViolationError (course_announcements,
+    # first reported) the moment a course had ANY row in one of these.
+    # One-directional (no back_populates) — plain cascade-on-delete is
+    # all any of these need; nothing reads a `.course` attribute back
+    # off any of them. live_class.course_id/notification.course_id are
+    # deliberately NOT here (both nullable, cross-cutting tags on an
+    # otherwise-standalone row, not owned by the course) — delete_course
+    # nulls those out explicitly instead of deleting the rows.
+    due_overrides: Mapped[list["CourseDueOverride"]] = relationship(cascade="all, delete-orphan")
+    announcements: Mapped[list["CourseAnnouncement"]] = relationship(cascade="all, delete-orphan")
+    enrolment_payments: Mapped[list["CourseEnrolmentPayment"]] = relationship(cascade="all, delete-orphan")
+    ratings: Mapped[list["CourseRating"]] = relationship(cascade="all, delete-orphan")
+    suspensions: Mapped[list["CourseSuspension"]] = relationship(cascade="all, delete-orphan")
+    # scope=COURSE point rules only (course_id is unset for scope=MODULE
+    # rows — see PointRule's docstring) — a course-scoped rule has no
+    # meaning once its course is gone, same reasoning as the others
+    # above, not a "detach" case like live_class/notification.
+    course_point_rules: Mapped[list["PointRule"]] = relationship(cascade="all, delete-orphan")

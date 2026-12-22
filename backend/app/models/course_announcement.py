@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 
@@ -62,6 +62,10 @@ class CourseAnnouncement(Base):
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc), nullable=False,
     )
+    # Cascades its own comments when this announcement is deleted
+    # directly (comment_service.delete) or transitively (Course.
+    # announcements cascading off a deleted course — see Course model).
+    comments: Mapped[list["CourseAnnouncementComment"]] = relationship(cascade="all, delete-orphan")
 
 
 class CourseAnnouncementComment(Base):

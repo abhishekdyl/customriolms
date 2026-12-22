@@ -201,6 +201,26 @@ class Module(Base):
     questions: Mapped[list["ModuleQuizQuestion"]] = relationship(
         back_populates="module", cascade="all, delete-orphan", order_by="ModuleQuizQuestion.position", lazy="selectin"
     )
+    # Every other table that owns a module_id FK and has no reason to
+    # outlive the module it belongs to — same fix/reasoning as Course's
+    # own due_overrides/announcements/etc below it (see that model's
+    # comment): these cascading when a course deletes its modules is
+    # what actually makes a real (used) course deletable at all, not
+    # just an empty draft. One-directional (no back_populates) — plain
+    # cascade-on-delete, nothing reads a `.module` back off any of them.
+    attempt_overrides: Mapped[list["ModuleAttemptOverride"]] = relationship(cascade="all, delete-orphan")
+    quiz_attempts: Mapped[list["QuizAttempt"]] = relationship(cascade="all, delete-orphan")
+    scorm_progress_rows: Mapped[list["ScormProgress"]] = relationship(cascade="all, delete-orphan")
+    watch_progress_rows: Mapped[list["WatchProgress"]] = relationship(cascade="all, delete-orphan")
+    # ModuleProgress also carries its own course_id FK, but deleting it
+    # via this module_id-keyed relationship is enough — a row being
+    # deleted doesn't need ITS OWN outgoing FKs to still resolve, so the
+    # course row can disappear in the same flush without a violation.
+    module_progress_rows: Mapped[list["ModuleProgress"]] = relationship(cascade="all, delete-orphan")
+    # scope=MODULE point rules only (module_id is unset for scope=COURSE
+    # rows — see PointRule's docstring; those cascade off Course instead,
+    # via Course.course_point_rules).
+    module_point_rules: Mapped[list["PointRule"]] = relationship(cascade="all, delete-orphan")
 
 
 class ModuleQuizQuestion(Base):
