@@ -1,7 +1,7 @@
 "use client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
-import type { CheckoutOut, OrgPayment, OrgPlan, Pricing, VerifyPaymentOut } from "@/lib/types";
+import type { CheckoutOut, CouponValidateOut, OrgPayment, OrgPlan, Pricing, VerifyPaymentOut } from "@/lib/types";
 
 /** Public, unauthenticated — the trial-ended upgrade screen needs this
  * before a suspended org's token is good for much else (see
@@ -12,7 +12,17 @@ export function usePricing() {
 
 export function useCheckout() {
   return useMutation({
-    mutationFn: (plan: OrgPlan) => api.post<CheckoutOut>("/api/v1/billing/checkout", { plan }),
+    mutationFn: ({ plan, coupon_code }: { plan: OrgPlan; coupon_code?: string }) =>
+      api.post<CheckoutOut>("/api/v1/billing/checkout", { plan, coupon_code }),
+  });
+}
+
+/** Live "Apply coupon" feedback on the upgrade screen, before
+ * committing to checkout — never mints an order. */
+export function useValidateOrgCoupon() {
+  return useMutation({
+    mutationFn: ({ plan, coupon_code }: { plan: OrgPlan; coupon_code: string }) =>
+      api.post<CouponValidateOut>("/api/v1/billing/coupons/validate", { plan, coupon_code }),
   });
 }
 

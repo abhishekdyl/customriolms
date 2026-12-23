@@ -10,11 +10,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user_allow_trial_suspended
 from app.core.database import get_db
+from app.models.coupon import Coupon
 from app.models.org import PLAN_COURSE_LIMITS, PLAN_USER_LIMITS, Org, OrgStatus
 from app.models.org_payment import OrgPayment, OrgPaymentStatus
 from app.models.platform_settings import SINGLETON_ID, PlatformSettings
 from app.models.user import RoleName, User
-from app.schemas.billing import CheckoutOut, CheckoutRequest, OrgPaymentOut, PlanPrice, PricingOut, VerifyPaymentOut, VerifyPaymentRequest
+from app.schemas.billing import (
+    CheckoutOut, CheckoutRequest, CouponValidateOut, CouponValidateRequest, OrgPaymentOut,
+    PlanPrice, PricingOut, VerifyPaymentOut, VerifyPaymentRequest,
+)
+from app.services import coupon_service
 from app.services.invoice_service import compose_address, render_invoice_pdf
 from app.services.notification_service import send_email_with_attachment_if_configured
 
@@ -93,6 +98,27 @@ async def get_pricing(db: AsyncSession = Depends(get_db)):
     return PricingOut(trial_days=settings_row.trial_days, razorpay_key_id=settings_row.razorpay_key_id, plans=plans)
 
 
+@router.post("/coupons/validate", response_model=CouponValidateOut)
+async def validate_coupon(
+    body: CouponValidateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(_require_org_admin),
+):
+    """Live feedback for the upgrade screen's "Apply coupon" field,
+    before the Org Admin commits to checkout — never mints an order or
+    touches any row. See CouponValidateRequest's docstring: the exact
+    same coupon_service checks run again inside create_checkout."""
+    settings_row = await _get_settings(db)
+    base = getattr(settings_row, _PRICE_FIELD[body.plan.value])
+    try:
+        _coupon, discount_amount = await coupon_service.validate_org_coupon(
+            db, body.coupon_code, current_user.org_id, body.plan.value, base,
+        )
+    except coupon_service.CouponError as exc:
+        return CouponValidateOut(valid=False, message=str(exc))
+    return CouponValidateOut(valid=True, discount_amount=discount_amount)
+
+
 @router.post("/checkout", response_model=CheckoutOut)
 async def create_checkout(
     body: CheckoutRequest,
@@ -105,16 +131,38 @@ async def create_checkout(
     changes yet; that only happens once /billing/verify or the webhook
     confirms a real payment (see those docstrings).
 
-    The order (and the row) charge base + gst + gateway fee, computed
-    from whatever PlatformSettings says RIGHT NOW — once this order
-    exists, that breakdown is locked into the row and never
-    recalculated, even if a Super Admin changes a rate or toggle a
-    second later."""
+    The order (and the row) charge (base - discount) + gst + gateway
+    fee, computed from whatever PlatformSettings says RIGHT NOW — once
+    this order exists, that breakdown is locked into the row and never
+    recalculated, even if a Super Admin changes a rate/toggle, or the
+    coupon itself changes, a second later.
+
+    If body.coupon_code is set, it's validated and its discount is
+    applied to base BEFORE _compute_breakdown runs — so GST/gateway fee
+    are charged on the discounted amount, not the plan's raw list price
+    (matches the confirmed invoice layout: "Subtotal" is already net of
+    the coupon, and tax is computed on that). The coupon's own
+    redemption row isn't written here — only once this payment actually
+    confirms PAID (see _activate_from_payment) — so an abandoned
+    checkout never consumes the coupon's quota."""
     settings_row = await _get_settings(db)
     base = getattr(settings_row, _PRICE_FIELD[body.plan.value])
     if base <= 0:
         raise HTTPException(status_code=400, detail=f"The {body.plan.value} plan isn't available for self-checkout.")
-    gst_amount, gateway_fee_amount, total = _compute_breakdown(base, settings_row)
+
+    coupon_id = None
+    discount_amount = 0
+    if body.coupon_code:
+        try:
+            coupon, discount_amount = await coupon_service.validate_org_coupon(
+                db, body.coupon_code, current_user.org_id, body.plan.value, base,
+            )
+        except coupon_service.CouponError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        coupon_id = coupon.id
+
+    discounted_base = base - discount_amount
+    gst_amount, gateway_fee_amount, total = _compute_breakdown(discounted_base, settings_row)
 
     client = _razorpay_client(settings_row)
     try:
@@ -130,6 +178,8 @@ async def create_checkout(
         base_amount=base,
         gst_amount=gst_amount,
         gateway_fee_amount=gateway_fee_amount,
+        coupon_id=coupon_id,
+        discount_amount=discount_amount,
         currency="INR",
         razorpay_order_id=order["id"],
         status=OrgPaymentStatus.CREATED,
@@ -140,19 +190,23 @@ async def create_checkout(
     return CheckoutOut(
         razorpay_order_id=order["id"], razorpay_key_id=settings_row.razorpay_key_id,
         amount=total, base_amount=base, gst_amount=gst_amount, gateway_fee_amount=gateway_fee_amount,
-        currency="INR", plan=body.plan,
+        discount_amount=discount_amount, currency="INR", plan=body.plan,
     )
 
 
-def _render_org_payment_invoice(org: Org, settings_row: PlatformSettings, payment: OrgPayment) -> bytes:
+async def _render_org_payment_invoice(db: AsyncSession, org: Org, settings_row: PlatformSettings, payment: OrgPayment) -> bytes:
     """Shared by the invoice-download endpoint and the auto-email right
     after payment. Uses the payment's OWN locked-in base_amount/
-    gst_amount/gateway_fee_amount — never recomputed from today's
-    PlatformSettings rates, so this always matches what was actually
-    charged, even years later after rates/toggles have changed. See
-    PlatformSettings.company_state's docstring for the CGST+SGST vs IGST
-    call (same_state only affects how a non-zero gst_amount is split for
-    display, never whether there IS one)."""
+    gst_amount/gateway_fee_amount/discount_amount — never recomputed
+    from today's PlatformSettings rates (or today's coupon), so this
+    always matches what was actually charged, even years later after
+    rates/toggles/coupons have changed. See PlatformSettings.
+    company_state's docstring for the CGST+SGST vs IGST call (same_state
+    only affects how a non-zero gst_amount is split for display, never
+    whether there IS one)."""
+    _coupon_code = None
+    if payment.coupon_id:
+        _coupon_code = (await db.execute(select(Coupon.code).where(Coupon.id == payment.coupon_id))).scalar_one_or_none()
     same_state = bool(
         org.billing_state and settings_row.company_state
         and org.billing_state.strip().lower() == settings_row.company_state.strip().lower()
@@ -169,6 +223,7 @@ def _render_org_payment_invoice(org: Org, settings_row: PlatformSettings, paymen
         buyer_detail=compose_address(org.billing_address, org.city, org.pincode, org.country) or org.contact_email,
         description=f"{payment.plan.value.title()} plan — monthly subscription",
         base_amount=payment.base_amount, gst_amount=payment.gst_amount, gateway_fee_amount=payment.gateway_fee_amount,
+        discount_amount=payment.discount_amount, coupon_code=_coupon_code,
         total_amount=payment.amount, currency=payment.currency,
         razorpay_payment_id=payment.razorpay_payment_id,
         seller_gstin=settings_row.company_gstin, buyer_gstin=org.gstin,
@@ -185,7 +240,13 @@ async def _activate_from_payment(db: AsyncSession, payment: OrgPayment) -> None:
     Leaves trial_ends_at untouched on purpose — same reasoning as
     orgs.py's activate_license: it's how the Pilots tab finds this org at
     all, and a past trial_ends_at on an ACTIVE org is harmless since the
-    lazy expiry-check only ever fires while status is still TRIAL."""
+    lazy expiry-check only ever fires while status is still TRIAL.
+
+    Writes the CouponRedemption row right here, in the same commit as
+    the PAID flip, if a coupon was locked into this payment at checkout
+    — this (not checkout/order-creation time) is "the money is real"
+    moment coupon_service's docstring describes, so an abandoned
+    checkout never counts against the coupon's own usage limit."""
     org = (await db.execute(select(Org).where(Org.id == payment.org_id))).scalar_one()
     org.status = OrgStatus.ACTIVE
     org.plan = payment.plan
@@ -193,6 +254,8 @@ async def _activate_from_payment(db: AsyncSession, payment: OrgPayment) -> None:
     org.suspension_reason = None
     payment.status = OrgPaymentStatus.PAID
     payment.paid_at = datetime.now(timezone.utc)
+    if payment.coupon_id:
+        db.add(coupon_service.record_org_coupon_redemption(payment.coupon_id, payment.org_id, payment.id, payment.discount_amount))
     await db.commit()
 
     # Best-effort — emails the invoice to whichever of the org's own
@@ -208,7 +271,7 @@ async def _activate_from_payment(db: AsyncSession, payment: OrgPayment) -> None:
         to_addr = admin.email if admin else None
     if to_addr:
         settings_row = await _get_settings(db)
-        pdf_bytes = _render_org_payment_invoice(org, settings_row, payment)
+        pdf_bytes = await _render_org_payment_invoice(db, org, settings_row, payment)
         await send_email_with_attachment_if_configured(
             db, org.id, to_addr,
             subject=f"Your Riosmart invoice — {payment.plan.value.title()} plan",
@@ -291,7 +354,7 @@ async def get_my_org_payment_invoice(
 
     org = (await db.execute(select(Org).where(Org.id == current_user.org_id))).scalar_one()
     settings_row = await _get_settings(db)
-    pdf_bytes = _render_org_payment_invoice(org, settings_row, payment)
+    pdf_bytes = await _render_org_payment_invoice(db, org, settings_row, payment)
     return Response(
         content=pdf_bytes, media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="invoice-{str(payment.id)[:8]}.pdf"'},

@@ -810,14 +810,37 @@ class SelfEnrolOut(BaseModel):
     enrolled: bool = True
 
 
+class CourseEnrolCheckoutRequest(BaseModel):
+    """Body of POST /courses/{id}/enrol/checkout. Optional — most
+    enrolments pay full price, so this is the only field."""
+    coupon_code: str | None = None
+
+
 class CourseEnrolCheckoutOut(BaseModel):
     """Mirrors billing.py's CheckoutOut — handed straight to Razorpay's
-    Checkout widget on the frontend."""
+    Checkout widget on the frontend. amount is already net of
+    discount_amount (course enrolment has no gst/gateway-fee breakdown,
+    unlike org subscription — see CourseEnrolmentPayment's own
+    docstring)."""
     razorpay_order_id: str
     razorpay_key_id: str
-    amount: int  # paise
+    amount: int  # paise — total actually charged, i.e. list price minus discount_amount
+    discount_amount: int = 0
     currency: str
     course_id: uuid.UUID
+
+
+class CourseCouponValidateRequest(BaseModel):
+    """POST /courses/{id}/enrol/coupons/validate — live "Apply coupon"
+    feedback on the course checkout screen, same reasoning as billing.py's
+    CouponValidateRequest."""
+    coupon_code: str
+
+
+class CourseCouponValidateOut(BaseModel):
+    valid: bool
+    discount_amount: int = 0
+    message: str | None = None
 
 
 class CourseEnrolVerifyRequest(BaseModel):
@@ -842,6 +865,7 @@ class CourseEnrolmentPaymentOut(BaseModel):
     course_id: uuid.UUID
     course_title: str
     amount: int  # paise
+    discount_amount: int = 0
     currency: str
     razorpay_payment_id: str | None = None
     status: str

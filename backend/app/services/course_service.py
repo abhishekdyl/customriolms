@@ -36,6 +36,7 @@ from app.schemas.question import QuestionLearnerOut
 # learn_service — reused here rather than reimplemented so the
 # course list/detail views and the /api/v1/learn/* endpoints never
 # disagree about what "completed" means.
+from app.services import coupon_service
 from app.services import course_rating_service, learn_service as progress_svc
 from app.services import scorm_service, storage_service
 from app.services.permission_service import visible_team_ids
@@ -1521,9 +1522,19 @@ async def activate_course_payment(db: AsyncSession, payment: CourseEnrolmentPaym
     function) — whichever hears about a successful payment first does
     this; the other finds status already PAID and no-ops. Mirrors
     billing.py's _activate_from_payment exactly, just enrolling the
-    learner instead of activating an org."""
+    learner instead of activating an org.
+
+    Writes the CourseCouponRedemption row right here, in the same
+    commit as the PAID flip, if a coupon was locked into this payment at
+    checkout — this (not checkout/order-creation time) is "the money is
+    real" moment coupon_service's docstring describes, so an abandoned
+    checkout never counts against the coupon's own usage limit."""
     course = (await db.execute(select(Course).where(Course.id == payment.course_id))).scalar_one()
     course.assigned_user_ids = list(set(course.assigned_user_ids or []) | {payment.user_id})
     payment.status = CourseEnrolmentPaymentStatus.PAID
     payment.paid_at = datetime.now(timezone.utc)
+    if payment.coupon_id:
+        db.add(coupon_service.record_course_coupon_redemption(
+            payment.coupon_id, payment.course_id, payment.user_id, payment.id, payment.discount_amount,
+        ))
     await db.commit()

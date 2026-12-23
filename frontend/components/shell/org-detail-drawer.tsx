@@ -132,6 +132,7 @@ export function OrgDetailDrawer({ org, defaultTab = "overview", onClose }: { org
                       Created {formatDate(p.created_at)}
                       {p.paid_at ? ` · Paid ${formatDate(p.paid_at)}` : ""}
                     </span>
+                    {p.discount_amount > 0 && <span>Coupon discount: −{formatRupees(p.discount_amount)}</span>}
                   </div>
                 </div>
               ))}

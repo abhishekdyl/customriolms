@@ -75,7 +75,9 @@ export default function LearnerPaymentsPage() {
                 </span>
               </div>
               <div className="mt-1 text-[11.5px] text-ink-faint">
-                {formatRupees(p.amount)} · {formatDate(p.created_at)}
+                {formatRupees(p.amount)}
+                {p.discount_amount > 0 && ` (coupon saved ${formatRupees(p.discount_amount)})`}
+                {" · "}{formatDate(p.created_at)}
                 {p.paid_at ? ` · ${str("learner_payments.paid_suffix", { date: formatDate(p.paid_at) })}` : ""}
               </div>
             </div>

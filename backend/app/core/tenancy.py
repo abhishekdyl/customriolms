@@ -106,6 +106,14 @@ SHARED_TABLES: frozenset[str] = frozenset({
     # an org designs) is NOT this table and stays per-tenant as planned
     # — only the issued `certificates` themselves are shared.
     "certificates",
+    # Coupon/CouponRedemption are the Super Admin's own org-subscription
+    # discount codes — platform-wide, managed from one screen across
+    # every org, same reasoning as orgs/org_payments above. NOT
+    # course_coupons/course_coupon_redemptions (an Org Admin's own
+    # course-enrolment coupons) — those stay per-tenant, same as
+    # courses/course_enrolment_payments themselves.
+    "coupons",
+    "coupon_redemptions",
     # Alembic's own per-schema version-tracking table — lives in every
     # schema including public, stamped separately by the provisioning
     # script (see app/core/multi_schema.py) — excluded from the

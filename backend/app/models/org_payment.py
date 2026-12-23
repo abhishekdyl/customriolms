@@ -64,3 +64,15 @@ class OrgPayment(Base):
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Set together, at checkout time, by coupon_service.apply_org_coupon
+    # — coupon_id is nullable (most checkouts have no coupon),
+    # discount_amount is 0 whenever coupon_id is None. base_amount above
+    # is ALREADY net of this discount (gst_amount/gateway_fee_amount are
+    # computed on the discounted base, not the coupon's original price —
+    # see coupon_service and billing.py's create_checkout) — this column
+    # exists purely so the invoice/history can show what was taken off
+    # and which code did it, same reasoning CouponRedemption's own
+    # discount_amount exists for the Super Admin's own reporting side.
+    coupon_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("coupons.id"), nullable=True)
+    discount_amount: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

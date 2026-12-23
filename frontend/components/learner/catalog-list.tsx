@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Lock, ShieldCheck } from "lucide-react";
-import { useEnrolmentCatalog, useSelfEnrol, useCourseEnrolCheckout, useVerifyCourseEnrolPayment } from "@/lib/hooks/use-enrolment";
+import { useEnrolmentCatalog, useSelfEnrol, useCourseEnrolCheckout, useValidateCourseCoupon, useVerifyCourseEnrolPayment } from "@/lib/hooks/use-enrolment";
 import { useRazorpayScript } from "@/lib/hooks/use-razorpay-script";
 import type { CatalogCourse } from "@/lib/types";
 
@@ -12,17 +12,39 @@ function formatRupees(paise: number): string {
 function CatalogCard({ course }: { course: CatalogCourse }) {
   const selfEnrol = useSelfEnrol();
   const checkout = useCourseEnrolCheckout();
+  const validateCoupon = useValidateCourseCoupon();
   const verify = useVerifyCourseEnrolPayment();
   const razorpayReady = useRazorpayScript();
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [couponCode, setCouponCode] = useState("");
+  const [couponDiscount, setCouponDiscount] = useState<number | null>(null);
+  const [couponMessage, setCouponMessage] = useState<string | null>(null);
+
+  async function applyCoupon() {
+    if (!couponCode.trim()) return;
+    setCouponMessage(null);
+    try {
+      const result = await validateCoupon.mutateAsync({ courseId: course.id, coupon_code: couponCode.trim() });
+      if (result.valid) {
+        setCouponDiscount(result.discount_amount);
+        setCouponMessage(`Coupon applied — you save ${formatRupees(result.discount_amount)}`);
+      } else {
+        setCouponDiscount(null);
+        setCouponMessage(result.message ?? "This coupon code isn't valid.");
+      }
+    } catch {
+      setCouponDiscount(null);
+      setCouponMessage("Couldn't check that coupon right now. Try again.");
+    }
+  }
 
   async function pay() {
     setError(null);
     setPaying(true);
     try {
-      const order = await checkout.mutateAsync(course.id);
+      const order = await checkout.mutateAsync({ courseId: course.id, coupon_code: couponDiscount != null ? couponCode.trim() : undefined });
       const rzp = new (window as any).Razorpay({
         key: order.razorpay_key_id,
         order_id: order.razorpay_order_id,
@@ -90,13 +112,35 @@ function CatalogCard({ course }: { course: CatalogCourse }) {
         )}
 
         {course.paid_enrol_enabled && course.paid_enrol_price != null && (
-          <button
-            type="button" disabled={!razorpayReady || paying}
-            onClick={pay}
-            className="mt-2 w-full rounded-md border border-primary px-3 py-2 text-xs font-medium text-primary disabled:opacity-60"
-          >
-            {paying ? "Opening checkout…" : `Pay ${formatRupees(course.paid_enrol_price)} to enrol`}
-          </button>
+          <div className="mt-2">
+            <div className="flex gap-1.5">
+              <input
+                type="text" value={couponCode}
+                onChange={(e) => { setCouponCode(e.target.value); setCouponDiscount(null); setCouponMessage(null); }}
+                placeholder="Coupon code (optional)"
+                className="w-0 flex-1 rounded-md border border-line px-2 py-1.5 text-[11.5px]"
+              />
+              <button
+                type="button" disabled={!couponCode.trim() || validateCoupon.isPending}
+                onClick={applyCoupon}
+                className="shrink-0 rounded-md border border-line px-2 py-1.5 text-[11px] font-medium text-ink disabled:opacity-60"
+              >
+                {validateCoupon.isPending ? "Checking…" : "Apply"}
+              </button>
+            </div>
+            {couponMessage && (
+              <p className={`mt-1 text-[11px] ${couponDiscount != null ? "text-success" : "text-danger"}`}>{couponMessage}</p>
+            )}
+            <button
+              type="button" disabled={!razorpayReady || paying}
+              onClick={pay}
+              className="mt-2 w-full rounded-md border border-primary px-3 py-2 text-xs font-medium text-primary disabled:opacity-60"
+            >
+              {paying
+                ? "Opening checkout…"
+                : `Pay ${formatRupees(couponDiscount != null ? course.paid_enrol_price - couponDiscount : course.paid_enrol_price)} to enrol`}
+            </button>
+          </div>
         )}
 
         {error && <p className="mt-2 text-[11px] text-danger">{error}</p>}

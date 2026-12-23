@@ -1,7 +1,7 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
-import type { CatalogCourse, CourseEnrolmentPayment } from "@/lib/types";
+import type { CatalogCourse, CourseCouponValidateOut, CourseEnrolCheckoutOut, CourseEnrolmentPayment } from "@/lib/types";
 
 /** Published courses this learner isn't enrolled in yet but could self
  * or paid-enrol into — see backend GET /courses/catalog. */
@@ -20,17 +20,23 @@ export function useSelfEnrol() {
   });
 }
 
-export interface CourseEnrolCheckout {
-  razorpay_order_id: string;
-  razorpay_key_id: string;
-  amount: number; // paise
-  currency: string;
-  course_id: string;
-}
+/** @deprecated use CourseEnrolCheckoutOut from lib/types — kept as an
+ * alias so existing imports of this name keep working. */
+export type CourseEnrolCheckout = CourseEnrolCheckoutOut;
 
 export function useCourseEnrolCheckout() {
   return useMutation({
-    mutationFn: (courseId: string) => api.post<CourseEnrolCheckout>(`/api/v1/courses/${courseId}/enrol/checkout`, {}),
+    mutationFn: ({ courseId, coupon_code }: { courseId: string; coupon_code?: string }) =>
+      api.post<CourseEnrolCheckoutOut>(`/api/v1/courses/${courseId}/enrol/checkout`, { coupon_code }),
+  });
+}
+
+/** Live "Apply coupon" feedback on the course checkout screen, before
+ * committing — never mints an order. */
+export function useValidateCourseCoupon() {
+  return useMutation({
+    mutationFn: ({ courseId, coupon_code }: { courseId: string; coupon_code: string }) =>
+      api.post<CourseCouponValidateOut>(`/api/v1/courses/${courseId}/enrol/coupons/validate`, { coupon_code }),
   });
 }
 

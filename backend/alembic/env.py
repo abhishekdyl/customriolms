@@ -8,7 +8,7 @@ from sqlalchemy import pool
 from app.core.config import settings
 from app.core.database import Base
 # Import every model here so Alembic's autogenerate can see them
-from app.models import org, team, team_membership, user, category, course, module, skill, badge, certificate, platform_settings, notification, module_progress, quiz_attempt, activity, question_bank, attempt_override, watch_progress, scorm_progress, audit_log, course_due_override, course_group, course_suspension, custom_role, org_payment, point_rule, point_level, course_enrolment_payment, course_announcement, support_ticket, org_request_stat, app_activity_day, landing_page, referral_award  # noqa: F401
+from app.models import org, team, team_membership, user, category, course, module, skill, badge, certificate, platform_settings, notification, module_progress, quiz_attempt, activity, question_bank, attempt_override, watch_progress, scorm_progress, audit_log, course_due_override, course_group, course_suspension, custom_role, org_payment, point_rule, point_level, course_enrolment_payment, course_announcement, support_ticket, org_request_stat, app_activity_day, landing_page, referral_award, coupon, course_coupon  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)

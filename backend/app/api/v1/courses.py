@@ -15,6 +15,7 @@ from app.core import tenancy
 from app.core.database import get_db
 from app.models.category import Category
 from app.models.course import Course
+from app.models.course_coupon import CourseCoupon
 from app.models.course_enrolment_payment import CourseEnrolmentPayment, CourseEnrolmentPaymentStatus
 from app.models.course_rating import CourseRating
 from app.models.live_class import LiveClass
@@ -38,7 +39,8 @@ from app.services import course_announcement_comment_service as comment_svc
 from app.services import whatsapp_service as wa_svc
 from app.schemas.course import (
     AttemptOverrideOut, AttemptOverrideSet, BulkEnrolResult, BulkUnenrolResult, CalendarItemOut, CatalogCourseOut, CourseAssignRequest,
-    CourseCreate, CourseDuplicateRequest, CourseEnrolCheckoutOut, CourseEnrolVerifyOut, CourseEnrolVerifyRequest,
+    CourseCouponValidateOut, CourseCouponValidateRequest, CourseCreate, CourseDuplicateRequest, CourseEnrolCheckoutOut,
+    CourseEnrolCheckoutRequest, CourseEnrolVerifyOut, CourseEnrolVerifyRequest,
     CourseEnrolmentPaymentOut, CourseGroupIn, CourseGroupOut, CourseGroupUpdate, CourseImportRequest,
     CourseImportResult, CourseListItem, CourseModuleProgressOut, CourseOut, CourseSuspensionIn, CourseSuspensionOut, CourseUpdate, DueOverrideOut,
     DueOverrideSet, EnrolledLearnerOut, GradebookOut, LearnerCourseOut, ModuleCreate, ModuleOut,
@@ -61,6 +63,7 @@ from app.services.course_service import (
 from app.services.invoice_service import compose_address, render_invoice_pdf
 from app.services.course_transfer_service import duplicate_course, export_course_snapshot, import_course_snapshot
 from app.services import audit_log_service
+from app.services import coupon_service
 from app.services import notification_service
 from app.services import learn_service as progress_svc
 from app.services import storage_service
@@ -141,38 +144,82 @@ async def self_enrol_course(course_id: uuid.UUID, db: AsyncSession = Depends(get
     return SelfEnrolOut(enrolled=True)
 
 
+@router.post("/{course_id}/enrol/coupons/validate", response_model=CourseCouponValidateOut)
+async def validate_course_coupon(
+    course_id: uuid.UUID, body: CourseCouponValidateRequest,
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user),
+):
+    """Live feedback for the "Apply coupon" field on the course checkout
+    screen, before the learner commits — never mints an order or
+    touches any row. Same coupon_service checks run again inside
+    create_course_enrol_checkout."""
+    course = await _get_published_course_or_404(db, course_id, current_user.org_id)
+    if not course.paid_enrol_enabled or not course.paid_enrol_price:
+        raise HTTPException(status_code=400, detail="Paid enrolment isn't available for this course")
+    try:
+        _coupon, discount_amount = await coupon_service.validate_course_coupon(
+            db, body.coupon_code, course_id, current_user.id, course.paid_enrol_price,
+        )
+    except coupon_service.CouponError as exc:
+        return CourseCouponValidateOut(valid=False, message=str(exc))
+    return CourseCouponValidateOut(valid=True, discount_amount=discount_amount)
+
+
 @router.post("/{course_id}/enrol/checkout", response_model=CourseEnrolCheckoutOut)
 async def create_course_enrol_checkout(
-    course_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user),
+    course_id: uuid.UUID, body: CourseEnrolCheckoutRequest = CourseEnrolCheckoutRequest(),
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user),
 ):
     """Mints a Razorpay order for this learner's own paid enrolment —
     exact mirror of billing.py's create_checkout, scoped to a course
     instead of an org plan. Nothing is enrolled yet; that only happens
-    once /enrol/verify or the webhook confirms a real payment."""
+    once /enrol/verify or the webhook confirms a real payment.
+
+    If body.coupon_code is set, it's validated (coupon_service) and its
+    discount applied to course.paid_enrol_price BEFORE the Razorpay
+    order is minted — course enrolment has no gst/gateway-fee breakdown
+    to compute on top (unlike org subscription), so the order amount IS
+    the discounted total. The coupon's own redemption row isn't written
+    here — only once this payment actually confirms PAID (see
+    activate_course_payment) — so an abandoned checkout never consumes
+    the coupon's quota."""
     course = await _get_published_course_or_404(db, course_id, current_user.org_id)
     if not course.paid_enrol_enabled or not course.paid_enrol_price:
         raise HTTPException(status_code=400, detail="Paid enrolment isn't available for this course")
     if current_user.id in (course.assigned_user_ids or []):
         raise HTTPException(status_code=400, detail="You're already enrolled in this course")
 
+    coupon_id = None
+    discount_amount = 0
+    if body.coupon_code:
+        try:
+            coupon, discount_amount = await coupon_service.validate_course_coupon(
+                db, body.coupon_code, course_id, current_user.id, course.paid_enrol_price,
+            )
+        except coupon_service.CouponError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        coupon_id = coupon.id
+    total = course.paid_enrol_price - discount_amount
+
     org = (await db.execute(select(Org).where(Org.id == current_user.org_id))).scalar_one()
     client = _org_razorpay_client(org)
     try:
-        order = client.order.create({"amount": course.paid_enrol_price, "currency": "INR", "payment_capture": 1})
+        order = client.order.create({"amount": total, "currency": "INR", "payment_capture": 1})
     except Exception:
         logger.exception("Razorpay order creation failed for course %s", course.id)
         raise HTTPException(status_code=502, detail="Couldn't reach the payment gateway. Try again in a moment.")
 
     payment = CourseEnrolmentPayment(
         org_id=current_user.org_id, course_id=course.id, user_id=current_user.id,
-        amount=course.paid_enrol_price, currency="INR", razorpay_order_id=order["id"],
+        amount=total, coupon_id=coupon_id, discount_amount=discount_amount,
+        currency="INR", razorpay_order_id=order["id"],
         status=CourseEnrolmentPaymentStatus.CREATED,
     )
     db.add(payment)
     await db.commit()
     return CourseEnrolCheckoutOut(
         razorpay_order_id=order["id"], razorpay_key_id=org.razorpay_key_id,
-        amount=course.paid_enrol_price, currency="INR", course_id=course.id,
+        amount=total, discount_amount=discount_amount, currency="INR", course_id=course.id,
     )
 
 
@@ -272,7 +319,8 @@ async def list_my_course_enrol_payments(db: AsyncSession = Depends(get_db), curr
     return [
         CourseEnrolmentPaymentOut(
             id=payment.id, course_id=payment.course_id, course_title=title,
-            amount=payment.amount, currency=payment.currency, razorpay_payment_id=payment.razorpay_payment_id,
+            amount=payment.amount, discount_amount=payment.discount_amount, currency=payment.currency,
+            razorpay_payment_id=payment.razorpay_payment_id,
             status=payment.status.value, created_at=payment.created_at, paid_at=payment.paid_at,
         )
         for payment, title in result.all()
@@ -312,6 +360,15 @@ async def get_my_course_enrol_payment_invoice(
     # they filled it in, else just the email as before.
     buyer_detail = compose_address(None, current_user.city, None, current_user.country) or current_user.email
 
+    # payment.amount is already net of discount_amount (see
+    # CourseEnrolmentPayment's own docstring) — base_amount for the
+    # invoice is reconstructed by adding it back, same arithmetic
+    # course.paid_enrol_price had at checkout time. coupon_code is
+    # looked up only for display on the discount line.
+    coupon_code = None
+    if payment.coupon_id:
+        coupon_code = (await db.execute(select(CourseCoupon.code).where(CourseCoupon.id == payment.coupon_id))).scalar_one_or_none()
+
     pdf_bytes = render_invoice_pdf(
         invoice_no=str(payment.id)[:8].upper(),
         issued_at=payment.paid_at or payment.created_at,
@@ -319,7 +376,8 @@ async def get_my_course_enrol_payment_invoice(
         seller_name=org.name, seller_detail=seller_detail,
         buyer_name=f"{current_user.firstname} {current_user.lastname}".strip(), buyer_detail=buyer_detail,
         description=f"Enrolment — {course_title}",
-        base_amount=payment.amount, total_amount=payment.amount, currency=payment.currency,
+        base_amount=payment.amount + payment.discount_amount, total_amount=payment.amount, currency=payment.currency,
+        discount_amount=payment.discount_amount, coupon_code=coupon_code,
         razorpay_payment_id=payment.razorpay_payment_id,
         seller_gstin=org.gstin,
     )

@@ -1000,8 +1000,24 @@ export interface CheckoutOut {
   base_amount: number;
   gst_amount: number;
   gateway_fee_amount: number;
+  discount_amount: number; // paise — 0 whenever no coupon was applied; gst/gateway_fee are already computed net of this
   currency: string;
   plan: OrgPlan;
+}
+
+/** POST /billing/checkout body — coupon_code is optional, most
+ * checkouts have no coupon. */
+export interface CheckoutRequest {
+  plan: OrgPlan;
+  coupon_code?: string;
+}
+
+/** POST /billing/coupons/validate — live "Apply coupon" feedback on
+ * the upgrade screen, before committing to checkout. */
+export interface CouponValidateOut {
+  valid: boolean;
+  discount_amount: number; // paise, computed against the plan's current base price
+  message: string | null; // set when valid is false — safe to show directly
 }
 
 export interface VerifyPaymentOut {
@@ -1034,10 +1050,11 @@ export interface SchemaProvisionResult {
 export interface OrgPayment {
   id: string;
   plan: OrgPlan;
-  amount: number; // paise — the TOTAL charged (base + gst + gateway fee)
+  amount: number; // paise — the TOTAL charged ((base - discount) + gst + gateway fee)
   base_amount: number;
   gst_amount: number;
   gateway_fee_amount: number;
+  discount_amount: number; // paise — 0 whenever no coupon was applied
   currency: string;
   razorpay_order_id: string;
   razorpay_payment_id: string | null;
@@ -1052,12 +1069,35 @@ export interface CourseEnrolmentPayment {
   id: string;
   course_id: string;
   course_title: string;
-  amount: number; // paise
+  amount: number; // paise — already net of discount_amount
+  discount_amount: number; // paise — 0 whenever no coupon was applied
   currency: string;
   razorpay_payment_id: string | null;
   status: "created" | "paid" | "failed";
   created_at: string;
   paid_at: string | null;
+}
+
+export interface CourseEnrolCheckoutOut {
+  razorpay_order_id: string;
+  razorpay_key_id: string;
+  amount: number; // paise — total actually charged, already net of discount_amount
+  discount_amount: number;
+  currency: string;
+  course_id: string;
+}
+
+/** POST /courses/{id}/enrol/checkout body. */
+export interface CourseEnrolCheckoutRequest {
+  coupon_code?: string;
+}
+
+/** POST /courses/{id}/enrol/coupons/validate — live "Apply coupon"
+ * feedback on the course checkout screen, before committing. */
+export interface CourseCouponValidateOut {
+  valid: boolean;
+  discount_amount: number;
+  message: string | null;
 }
 
 /** What the public, unauthenticated GET /api/v1/orgs/platform-status

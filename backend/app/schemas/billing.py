@@ -15,10 +15,11 @@ class OrgPaymentOut(BaseModel):
     or a Super Admin activated it manually)."""
     id: uuid.UUID
     plan: OrgPlan
-    amount: int  # paise — the TOTAL charged (base + gst + gateway fee)
+    amount: int  # paise — the TOTAL charged ((base - discount) + gst + gateway fee)
     base_amount: int
     gst_amount: int
     gateway_fee_amount: int
+    discount_amount: int = 0  # paise — 0 whenever no coupon was applied
     currency: str
     razorpay_order_id: str
     razorpay_payment_id: str | None = None
@@ -59,22 +60,43 @@ class PricingOut(BaseModel):
 
 class CheckoutRequest(BaseModel):
     plan: OrgPlan
+    coupon_code: str | None = None
 
 
 class CheckoutOut(BaseModel):
     """What the frontend hands straight to Razorpay's Checkout widget —
     `amount` is the TOTAL Razorpay will actually charge. base_amount/
-    gst_amount/gateway_fee_amount are the same breakdown that gets
-    locked into the resulting OrgPayment row, included here purely so
-    the frontend can show it before the Checkout modal opens."""
+    gst_amount/gateway_fee_amount/discount_amount are the same breakdown
+    that gets locked into the resulting OrgPayment row, included here
+    purely so the frontend can show it before the Checkout modal opens.
+    gst_amount/gateway_fee_amount are already computed on the
+    post-discount base (see billing.py's create_checkout)."""
     razorpay_order_id: str
     razorpay_key_id: str
     amount: int  # paise — total
     base_amount: int
     gst_amount: int
     gateway_fee_amount: int
+    discount_amount: int = 0
     currency: str
     plan: OrgPlan
+
+
+class CouponValidateRequest(BaseModel):
+    """POST /billing/coupons/validate — live feedback for the "Apply
+    coupon" field on the upgrade screen, before the Org Admin commits to
+    checkout. Same checks create_checkout itself runs (coupon_service is
+    the single source of truth both call), so a code accepted here is
+    guaranteed to still be accepted a moment later at checkout, modulo a
+    last-second race against the coupon's own usage limit."""
+    plan: OrgPlan
+    coupon_code: str
+
+
+class CouponValidateOut(BaseModel):
+    valid: bool
+    discount_amount: int = 0  # paise, computed against the plan's current base price
+    message: str | None = None  # set when valid=False — safe to show directly
 
 
 class VerifyPaymentRequest(BaseModel):

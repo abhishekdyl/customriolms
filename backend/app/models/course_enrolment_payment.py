@@ -48,3 +48,9 @@ class CourseEnrolmentPayment(Base):
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Set together, at checkout time, by coupon_service.apply_course_coupon
+    # — same reasoning as OrgPayment's own coupon_id/discount_amount (see
+    # that model's comment). amount above is already net of this discount.
+    coupon_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("course_coupons.id"), nullable=True)
+    discount_amount: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
