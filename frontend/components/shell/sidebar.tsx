@@ -31,6 +31,16 @@ const SETTINGS_SUBMENU: NavSubItem[] = [
   { href: "/settings/danger-zone", label: "Danger Zone" },
 ];
 
+// Same pattern as SETTINGS_SUBMENU above, for the Org Admin's
+// "Billing" item: Org Billing (the org's own subscription payments,
+// at /billing itself — unchanged) and Course Billing (every paid
+// course enrolment across the org, at /billing/course — see
+// app/[org]/(dashboard)/billing/course/page.tsx).
+const BILLING_SUBMENU: NavSubItem[] = [
+  { href: "/billing", label: "Org Billing" },
+  { href: "/billing/course", label: "Course Billing" },
+];
+
 // Mirrors navByRole in the approved lms_screens.jsx prototype exactly:
 // each role gets its OWN nav, not a filtered subset of one big list.
 // Super Admin in particular does NOT see Teams/Courses/Users — those
@@ -60,7 +70,7 @@ const navByRole: Record<RoleName, NavItem[]> = {
     { href: "/live-classes", label: "Live Classes", icon: Video, capability: "live_classes.manage" },
     { href: "/audit-log", label: "Audit Log", icon: History, capability: "audit_log.view" },
     { href: "/roles", label: "Roles", icon: KeyRound }, // ORG_ADMIN-only, never shown to custom roles
-    { href: "/billing", label: "Billing", icon: CreditCard }, // ORG_ADMIN-only, same reasoning as Roles above
+    { href: "/billing", label: "Billing", icon: CreditCard, subItems: BILLING_SUBMENU }, // ORG_ADMIN-only, same reasoning as Roles above
     { href: "/coupons", label: "Course Coupons", icon: Ticket, capability: "courses.manage" },
     { href: "/support", label: "Support", icon: LifeBuoy }, // ORG_ADMIN-only — raising a platform ticket is not delegatable
     { href: "/landing-page", label: "Landing Page", icon: Globe, capability: "org_settings.manage" },
@@ -123,6 +133,16 @@ const SETTINGS_SUBMENU_LABEL_KEYS: Record<string, string> = {
   "Language": "nav.settings_language",
   "Danger Zone": "nav.settings_danger_zone",
 };
+
+// Same renameable-label pattern, for BILLING_SUBMENU's own labels.
+// Merged with SETTINGS_SUBMENU_LABEL_KEYS below since the sidebar looks
+// up a sub-item's label by text across all subItems generically, not
+// per-parent — see the merged SUBMENU_LABEL_KEYS use further down.
+const BILLING_SUBMENU_LABEL_KEYS: Record<string, string> = {
+  "Org Billing": "nav.billing_org",
+  "Course Billing": "nav.billing_course",
+};
+const SUBMENU_LABEL_KEYS: Record<string, string> = { ...SETTINGS_SUBMENU_LABEL_KEYS, ...BILLING_SUBMENU_LABEL_KEYS };
 
 // Never delegatable to anyone but the fixed Org Admin role itself —
 // excluded from both a custom role's filtered nav and a Team Lead's,
@@ -267,7 +287,7 @@ export function Sidebar() {
         href: `${prefix}${item.href}`,
         subItems: item.subItems?.map((sub) => ({
           ...sub,
-          label: renameableLabel(sub.label, SETTINGS_SUBMENU_LABEL_KEYS),
+          label: renameableLabel(sub.label, SUBMENU_LABEL_KEYS),
           href: `${prefix}${sub.href}`,
         })),
       }))

@@ -935,6 +935,33 @@ class CourseEnrolVerifyOut(BaseModel):
     enrolled: bool = True
 
 
+class CourseEnrolmentPaymentAdminOut(BaseModel):
+    """One row of the Org Admin's org-wide "Course Billing" page — every
+    paid-enrolment checkout attempt across every user/course in their
+    org, newest first (the course-payment counterpart of billing.py's
+    OrgPaymentOut, which is for the org's own subscription instead).
+    user_name/user_email/course_title/coupon_code are all
+    service-populated via joins, not real columns on
+    CourseEnrolmentPayment itself — see list_course_enrol_payments."""
+    id: uuid.UUID
+    course_id: uuid.UUID
+    course_title: str
+    user_id: uuid.UUID
+    user_name: str
+    user_email: str
+    amount: int  # paise
+    discount_amount: int = 0
+    coupon_code: str | None = None
+    currency: str
+    razorpay_order_id: str | None = None
+    status: str
+    created_at: datetime
+    paid_at: datetime | None = None
+
+    class Config:
+        from_attributes = True
+
+
 class CourseEnrolmentPaymentOut(BaseModel):
     """One row of a learner's own paid-enrolment history — their
     "Payments" page. Mirrors billing.py's OrgPaymentOut shape, plus the

@@ -1083,6 +1083,31 @@ export interface OrgPayment {
   paid_at: string | null;
 }
 
+export type CourseEnrolmentPaymentStatus = "created" | "paid" | "failed";
+
+/** One row of the Org Admin's org-wide "Course Billing" page — GET
+ * /api/v1/courses/enrol-payments. Mirrors OrgPayment above, just for
+ * course enrolments instead of the org's own subscription: who paid,
+ * for which course, and which coupon (if any) they used. */
+export interface CourseEnrolmentPaymentAdmin {
+  id: string;
+  course_id: string;
+  course_title: string;
+  user_id: string;
+  user_name: string;
+  user_email: string;
+  amount: number; // paise
+  discount_amount: number;
+  coupon_code: string | null;
+  currency: string;
+  // Null for a checkout that skipped Razorpay entirely (100%-off
+  // coupon) — see CourseEnrolCheckoutOut's own docstring.
+  razorpay_order_id: string | null;
+  status: CourseEnrolmentPaymentStatus;
+  created_at: string;
+  paid_at: string | null;
+}
+
 // ---------- Coupons (org-subscription + course-enrolment) ----------
 export type DiscountType = "percent" | "flat";
 

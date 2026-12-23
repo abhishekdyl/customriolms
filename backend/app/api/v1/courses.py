@@ -2,15 +2,16 @@ import json
 import logging
 import mimetypes
 import uuid
+from datetime import datetime
 
 import razorpay
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
 from razorpay.errors import SignatureVerificationError
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_optional_user_via_header_or_query, require_capability
+from app.api.deps import get_current_user, get_optional_user_via_header_or_query, require_capability, require_role
 from app.core import tenancy
 from app.core.database import get_db
 from app.models.category import Category
@@ -42,7 +43,7 @@ from app.schemas.course import (
     CourseCouponCreate, CourseCouponOut, CourseCouponRedemptionOut, CourseCouponUpdate,
     CourseCouponValidateOut, CourseCouponValidateRequest, CourseCreate, CourseDuplicateRequest, CourseEnrolCheckoutOut,
     CourseEnrolCheckoutRequest, CourseEnrolVerifyOut, CourseEnrolVerifyRequest,
-    CourseEnrolmentPaymentOut, CourseGroupIn, CourseGroupOut, CourseGroupUpdate, CourseImportRequest,
+    CourseEnrolmentPaymentAdminOut, CourseEnrolmentPaymentOut, CourseGroupIn, CourseGroupOut, CourseGroupUpdate, CourseImportRequest,
     CourseImportResult, CourseListItem, CourseModuleProgressOut, CourseOut, CourseSuspensionIn, CourseSuspensionOut, CourseUpdate, DueOverrideOut,
     DueOverrideSet, EnrolledLearnerOut, GradebookOut, LearnerCourseOut, ModuleCreate, ModuleOut,
     ModuleReorderRequest, ModuleUpdate, MyCourseItem, ParticipantRoleUpdate, QuizAttemptOut, SelfEnrolOut,
@@ -433,6 +434,51 @@ async def course_enrol_razorpay_webhook(org_id: uuid.UUID, request: Request, db:
         payment.razorpay_payment_id = payment_id
         await activate_course_payment(db, payment)
     return {"ok": True}
+
+
+@router.get(
+    "/enrol-payments", response_model=list[CourseEnrolmentPaymentAdminOut],
+    dependencies=[Depends(require_role(RoleName.ORG_ADMIN))],
+)
+async def list_course_enrol_payments(
+    status_filter: CourseEnrolmentPaymentStatus | None = Query(default=None, alias="status"),
+    date_from: datetime | None = Query(default=None),
+    date_to: datetime | None = Query(default=None),
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user),
+):
+    """Org Admin's "Course Billing" page — every paid-enrolment checkout
+    attempt across every user/course in their org, newest first, who
+    paid what for which course and which coupon (if any) they used.
+    Strictly Org Admin only (not delegatable via a capability — same
+    reasoning as billing.py's own /billing/payments, see
+    ORG_ADMIN_ONLY_HREFS on the frontend side), unlike the per-coupon
+    "Usage history" view under Course Coupons, which only shows one
+    coupon's own redemptions rather than every payment org-wide."""
+    query = (
+        select(CourseEnrolmentPayment, Course.title, User.firstname, User.lastname, User.email, CourseCoupon.code)
+        .join(Course, Course.id == CourseEnrolmentPayment.course_id)
+        .join(User, User.id == CourseEnrolmentPayment.user_id)
+        .outerjoin(CourseCoupon, CourseCoupon.id == CourseEnrolmentPayment.coupon_id)
+        .where(CourseEnrolmentPayment.org_id == current_user.org_id)
+    )
+    if status_filter is not None:
+        query = query.where(CourseEnrolmentPayment.status == status_filter)
+    if date_from is not None:
+        query = query.where(CourseEnrolmentPayment.created_at >= date_from)
+    if date_to is not None:
+        query = query.where(CourseEnrolmentPayment.created_at <= date_to)
+    query = query.order_by(CourseEnrolmentPayment.created_at.desc())
+    result = await db.execute(query)
+    return [
+        CourseEnrolmentPaymentAdminOut(
+            id=payment.id, course_id=payment.course_id, course_title=course_title,
+            user_id=payment.user_id, user_name=f"{firstname} {lastname}".strip(), user_email=email,
+            amount=payment.amount, discount_amount=payment.discount_amount, coupon_code=coupon_code,
+            currency=payment.currency, razorpay_order_id=payment.razorpay_order_id,
+            status=payment.status.value, created_at=payment.created_at, paid_at=payment.paid_at,
+        )
+        for payment, course_title, firstname, lastname, email, coupon_code in result.all()
+    ]
 
 
 @router.get("/enrol-payments/mine", response_model=list[CourseEnrolmentPaymentOut])

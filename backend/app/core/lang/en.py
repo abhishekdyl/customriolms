@@ -19,6 +19,8 @@ STRINGS: dict[str, str] = {
     "nav.audit_log": "Audit Log",
     "nav.roles": "Roles",
     "nav.billing": "Billing",
+    "nav.billing_org": "Org Billing",
+    "nav.billing_course": "Course Billing",
     "nav.support": "Support",
     "nav.landing_page": "Landing Page",
     "nav.org_settings": "Org Settings",
@@ -37,6 +39,7 @@ STRINGS: dict[str, str] = {
     "page.audit_log_description": "Who changed a course, graded an attempt, or edited a user's role — every admin-meaningful write in this org, newest first. Written automatically; nothing here can be edited or deleted.",
     "page.question_banks_description": "Reusable pools of quiz questions — build once, import into any quiz module across any course.",
     "page.billing_description": "Your organization's subscription payments to Riosmart — every checkout attempt, newest first. A GST invoice is emailed automatically as soon as a payment is confirmed, and you can re-download any of them here any time.",
+    "page.course_billing_description": "Every paid-enrolment checkout across your org's courses — who paid, for which course, and which coupon (if any) they used.",
     "page.roles_description": "Define custom roles with exactly the capabilities they need. Super Admin and Org Admin always have every capability and can't be changed; Team Lead and Learner's own capabilities can be customized below.",
     # Course view
     "learn.tab_modules": "Modules",

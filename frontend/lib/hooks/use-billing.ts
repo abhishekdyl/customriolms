@@ -1,7 +1,7 @@
 "use client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
-import type { CheckoutOut, CouponValidateOut, OrgPayment, OrgPlan, Pricing, VerifyPaymentOut } from "@/lib/types";
+import type { CheckoutOut, CourseEnrolmentPaymentAdmin, CourseEnrolmentPaymentStatus, CouponValidateOut, OrgPayment, OrgPlan, Pricing, VerifyPaymentOut } from "@/lib/types";
 
 /** Public, unauthenticated — the trial-ended upgrade screen needs this
  * before a suspended org's token is good for much else (see
@@ -44,4 +44,20 @@ export function useMyOrgPayments() {
  * can't just be an <a href>. */
 export function downloadMyOrgPaymentInvoice(paymentId: string) {
   return api.download(`/api/v1/billing/payments/${paymentId}/invoice`, `invoice-${paymentId.slice(0, 8)}.pdf`);
+}
+
+/** The Org Admin's "Course Billing" page — every paid-enrolment
+ * checkout attempt across every user/course in their org, newest
+ * first. Optional filters are sent as query params; omitted ones are
+ * left out of the URL entirely rather than sent empty. */
+export function useCourseEnrolPayments(filters?: { status?: CourseEnrolmentPaymentStatus; date_from?: string; date_to?: string }) {
+  const params = new URLSearchParams();
+  if (filters?.status) params.set("status", filters.status);
+  if (filters?.date_from) params.set("date_from", filters.date_from);
+  if (filters?.date_to) params.set("date_to", filters.date_to);
+  const qs = params.toString();
+  return useQuery({
+    queryKey: ["billing", "course-payments", filters ?? {}],
+    queryFn: () => api.get<CourseEnrolmentPaymentAdmin[]>(`/api/v1/courses/enrol-payments${qs ? `?${qs}` : ""}`),
+  });
 }
