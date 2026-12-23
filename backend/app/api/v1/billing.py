@@ -179,6 +179,28 @@ async def update_coupon(coupon_id: uuid.UUID, body: CouponUpdate, db: AsyncSessi
     return CouponOut.model_validate(coupon, from_attributes=True)
 
 
+@router.delete("/coupons/{coupon_id}", status_code=204, dependencies=[Depends(require_role(RoleName.SUPER_ADMIN))])
+async def delete_coupon(coupon_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Super Admin only — removes a coupon outright. Only allowed while
+    it has never actually been redeemed (CouponRedemption rows reference
+    it by a non-nullable FK with no cascade, and a redeemed coupon is
+    audit history — see that model's own docstring on why those rows are
+    never edited after insert either). A coupon that's been used should
+    be deactivated (PATCH active=false) instead of deleted, same as the
+    "deactivate and create a new one instead of editing the code" guidance
+    on CouponUpdate."""
+    coupon = (await db.execute(select(Coupon).where(Coupon.id == coupon_id))).scalar_one_or_none()
+    if coupon is None:
+        raise HTTPException(status_code=404, detail="Coupon not found")
+    redemption_count = (await db.execute(
+        select(func.count()).select_from(CouponRedemption).where(CouponRedemption.coupon_id == coupon_id)
+    )).scalar_one()
+    if redemption_count > 0:
+        raise HTTPException(status_code=400, detail="This coupon has already been redeemed — deactivate it instead of deleting it.")
+    await db.delete(coupon)
+    await db.commit()
+
+
 @router.post("/coupons/validate", response_model=CouponValidateOut)
 async def validate_coupon(
     body: CouponValidateRequest,

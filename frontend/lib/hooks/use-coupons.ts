@@ -28,6 +28,14 @@ export function useUpdateCoupon() {
   });
 }
 
+export function useDeleteCoupon() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/api/v1/billing/coupons/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["billing", "coupons"] }),
+  });
+}
+
 export function useCouponRedemptions(couponId: string | null) {
   return useQuery({
     queryKey: ["billing", "coupons", couponId, "redemptions"],
@@ -54,6 +62,14 @@ export function useUpdateCourseCoupon() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...body }: { id: string } & CourseCouponUpdate) => api.patch<CourseCoupon>(`/api/v1/courses/coupons/${id}`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["courses", "coupons"] }),
+  });
+}
+
+export function useDeleteCourseCoupon() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/api/v1/courses/coupons/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["courses", "coupons"] }),
   });
 }

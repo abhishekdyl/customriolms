@@ -230,6 +230,26 @@ async def update_course_coupon(coupon_id: uuid.UUID, body: CourseCouponUpdate, d
     return CourseCouponOut.model_validate(coupon, from_attributes=True)
 
 
+@router.delete("/coupons/{coupon_id}", status_code=204, dependencies=[Depends(require_capability("courses.manage"))])
+async def delete_course_coupon(coupon_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Removes one of this org's own course-enrolment coupons outright.
+    Only allowed while it's never actually been redeemed
+    (CourseCouponRedemption rows reference it by a non-nullable FK and
+    are never edited after insert — see that model's docstring) — a
+    coupon that's been used should be deactivated (PATCH active=false)
+    instead of deleted, same reasoning as billing.py's delete_coupon."""
+    coupon = (await db.execute(select(CourseCoupon).where(CourseCoupon.id == coupon_id))).scalar_one_or_none()
+    if coupon is None:
+        raise HTTPException(status_code=404, detail="Coupon not found")
+    redemption_count = (await db.execute(
+        select(func.count()).select_from(CourseCouponRedemption).where(CourseCouponRedemption.coupon_id == coupon_id)
+    )).scalar_one()
+    if redemption_count > 0:
+        raise HTTPException(status_code=400, detail="This coupon has already been redeemed — deactivate it instead of deleting it.")
+    await db.delete(coupon)
+    await db.commit()
+
+
 @router.post("/{course_id}/enrol/coupons/validate", response_model=CourseCouponValidateOut)
 async def validate_course_coupon(
     course_id: uuid.UUID, body: CourseCouponValidateRequest,
