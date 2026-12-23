@@ -1063,6 +1063,97 @@ export interface OrgPayment {
   paid_at: string | null;
 }
 
+// ---------- Coupons (org-subscription + course-enrolment) ----------
+export type DiscountType = "percent" | "flat";
+
+/** The Super Admin's own org-subscription coupon — POST/GET/PATCH
+ * /api/v1/billing/coupons. */
+export interface Coupon {
+  id: string;
+  code: string;
+  discount_type: DiscountType;
+  discount_value: number; // 1-100 for percent, paise for flat
+  applicable_plans: string[]; // empty = every plan
+  applicable_org_ids: string[]; // empty = every org
+  starts_at: string | null;
+  ends_at: string | null;
+  max_redemptions: number | null;
+  per_org_limit: number | null;
+  active: boolean;
+  created_at: string;
+  redemption_count: number;
+}
+
+export interface CouponCreate {
+  code: string;
+  discount_type: DiscountType;
+  discount_value: number;
+  applicable_plans?: string[];
+  applicable_org_ids?: string[];
+  starts_at?: string | null;
+  ends_at?: string | null;
+  max_redemptions?: number | null;
+  per_org_limit?: number | null;
+  active?: boolean;
+}
+
+export type CouponUpdate = Partial<Omit<CouponCreate, "code">>;
+
+export interface CouponRedemption {
+  id: string;
+  org_id: string;
+  org_name: string;
+  payment_id: string;
+  discount_amount: number;
+  redeemed_at: string;
+}
+
+export type CourseCouponScope = "course" | "org_wide";
+
+/** An Org Admin's own course-enrolment coupon — POST/GET/PATCH
+ * /api/v1/courses/coupons. */
+export interface CourseCoupon {
+  id: string;
+  org_id: string;
+  code: string;
+  discount_type: DiscountType;
+  discount_value: number;
+  scope: CourseCouponScope;
+  course_id: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
+  max_redemptions: number | null;
+  per_user_limit: number | null;
+  active: boolean;
+  created_at: string;
+  redemption_count: number;
+}
+
+export interface CourseCouponCreate {
+  code: string;
+  discount_type: DiscountType;
+  discount_value: number;
+  scope: CourseCouponScope;
+  course_id?: string | null;
+  starts_at?: string | null;
+  ends_at?: string | null;
+  max_redemptions?: number | null;
+  per_user_limit?: number | null;
+  active?: boolean;
+}
+
+export type CourseCouponUpdate = Partial<Omit<CourseCouponCreate, "code" | "scope" | "course_id">>;
+
+export interface CourseCouponRedemption {
+  id: string;
+  course_id: string;
+  user_id: string;
+  user_name: string;
+  payment_id: string;
+  discount_amount: number;
+  redeemed_at: string;
+}
+
 /** One row of a learner's own paid-course-enrolment history — their
  * "Payments" page. */
 export interface CourseEnrolmentPayment {

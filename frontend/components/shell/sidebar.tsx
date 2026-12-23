@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { Users, BookOpen, ShieldCheck, Sparkles, Bell, Building2, LayoutDashboard, Server, LogOut, Library, History, BarChart3, KeyRound, CreditCard, Video, LifeBuoy, Activity, Globe, ChevronDown, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Users, BookOpen, ShieldCheck, Sparkles, Bell, Building2, LayoutDashboard, Server, LogOut, Library, History, BarChart3, KeyRound, CreditCard, Video, LifeBuoy, Activity, Globe, ChevronDown, PanelLeftClose, PanelLeftOpen, Ticket } from "lucide-react";
 import { useCurrentUser, useLogout } from "@/lib/hooks/use-auth";
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
@@ -43,6 +43,7 @@ const navByRole: Record<RoleName, NavItem[]> = {
   super_admin: [
     { href: "/organizations", label: "Organizations", icon: Building2 },
     { href: "/subscriptions", label: "Subscriptions", icon: CreditCard },
+    { href: "/coupons", label: "Coupons", icon: Ticket },
     { href: "/support-tickets", label: "Support Tickets", icon: LifeBuoy },
     { href: "/usage-monitoring", label: "Usage Monitoring", icon: Activity },
     { href: "/platform-settings", label: "Platform Settings", icon: Server },
@@ -60,6 +61,7 @@ const navByRole: Record<RoleName, NavItem[]> = {
     { href: "/audit-log", label: "Audit Log", icon: History, capability: "audit_log.view" },
     { href: "/roles", label: "Roles", icon: KeyRound }, // ORG_ADMIN-only, never shown to custom roles
     { href: "/billing", label: "Billing", icon: CreditCard }, // ORG_ADMIN-only, same reasoning as Roles above
+    { href: "/coupons", label: "Course Coupons", icon: Ticket, capability: "courses.manage" },
     { href: "/support", label: "Support", icon: LifeBuoy }, // ORG_ADMIN-only — raising a platform ticket is not delegatable
     { href: "/landing-page", label: "Landing Page", icon: Globe, capability: "org_settings.manage" },
     { href: "/settings", label: "Org Settings", icon: Building2, capability: "org_settings.manage", subItems: SETTINGS_SUBMENU },
