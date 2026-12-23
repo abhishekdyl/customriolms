@@ -32,12 +32,17 @@ const SETTINGS_SUBMENU: NavSubItem[] = [
 ];
 
 // Same pattern as SETTINGS_SUBMENU above, for the Org Admin's
-// "Billing" item: Org Billing (the org's own subscription payments,
-// at /billing itself — unchanged) and Course Billing (every paid
+// "Billing/Plan" item. Unlike Org Settings (whose parent /settings IS
+// its first sub-page, "General"), the parent /billing here is its OWN
+// third page — just the plan status + change-plan section, nothing
+// money-history-shaped — so clicking the "Billing/Plan" heading itself
+// shows only that, while these two sub-items are where the actual
+// payment lists live: Org Billing (the org's own subscription
+// payments, moved to /billing/org) and Course Billing (every paid
 // course enrolment across the org, at /billing/course — see
-// app/[org]/(dashboard)/billing/course/page.tsx).
+// app/[org]/(dashboard)/billing/{org,course}/page.tsx).
 const BILLING_SUBMENU: NavSubItem[] = [
-  { href: "/billing", label: "Org Billing" },
+  { href: "/billing/org", label: "Org Billing" },
   { href: "/billing/course", label: "Course Billing" },
 ];
 
@@ -70,7 +75,7 @@ const navByRole: Record<RoleName, NavItem[]> = {
     { href: "/live-classes", label: "Live Classes", icon: Video, capability: "live_classes.manage" },
     { href: "/audit-log", label: "Audit Log", icon: History, capability: "audit_log.view" },
     { href: "/roles", label: "Roles", icon: KeyRound }, // ORG_ADMIN-only, never shown to custom roles
-    { href: "/billing", label: "Billing", icon: CreditCard, subItems: BILLING_SUBMENU }, // ORG_ADMIN-only, same reasoning as Roles above
+    { href: "/billing", label: "Billing/Plan", icon: CreditCard, subItems: BILLING_SUBMENU }, // ORG_ADMIN-only, same reasoning as Roles above
     { href: "/coupons", label: "Course Coupons", icon: Ticket, capability: "courses.manage" },
     { href: "/support", label: "Support", icon: LifeBuoy }, // ORG_ADMIN-only — raising a platform ticket is not delegatable
     { href: "/landing-page", label: "Landing Page", icon: Globe, capability: "org_settings.manage" },
@@ -116,7 +121,7 @@ const NAV_LABEL_KEYS: Record<string, string> = {
   "Live Classes": "nav.live_classes",
   "Audit Log": "nav.audit_log",
   "Roles": "nav.roles",
-  "Billing": "nav.billing",
+  "Billing/Plan": "nav.billing",
   "Support": "nav.support",
   "Landing Page": "nav.landing_page",
   "Org Settings": "nav.org_settings",

@@ -63,7 +63,7 @@ UI_STRINGS: list[UIString] = [
     UIString("nav.live_classes", "Navigation", "Live Classes"),
     UIString("nav.audit_log", "Navigation", "Audit Log"),
     UIString("nav.roles", "Navigation", "Roles"),
-    UIString("nav.billing", "Navigation", "Billing"),
+    UIString("nav.billing", "Navigation", "Billing/Plan"),
     UIString("nav.billing_org", "Navigation", "Org Billing"),
     UIString("nav.billing_course", "Navigation", "Course Billing"),
     UIString("nav.support", "Navigation", "Support"),
@@ -107,6 +107,11 @@ UI_STRINGS: list[UIString] = [
     ),
     UIString(
         "page.billing_description", "Page descriptions",
+        "Your organization's current plan and its limits. See \"Org Billing\" below for the actual subscription "
+        "payment history and invoices.",
+    ),
+    UIString(
+        "page.billing_org_description", "Page descriptions",
         "Your organization's subscription payments to Riosmart — every checkout attempt, newest first. A GST "
         "invoice is emailed automatically as soon as a payment is confirmed, and you can re-download any of them "
         "here any time.",
