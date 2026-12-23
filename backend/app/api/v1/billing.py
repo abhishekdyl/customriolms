@@ -5,18 +5,19 @@ from datetime import datetime, timezone
 import razorpay
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from razorpay.errors import SignatureVerificationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user_allow_trial_suspended
+from app.api.deps import get_current_user_allow_trial_suspended, require_role
 from app.core.database import get_db
-from app.models.coupon import Coupon
+from app.models.coupon import Coupon, CouponRedemption
 from app.models.org import PLAN_COURSE_LIMITS, PLAN_USER_LIMITS, Org, OrgStatus
 from app.models.org_payment import OrgPayment, OrgPaymentStatus
 from app.models.platform_settings import SINGLETON_ID, PlatformSettings
 from app.models.user import RoleName, User
 from app.schemas.billing import (
-    CheckoutOut, CheckoutRequest, CouponValidateOut, CouponValidateRequest, OrgPaymentOut,
+    CheckoutOut, CheckoutRequest, CouponCreate, CouponOut, CouponRedemptionOut, CouponUpdate,
+    CouponValidateOut, CouponValidateRequest, OrgPaymentOut,
     PlanPrice, PricingOut, VerifyPaymentOut, VerifyPaymentRequest,
 )
 from app.services import coupon_service
@@ -96,6 +97,83 @@ async def get_pricing(db: AsyncSession = Depends(get_db)):
             total_amount=total, user_limit=PLAN_USER_LIMITS[plan], course_limit=PLAN_COURSE_LIMITS[plan],
         ))
     return PricingOut(trial_days=settings_row.trial_days, razorpay_key_id=settings_row.razorpay_key_id, plans=plans)
+
+
+@router.post("/coupons", response_model=CouponOut, status_code=201, dependencies=[Depends(require_role(RoleName.SUPER_ADMIN))])
+async def create_coupon(body: CouponCreate, db: AsyncSession = Depends(get_db)):
+    """Super Admin only — creates one of the platform-wide
+    org-subscription coupons (see Coupon's own docstring). code is
+    normalized upper-case, same as coupon_service's lookup, so "save20"
+    and "SAVE20" are always the same coupon and a duplicate is caught
+    by the column's own unique constraint."""
+    coupon = Coupon(
+        code=body.code.strip().upper(), discount_type=body.discount_type, discount_value=body.discount_value,
+        applicable_plans=body.applicable_plans, applicable_org_ids=body.applicable_org_ids,
+        starts_at=body.starts_at, ends_at=body.ends_at,
+        max_redemptions=body.max_redemptions, per_org_limit=body.per_org_limit, active=body.active,
+    )
+    db.add(coupon)
+    try:
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail="A coupon with that code already exists.")
+    await db.refresh(coupon)
+    return CouponOut.model_validate(coupon, from_attributes=True)
+
+
+@router.get("/coupons", response_model=list[CouponOut], dependencies=[Depends(require_role(RoleName.SUPER_ADMIN))])
+async def list_coupons(db: AsyncSession = Depends(get_db)):
+    """Super Admin only — every org-subscription coupon, newest first,
+    each with its own redemption_count for the usage-reporting view."""
+    rows = (
+        await db.execute(
+            select(Coupon, func.count(CouponRedemption.id))
+            .outerjoin(CouponRedemption, CouponRedemption.coupon_id == Coupon.id)
+            .group_by(Coupon.id)
+            .order_by(Coupon.created_at.desc())
+        )
+    ).all()
+    return [
+        CouponOut.model_validate(coupon, from_attributes=True).model_copy(update={"redemption_count": count})
+        for coupon, count in rows
+    ]
+
+
+@router.get("/coupons/{coupon_id}/redemptions", response_model=list[CouponRedemptionOut], dependencies=[Depends(require_role(RoleName.SUPER_ADMIN))])
+async def list_coupon_redemptions(coupon_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Super Admin only — which org used this coupon, how many times,
+    and how much it saved them (the confirmed reporting requirement)."""
+    rows = (
+        await db.execute(
+            select(CouponRedemption, Org.name)
+            .join(Org, Org.id == CouponRedemption.org_id)
+            .where(CouponRedemption.coupon_id == coupon_id)
+            .order_by(CouponRedemption.redeemed_at.desc())
+        )
+    ).all()
+    return [
+        CouponRedemptionOut(
+            id=r.id, org_id=r.org_id, org_name=org_name, payment_id=r.payment_id,
+            discount_amount=r.discount_amount, redeemed_at=r.redeemed_at,
+        )
+        for r, org_name in rows
+    ]
+
+
+@router.patch("/coupons/{coupon_id}", response_model=CouponOut, dependencies=[Depends(require_role(RoleName.SUPER_ADMIN))])
+async def update_coupon(coupon_id: uuid.UUID, body: CouponUpdate, db: AsyncSession = Depends(get_db)):
+    """Super Admin only — partial update (e.g. deactivate, extend
+    ends_at, raise max_redemptions). code itself is never editable —
+    see CouponUpdate's own docstring."""
+    coupon = (await db.execute(select(Coupon).where(Coupon.id == coupon_id))).scalar_one_or_none()
+    if coupon is None:
+        raise HTTPException(status_code=404, detail="Coupon not found")
+    for field, value in body.model_dump(exclude_unset=True).items():
+        setattr(coupon, field, value)
+    await db.commit()
+    await db.refresh(coupon)
+    return CouponOut.model_validate(coupon, from_attributes=True)
 
 
 @router.post("/coupons/validate", response_model=CouponValidateOut)

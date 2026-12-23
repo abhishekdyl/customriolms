@@ -5,6 +5,8 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.languages import SUPPORTED_LANGUAGE_CODES
+from app.models.coupon import DiscountType
+from app.models.course_coupon import CourseCouponScope
 from app.models.module import ModuleType
 from app.schemas.question import QuestionIn, QuestionLearnerOut, QuestionOut
 from app.services import storage_service
@@ -841,6 +843,77 @@ class CourseCouponValidateOut(BaseModel):
     valid: bool
     discount_amount: int = 0
     message: str | None = None
+
+
+# ---------- Org Admin's own course-coupon management ----------
+
+class CourseCouponCreate(BaseModel):
+    code: str
+    discount_type: DiscountType
+    discount_value: int  # 1-100 for PERCENT, paise for FLAT
+    scope: CourseCouponScope
+    course_id: uuid.UUID | None = None  # required when scope == COURSE, ignored for ORG_WIDE
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    max_redemptions: int | None = None
+    per_user_limit: int | None = 1
+    active: bool = True
+
+    @model_validator(mode="after")
+    def _course_id_matches_scope(self):
+        if self.scope == CourseCouponScope.COURSE and self.course_id is None:
+            raise ValueError("course_id is required when scope is 'course'")
+        if self.scope == CourseCouponScope.ORG_WIDE:
+            self.course_id = None
+        return self
+
+
+class CourseCouponUpdate(BaseModel):
+    """Every field optional — only what's sent gets changed. 'code' and
+    'scope'/'course_id' deliberately aren't editable (same reasoning as
+    CouponUpdate) — deactivate and create a new one instead."""
+    discount_type: DiscountType | None = None
+    discount_value: int | None = None
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    max_redemptions: int | None = None
+    per_user_limit: int | None = None
+    active: bool | None = None
+
+
+class CourseCouponOut(BaseModel):
+    id: uuid.UUID
+    org_id: uuid.UUID
+    code: str
+    discount_type: DiscountType
+    discount_value: int
+    scope: CourseCouponScope
+    course_id: uuid.UUID | None
+    starts_at: datetime | None
+    ends_at: datetime | None
+    max_redemptions: int | None
+    per_user_limit: int | None
+    active: bool
+    created_at: datetime
+    # Service-populated — total redemptions so far, for the Org Admin's
+    # own usage-reporting view.
+    redemption_count: int = 0
+
+    class Config:
+        from_attributes = True
+
+
+class CourseCouponRedemptionOut(BaseModel):
+    """One row of a course coupon's own usage history — which learner
+    used it and how much it saved them, for the Org Admin's reporting
+    view."""
+    id: uuid.UUID
+    course_id: uuid.UUID
+    user_id: uuid.UUID
+    user_name: str
+    payment_id: uuid.UUID
+    discount_amount: int
+    redeemed_at: datetime
 
 
 class CourseEnrolVerifyRequest(BaseModel):

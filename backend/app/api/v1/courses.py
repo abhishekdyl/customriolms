@@ -7,7 +7,7 @@ import razorpay
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from razorpay.errors import SignatureVerificationError
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_optional_user_via_header_or_query, require_capability
@@ -15,7 +15,7 @@ from app.core import tenancy
 from app.core.database import get_db
 from app.models.category import Category
 from app.models.course import Course
-from app.models.course_coupon import CourseCoupon
+from app.models.course_coupon import CourseCoupon, CourseCouponRedemption, CourseCouponScope
 from app.models.course_enrolment_payment import CourseEnrolmentPayment, CourseEnrolmentPaymentStatus
 from app.models.course_rating import CourseRating
 from app.models.live_class import LiveClass
@@ -39,6 +39,7 @@ from app.services import course_announcement_comment_service as comment_svc
 from app.services import whatsapp_service as wa_svc
 from app.schemas.course import (
     AttemptOverrideOut, AttemptOverrideSet, BulkEnrolResult, BulkUnenrolResult, CalendarItemOut, CatalogCourseOut, CourseAssignRequest,
+    CourseCouponCreate, CourseCouponOut, CourseCouponRedemptionOut, CourseCouponUpdate,
     CourseCouponValidateOut, CourseCouponValidateRequest, CourseCreate, CourseDuplicateRequest, CourseEnrolCheckoutOut,
     CourseEnrolCheckoutRequest, CourseEnrolVerifyOut, CourseEnrolVerifyRequest,
     CourseEnrolmentPaymentOut, CourseGroupIn, CourseGroupOut, CourseGroupUpdate, CourseImportRequest,
@@ -142,6 +143,90 @@ async def self_enrol_course(course_id: uuid.UUID, db: AsyncSession = Depends(get
     course = await _get_published_course_or_404(db, course_id, current_user.org_id)
     await self_enrol(db, course, current_user)
     return SelfEnrolOut(enrolled=True)
+
+
+@router.post("/coupons", response_model=CourseCouponOut, status_code=201, dependencies=[Depends(require_capability("courses.manage"))])
+async def create_course_coupon(body: CourseCouponCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Creates one of this org's own course-enrolment coupons (see
+    CourseCoupon's own docstring) — tenant-scoped, so 'code' is unique
+    within this org's own schema only, not globally. code is normalized
+    upper-case, same as coupon_service's lookup."""
+    if body.scope == CourseCouponScope.COURSE:
+        course = await _get_published_course_or_404(db, body.course_id, current_user.org_id)
+        if not course.paid_enrol_enabled:
+            raise HTTPException(status_code=400, detail="Paid enrolment isn't enabled for this course")
+    coupon = CourseCoupon(
+        org_id=current_user.org_id, code=body.code.strip().upper(), discount_type=body.discount_type,
+        discount_value=body.discount_value, scope=body.scope, course_id=body.course_id,
+        starts_at=body.starts_at, ends_at=body.ends_at,
+        max_redemptions=body.max_redemptions, per_user_limit=body.per_user_limit, active=body.active,
+    )
+    db.add(coupon)
+    try:
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail="A coupon with that code already exists for this organization.")
+    await db.refresh(coupon)
+    return CourseCouponOut.model_validate(coupon, from_attributes=True)
+
+
+@router.get("/coupons", response_model=list[CourseCouponOut], dependencies=[Depends(require_capability("courses.manage"))])
+async def list_course_coupons(db: AsyncSession = Depends(get_db)):
+    """Every one of this org's own course-enrolment coupons, newest
+    first, each with its own redemption_count for the usage-reporting
+    view."""
+    rows = (
+        await db.execute(
+            select(CourseCoupon, func.count(CourseCouponRedemption.id))
+            .outerjoin(CourseCouponRedemption, CourseCouponRedemption.coupon_id == CourseCoupon.id)
+            .group_by(CourseCoupon.id)
+            .order_by(CourseCoupon.created_at.desc())
+        )
+    ).all()
+    return [
+        CourseCouponOut.model_validate(coupon, from_attributes=True).model_copy(update={"redemption_count": count})
+        for coupon, count in rows
+    ]
+
+
+@router.get(
+    "/coupons/{coupon_id}/redemptions", response_model=list[CourseCouponRedemptionOut],
+    dependencies=[Depends(require_capability("courses.manage"))],
+)
+async def list_course_coupon_redemptions(coupon_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Which learner used this coupon, how many times, and how much it
+    saved them (the confirmed reporting requirement)."""
+    rows = (
+        await db.execute(
+            select(CourseCouponRedemption, User.firstname, User.lastname)
+            .join(User, User.id == CourseCouponRedemption.user_id)
+            .where(CourseCouponRedemption.coupon_id == coupon_id)
+            .order_by(CourseCouponRedemption.redeemed_at.desc())
+        )
+    ).all()
+    return [
+        CourseCouponRedemptionOut(
+            id=r.id, course_id=r.course_id, user_id=r.user_id, user_name=f"{firstname} {lastname}".strip(),
+            payment_id=r.payment_id, discount_amount=r.discount_amount, redeemed_at=r.redeemed_at,
+        )
+        for r, firstname, lastname in rows
+    ]
+
+
+@router.patch("/coupons/{coupon_id}", response_model=CourseCouponOut, dependencies=[Depends(require_capability("courses.manage"))])
+async def update_course_coupon(coupon_id: uuid.UUID, body: CourseCouponUpdate, db: AsyncSession = Depends(get_db)):
+    """Partial update (e.g. deactivate, extend ends_at, raise
+    max_redemptions). code/scope/course_id are never editable — see
+    CourseCouponUpdate's own docstring."""
+    coupon = (await db.execute(select(CourseCoupon).where(CourseCoupon.id == coupon_id))).scalar_one_or_none()
+    if coupon is None:
+        raise HTTPException(status_code=404, detail="Coupon not found")
+    for field, value in body.model_dump(exclude_unset=True).items():
+        setattr(coupon, field, value)
+    await db.commit()
+    await db.refresh(coupon)
+    return CourseCouponOut.model_validate(coupon, from_attributes=True)
 
 
 @router.post("/{course_id}/enrol/coupons/validate", response_model=CourseCouponValidateOut)

@@ -3,6 +3,7 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
+from app.models.coupon import DiscountType
 from app.models.org import OrgPlan
 from app.models.org_payment import OrgPaymentStatus
 
@@ -111,3 +112,65 @@ class VerifyPaymentRequest(BaseModel):
 class VerifyPaymentOut(BaseModel):
     activated: bool
     plan: OrgPlan
+
+
+# ---------- Super Admin's own coupon management (org-subscription coupons) ----------
+
+class CouponCreate(BaseModel):
+    code: str
+    discount_type: DiscountType
+    discount_value: int  # 1-100 for PERCENT, paise for FLAT
+    applicable_plans: list[str] = []  # empty = every plan
+    applicable_org_ids: list[uuid.UUID] = []  # empty = every org
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    max_redemptions: int | None = None
+    per_org_limit: int | None = 1
+    active: bool = True
+
+
+class CouponUpdate(BaseModel):
+    """Every field optional — only what's sent gets changed. 'code'
+    deliberately isn't editable (a code already handed out shouldn't
+    silently change meaning); deactivate and create a new one instead."""
+    discount_type: DiscountType | None = None
+    discount_value: int | None = None
+    applicable_plans: list[str] | None = None
+    applicable_org_ids: list[uuid.UUID] | None = None
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    max_redemptions: int | None = None
+    per_org_limit: int | None = None
+    active: bool | None = None
+
+
+class CouponOut(BaseModel):
+    id: uuid.UUID
+    code: str
+    discount_type: DiscountType
+    discount_value: int
+    applicable_plans: list[str]
+    applicable_org_ids: list[uuid.UUID]
+    starts_at: datetime | None
+    ends_at: datetime | None
+    max_redemptions: int | None
+    per_org_limit: int | None
+    active: bool
+    created_at: datetime
+    # Service-populated (not a real column) — total redemptions so far,
+    # for the Super Admin's usage-reporting view.
+    redemption_count: int = 0
+
+    class Config:
+        from_attributes = True
+
+
+class CouponRedemptionOut(BaseModel):
+    """One row of a coupon's own usage history — which org used it and
+    how much it saved them, for the Super Admin's reporting view."""
+    id: uuid.UUID
+    org_id: uuid.UUID
+    org_name: str
+    payment_id: uuid.UUID
+    discount_amount: int
+    redeemed_at: datetime
