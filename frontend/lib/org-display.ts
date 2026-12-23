@@ -13,6 +13,18 @@ export const planLabel: Record<OrgPlan, string> = {
   enterprise: "Enterprise",
 };
 
+// Built-in per-plan quota (PLAN_USER_LIMITS/PLAN_COURSE_LIMITS in the
+// backend's app/models/org.py) — shown as a placeholder on Platform
+// Settings' "Plan pricing" tab so a Super Admin sees what a plan gets
+// when they haven't typed a custom override. Keep in sync with those
+// backend constants; null course_limit = unlimited (Enterprise).
+export const planDefaultLimits: Record<OrgPlan, { user_limit: number; course_limit: number | null }> = {
+  free: { user_limit: 10, course_limit: 1 },
+  starter: { user_limit: 20, course_limit: 5 },
+  growth: { user_limit: 100, course_limit: 50 },
+  enterprise: { user_limit: 500, course_limit: null },
+};
+
 export const planStyle: Record<OrgPlan, string> = {
   free: "bg-line-soft text-ink-soft",
   starter: "bg-primary-soft text-primary",

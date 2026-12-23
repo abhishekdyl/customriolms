@@ -12,6 +12,7 @@ import {
 import { useDraft } from "@/lib/hooks/use-draft";
 import { SaveBar } from "@/components/ui/save-bar";
 import { ALL_COUNTRIES } from "@/lib/countries";
+import { planDefaultLimits } from "@/lib/org-display";
 import { BrandingTab } from "@/components/shell/platform-settings/branding-tab";
 
 const PORT_ENCRYPTION_HINTS: Record<string, "TLS" | "SSL"> = { "465": "SSL", "587": "TLS", "25": "TLS", "2525": "TLS" };
@@ -27,6 +28,32 @@ const tabs: { id: TabId; label: string; icon: typeof Server }[] = [
   { id: "superadmins", label: "Super Admins", icon: UserCog },
   { id: "system", label: "System", icon: Wrench },
 ];
+
+/** A plan's user/course limit override field. The backend treats 0 as
+ * "clear the override, go back to the built-in default" (see
+ * PlatformSettingsUpdateRequest's docstring) — never customized (null)
+ * and just-cleared (0) are indistinguishable to a Super Admin anyway, so
+ * both render as an empty box showing the built-in default as a
+ * placeholder. */
+function LimitField({
+  label, value, placeholder, onChange,
+}: {
+  label: string;
+  value: number | null;
+  placeholder: string;
+  onChange: (next: number) => void;
+}) {
+  return (
+    <div>
+      <Label className="mb-1.5 block">{label}</Label>
+      <Input
+        type="number" min={0} placeholder={placeholder}
+        value={value && value > 0 ? value : ""}
+        onChange={(e) => onChange(e.target.value === "" ? 0 : Math.max(0, Number(e.target.value) || 0))}
+      />
+    </div>
+  );
+}
 
 /** Rupees shown in the form <-> paise stored on PlatformSettings (see
  * org_payment.py's docstring on why amounts are paise everywhere). Empty
@@ -517,6 +544,14 @@ function LicensingTab() {
         price_starter_monthly: settings.price_starter_monthly,
         price_growth_monthly: settings.price_growth_monthly,
         price_enterprise_monthly: settings.price_enterprise_monthly,
+        user_limit_free: settings.user_limit_free,
+        user_limit_starter: settings.user_limit_starter,
+        user_limit_growth: settings.user_limit_growth,
+        user_limit_enterprise: settings.user_limit_enterprise,
+        course_limit_free: settings.course_limit_free,
+        course_limit_starter: settings.course_limit_starter,
+        course_limit_growth: settings.course_limit_growth,
+        course_limit_enterprise: settings.course_limit_enterprise,
         razorpay_key_id: settings.razorpay_key_id ?? "",
         company_legal_name: settings.company_legal_name ?? "",
         company_address: settings.company_address ?? "",
@@ -582,35 +617,87 @@ function LicensingTab() {
         ) : (
           <>
             <h2 className="mb-3.5 font-head text-sm text-ink">Free trial</h2>
-            <div className="max-w-[220px]">
-              <Label className="mb-1.5 block">Trial length (days)</Label>
-              <Input
-                type="number" min={1} value={draft.trial_days}
-                onChange={(e) => setDraft((d) => ({ ...d, trial_days: Math.max(1, Number(e.target.value) || 1) }))}
+            <div className="grid grid-cols-3 gap-4 max-w-[600px]">
+              <div>
+                <Label className="mb-1.5 block">Trial length (days)</Label>
+                <Input
+                  type="number" min={1} value={draft.trial_days}
+                  onChange={(e) => setDraft((d) => ({ ...d, trial_days: Math.max(1, Number(e.target.value) || 1) }))}
+                />
+              </div>
+              <LimitField
+                label="Users during trial" value={draft.user_limit_free}
+                placeholder={String(planDefaultLimits.free.user_limit)}
+                onChange={(v) => setDraft((d) => ({ ...d, user_limit_free: v }))}
+              />
+              <LimitField
+                label="Courses during trial" value={draft.course_limit_free}
+                placeholder={String(planDefaultLimits.free.course_limit)}
+                onChange={(v) => setDraft((d) => ({ ...d, course_limit_free: v }))}
               />
             </div>
+            <p className="mt-2 text-xs text-ink-faint">
+              How many users and courses a self-registered org can have while on its free trial — same as any other
+              plan&apos;s limit, blank uses the built-in default shown as a placeholder.
+            </p>
 
             <h2 className="mb-3.5 mt-6 font-head text-sm text-ink">Plan pricing (₹ / month)</h2>
             <div className="grid grid-cols-3 gap-4">
-              <div>
-                <Label className="mb-1.5 block">Starter</Label>
-                <Input
-                  type="number" min={0} placeholder="0" value={paiseToRupees(draft.price_starter_monthly)}
-                  onChange={(e) => setDraft((d) => ({ ...d, price_starter_monthly: rupeesToPaise(e.target.value) }))}
+              <div className="flex flex-col gap-3">
+                <div>
+                  <Label className="mb-1.5 block">Starter</Label>
+                  <Input
+                    type="number" min={0} placeholder="0" value={paiseToRupees(draft.price_starter_monthly)}
+                    onChange={(e) => setDraft((d) => ({ ...d, price_starter_monthly: rupeesToPaise(e.target.value) }))}
+                  />
+                </div>
+                <LimitField
+                  label="Users" value={draft.user_limit_starter}
+                  placeholder={String(planDefaultLimits.starter.user_limit)}
+                  onChange={(v) => setDraft((d) => ({ ...d, user_limit_starter: v }))}
+                />
+                <LimitField
+                  label="Courses" value={draft.course_limit_starter}
+                  placeholder={String(planDefaultLimits.starter.course_limit)}
+                  onChange={(v) => setDraft((d) => ({ ...d, course_limit_starter: v }))}
                 />
               </div>
-              <div>
-                <Label className="mb-1.5 block">Growth</Label>
-                <Input
-                  type="number" min={0} placeholder="0" value={paiseToRupees(draft.price_growth_monthly)}
-                  onChange={(e) => setDraft((d) => ({ ...d, price_growth_monthly: rupeesToPaise(e.target.value) }))}
+              <div className="flex flex-col gap-3">
+                <div>
+                  <Label className="mb-1.5 block">Growth</Label>
+                  <Input
+                    type="number" min={0} placeholder="0" value={paiseToRupees(draft.price_growth_monthly)}
+                    onChange={(e) => setDraft((d) => ({ ...d, price_growth_monthly: rupeesToPaise(e.target.value) }))}
+                  />
+                </div>
+                <LimitField
+                  label="Users" value={draft.user_limit_growth}
+                  placeholder={String(planDefaultLimits.growth.user_limit)}
+                  onChange={(v) => setDraft((d) => ({ ...d, user_limit_growth: v }))}
+                />
+                <LimitField
+                  label="Courses" value={draft.course_limit_growth}
+                  placeholder={String(planDefaultLimits.growth.course_limit)}
+                  onChange={(v) => setDraft((d) => ({ ...d, course_limit_growth: v }))}
                 />
               </div>
-              <div>
-                <Label className="mb-1.5 block">Enterprise</Label>
-                <Input
-                  type="number" min={0} placeholder="0" value={paiseToRupees(draft.price_enterprise_monthly)}
-                  onChange={(e) => setDraft((d) => ({ ...d, price_enterprise_monthly: rupeesToPaise(e.target.value) }))}
+              <div className="flex flex-col gap-3">
+                <div>
+                  <Label className="mb-1.5 block">Enterprise</Label>
+                  <Input
+                    type="number" min={0} placeholder="0" value={paiseToRupees(draft.price_enterprise_monthly)}
+                    onChange={(e) => setDraft((d) => ({ ...d, price_enterprise_monthly: rupeesToPaise(e.target.value) }))}
+                  />
+                </div>
+                <LimitField
+                  label="Users" value={draft.user_limit_enterprise}
+                  placeholder={String(planDefaultLimits.enterprise.user_limit)}
+                  onChange={(v) => setDraft((d) => ({ ...d, user_limit_enterprise: v }))}
+                />
+                <LimitField
+                  label="Courses" value={draft.course_limit_enterprise}
+                  placeholder="Unlimited"
+                  onChange={(v) => setDraft((d) => ({ ...d, course_limit_enterprise: v }))}
                 />
               </div>
             </div>

@@ -44,6 +44,24 @@ class PlatformSettings(Base):
     price_starter_monthly: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     price_growth_monthly: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     price_enterprise_monthly: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Per-plan seat/course quota overrides — same null-vs-configured
+    # convention as the branding fields further down: NULL means "Super
+    # Admin hasn't customized this plan's limit", so
+    # plan_limits_service.get_user_limit/get_course_limit falls back to
+    # the hardcoded PLAN_USER_LIMITS/PLAN_COURSE_LIMITS default for that
+    # plan (app/models/org.py) rather than treating NULL as "unlimited".
+    # Course limit is nullable in the same sense Org.course_limit is —
+    # a Super Admin can still set a plan's course limit to "unlimited" by
+    # typing it where the frontend offers that, same as per-org overrides
+    # already allow today (orgs.py's update_org/activate_license).
+    user_limit_free: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    user_limit_starter: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    user_limit_growth: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    user_limit_enterprise: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    course_limit_free: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    course_limit_starter: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    course_limit_growth: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    course_limit_enterprise: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Razorpay credentials. key_id is public (the frontend checkout widget
     # needs it) and is returned by GET /billing/pricing; key_secret is
     # used only server-side (order creation, signature/webhook

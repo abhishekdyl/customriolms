@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user_allow_trial_suspended, require_role
 from app.core.database import get_db
 from app.models.coupon import Coupon, CouponRedemption
-from app.models.org import PLAN_COURSE_LIMITS, PLAN_USER_LIMITS, Org, OrgStatus
+from app.models.org import Org, OrgPlan, OrgStatus
 from app.models.org_payment import OrgPayment, OrgPaymentStatus
 from app.models.platform_settings import SINGLETON_ID, PlatformSettings
 from app.models.user import RoleName, User
@@ -20,7 +20,7 @@ from app.schemas.billing import (
     CouponValidateOut, CouponValidateRequest, OrgPaymentOut,
     PlanPrice, PricingOut, VerifyPaymentOut, VerifyPaymentRequest,
 )
-from app.services import coupon_service
+from app.services import coupon_service, plan_limits_service
 from app.services.invoice_service import compose_address, render_invoice_pdf
 from app.services.notification_service import send_email_with_attachment_if_configured
 
@@ -92,9 +92,12 @@ async def get_pricing(db: AsyncSession = Depends(get_db)):
         if base <= 0:
             continue
         gst_amount, gateway_fee_amount, total = _compute_breakdown(base, settings_row)
+        plan_enum = OrgPlan(plan)
         plans.append(PlanPrice(
             plan=plan, monthly_price=base, gst_amount=gst_amount, gateway_fee_amount=gateway_fee_amount,
-            total_amount=total, user_limit=PLAN_USER_LIMITS[plan], course_limit=PLAN_COURSE_LIMITS[plan],
+            total_amount=total,
+            user_limit=plan_limits_service.get_user_limit(settings_row, plan_enum),
+            course_limit=plan_limits_service.get_course_limit(settings_row, plan_enum),
         ))
     return PricingOut(trial_days=settings_row.trial_days, razorpay_key_id=settings_row.razorpay_key_id, plans=plans)
 
@@ -326,9 +329,15 @@ async def _activate_from_payment(db: AsyncSession, payment: OrgPayment) -> None:
     moment coupon_service's docstring describes, so an abandoned
     checkout never counts against the coupon's own usage limit."""
     org = (await db.execute(select(Org).where(Org.id == payment.org_id))).scalar_one()
+    settings_row = await _get_settings(db)
     org.status = OrgStatus.ACTIVE
     org.plan = payment.plan
-    org.user_limit = PLAN_USER_LIMITS[payment.plan]
+    # Both limits must move together — leaving course_limit at its old
+    # (often trial) value here is exactly the bug this fix closes: an org
+    # paying for Growth's 50 courses would otherwise stay capped at
+    # whatever its previous plan (e.g. the 1-course trial) allowed.
+    org.user_limit = plan_limits_service.get_user_limit(settings_row, payment.plan)
+    org.course_limit = plan_limits_service.get_course_limit(settings_row, payment.plan)
     org.suspension_reason = None
     payment.status = OrgPaymentStatus.PAID
     payment.paid_at = datetime.now(timezone.utc)

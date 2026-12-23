@@ -245,6 +245,20 @@ class PlatformSettingsOut(BaseModel):
     price_starter_monthly: int
     price_growth_monthly: int
     price_enterprise_monthly: int
+    # Per-plan overrides shown/edited alongside pricing — None means
+    # "not customized, using the built-in default" (see PlatformSettings
+    # model's docstring on these columns and plan_limits_service). The
+    # frontend shows the built-in default as the field's placeholder
+    # when one of these is None, same pattern as price_*_monthly's own
+    # "placeholder=0" convention.
+    user_limit_free: int | None = None
+    user_limit_starter: int | None = None
+    user_limit_growth: int | None = None
+    user_limit_enterprise: int | None = None
+    course_limit_free: int | None = None
+    course_limit_starter: int | None = None
+    course_limit_growth: int | None = None
+    course_limit_enterprise: int | None = None
     razorpay_key_id: str | None = None
     # Seller details for the subscription GST invoice — see
     # PlatformSettings model's docstring. None/unconfigured still
@@ -332,6 +346,19 @@ class PlatformSettingsUpdateRequest(BaseModel):
     price_starter_monthly: int | None = Field(default=None, ge=0)
     price_growth_monthly: int | None = Field(default=None, ge=0)
     price_enterprise_monthly: int | None = Field(default=None, ge=0)
+    # Clearing a plan's override back to the built-in default is done by
+    # sending 0 here (never left out, which the merge-only PATCH would
+    # just ignore) — update_platform_settings below treats 0 as "clear to
+    # NULL", same reasoning allowed_countries=[] uses for its own
+    # clear-vs-ignore distinction.
+    user_limit_free: int | None = Field(default=None, ge=0)
+    user_limit_starter: int | None = Field(default=None, ge=0)
+    user_limit_growth: int | None = Field(default=None, ge=0)
+    user_limit_enterprise: int | None = Field(default=None, ge=0)
+    course_limit_free: int | None = Field(default=None, ge=0)
+    course_limit_starter: int | None = Field(default=None, ge=0)
+    course_limit_growth: int | None = Field(default=None, ge=0)
+    course_limit_enterprise: int | None = Field(default=None, ge=0)
     razorpay_key_id: str | None = None
     razorpay_key_secret: str | None = None
     razorpay_webhook_secret: str | None = None

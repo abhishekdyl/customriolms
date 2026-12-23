@@ -9,12 +9,12 @@ from app.core.countries import ALL_COUNTRIES
 from app.core.database import get_db
 from app.core.security import hash_password
 from app.core.session import revoke_all_sessions
-from app.models.org import PLAN_COURSE_LIMITS, PLAN_STORAGE_LIMITS_MB, PLAN_USER_LIMITS, Org, OrgStatus, SchemaProvisionStatus
+from app.models.org import PLAN_STORAGE_LIMITS_MB, Org, OrgStatus, SchemaProvisionStatus
 from app.models.org_payment import OrgPayment
 from app.models.platform_settings import SINGLETON_ID, PlatformSettings
 from app.models.user import RoleName, User, split_full_name
 from app.schemas.billing import OrgPaymentOut
-from app.services import org_deletion_service, profile_field_service, storage_service, tenant_schema_service
+from app.services import org_deletion_service, plan_limits_service, profile_field_service, storage_service, tenant_schema_service
 from app.schemas.org import (
     ActivateLicenseRequest,
     BrandingOut,
@@ -278,6 +278,7 @@ async def create_org(body: OrgCreateRequest, db: AsyncSession = Depends(get_db))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Email already registered")
 
+    settings_row = (await db.execute(select(PlatformSettings).where(PlatformSettings.id == SINGLETON_ID))).scalar_one_or_none()
     slug = body.org_name.lower().replace(" ", "-")
     # ACTIVE, not the model's TRIAL default, and no trial_ends_at — a
     # real customer onboarded by hand here never starts a trial clock
@@ -285,8 +286,9 @@ async def create_org(body: OrgCreateRequest, db: AsyncSession = Depends(get_db))
     # from self-serve signups: trial_ends_at IS NULL).
     org = Org(
         name=body.org_name, slug=slug, plan=body.plan, status=OrgStatus.ACTIVE,
-        user_limit=PLAN_USER_LIMITS[body.plan], storage_limit_mb=PLAN_STORAGE_LIMITS_MB[body.plan],
-        course_limit=PLAN_COURSE_LIMITS[body.plan],
+        user_limit=plan_limits_service.get_user_limit(settings_row, body.plan),
+        storage_limit_mb=PLAN_STORAGE_LIMITS_MB[body.plan],
+        course_limit=plan_limits_service.get_course_limit(settings_row, body.plan),
     )
     db.add(org)
     await db.flush()
@@ -406,6 +408,17 @@ async def update_platform_settings(body: PlatformSettingsUpdateRequest, db: Asyn
         settings_row.price_growth_monthly = body.price_growth_monthly
     if body.price_enterprise_monthly is not None:
         settings_row.price_enterprise_monthly = body.price_enterprise_monthly
+    # 0 clears an override back to the built-in default (NULL) — a real
+    # custom limit is always >= 1, so 0 is never ambiguous with an
+    # actual value a Super Admin would type. See the request schema's
+    # docstring on these fields.
+    for field in (
+        "user_limit_free", "user_limit_starter", "user_limit_growth", "user_limit_enterprise",
+        "course_limit_free", "course_limit_starter", "course_limit_growth", "course_limit_enterprise",
+    ):
+        value = getattr(body, field)
+        if value is not None:
+            setattr(settings_row, field, None if value == 0 else value)
     if body.razorpay_key_id is not None:
         settings_row.razorpay_key_id = body.razorpay_key_id
     if body.razorpay_key_secret is not None:
@@ -739,11 +752,12 @@ async def activate_license(org_id: str, body: ActivateLicenseRequest, db: AsyncS
     if org is None:
         raise HTTPException(status_code=404, detail="Org not found")
 
+    settings_row = (await db.execute(select(PlatformSettings).where(PlatformSettings.id == SINGLETON_ID))).scalar_one_or_none()
     org.status = OrgStatus.ACTIVE
     org.plan = body.plan
-    org.user_limit = body.user_limit if body.user_limit is not None else PLAN_USER_LIMITS[body.plan]
+    org.user_limit = body.user_limit if body.user_limit is not None else plan_limits_service.get_user_limit(settings_row, body.plan)
     org.storage_limit_mb = PLAN_STORAGE_LIMITS_MB[body.plan]
-    org.course_limit = body.course_limit if body.course_limit is not None else PLAN_COURSE_LIMITS[body.plan]
+    org.course_limit = body.course_limit if body.course_limit is not None else plan_limits_service.get_course_limit(settings_row, body.plan)
     org.suspension_reason = None
     await db.commit()
     await db.refresh(org)
@@ -843,12 +857,13 @@ async def update_org(org_id: str, body: OrgUpdateRequest, db: AsyncSession = Dep
         # unless the request also sends an explicit user_limit override
         # (e.g. a negotiated custom seat count) in the same call. Same
         # reasoning for storage_limit_mb/course_limit below.
+        settings_row = (await db.execute(select(PlatformSettings).where(PlatformSettings.id == SINGLETON_ID))).scalar_one_or_none()
         if body.user_limit is None:
-            org.user_limit = PLAN_USER_LIMITS[body.plan]
+            org.user_limit = plan_limits_service.get_user_limit(settings_row, body.plan)
         if body.storage_limit_mb is None:
             org.storage_limit_mb = PLAN_STORAGE_LIMITS_MB[body.plan]
         if body.course_limit is None:
-            org.course_limit = PLAN_COURSE_LIMITS[body.plan]
+            org.course_limit = plan_limits_service.get_course_limit(settings_row, body.plan)
     if body.user_limit is not None:
         org.user_limit = body.user_limit
     if body.storage_limit_mb is not None:

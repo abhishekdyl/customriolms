@@ -17,7 +17,7 @@ from app.core.database import get_db
 from app.core.phone import normalize_phone
 from app.core.security import create_access_token, create_refresh_token, hash_password, verify_password
 from app.core.session import create_session, revoke_all_sessions, revoke_all_sessions_except, revoke_session
-from app.models.org import PLAN_COURSE_LIMITS, PLAN_STORAGE_LIMITS_MB, PLAN_USER_LIMITS, Org, OrgPlan, OrgStatus
+from app.models.org import PLAN_STORAGE_LIMITS_MB, Org, OrgPlan, OrgStatus
 from app.models.platform_settings import SINGLETON_ID, PlatformSettings
 from app.models.team import Team
 from app.models.user import RoleName, User, UserStatus, split_full_name
@@ -27,6 +27,7 @@ from app.services import profile_field_service
 from app.services import permission_service
 from app.services import org_access_service
 from app.services import referral_service
+from app.services import plan_limits_service
 from app.schemas.auth import (
     ChangePasswordRequest, ForgotPasswordRequest, GoogleJoinRequest, GoogleLoginRequest, GoogleRegisterRequest, LoginRequest,
     RegisterRequest, ResetPasswordRequest, TokenResponse, UpdateLanguageRequest, UpdateProfileRequest, UserOut, UserRegisterRequest,
@@ -79,8 +80,10 @@ async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     # docstring. user_limit matches that plan's own cap, not the
     # column's unrelated default of 20.
     org = Org(
-        name=body.org_name, slug=slug, plan=OrgPlan.FREE, user_limit=PLAN_USER_LIMITS[OrgPlan.FREE],
-        storage_limit_mb=PLAN_STORAGE_LIMITS_MB[OrgPlan.FREE], course_limit=PLAN_COURSE_LIMITS[OrgPlan.FREE],
+        name=body.org_name, slug=slug, plan=OrgPlan.FREE,
+        user_limit=plan_limits_service.get_user_limit(settings_row, OrgPlan.FREE),
+        storage_limit_mb=PLAN_STORAGE_LIMITS_MB[OrgPlan.FREE],
+        course_limit=plan_limits_service.get_course_limit(settings_row, OrgPlan.FREE),
         trial_ends_at=datetime.now(timezone.utc) + timedelta(days=trial_days),
         # Billing/invoice address — see RegisterRequest's docstring.
         # billing_address holds "location" (the street/location line);
@@ -284,8 +287,10 @@ async def google_register(body: GoogleRegisterRequest, db: AsyncSession = Depend
     # docstring. user_limit matches that plan's own cap, not the
     # column's unrelated default of 20.
     org = Org(
-        name=body.org_name, slug=slug, plan=OrgPlan.FREE, user_limit=PLAN_USER_LIMITS[OrgPlan.FREE],
-        storage_limit_mb=PLAN_STORAGE_LIMITS_MB[OrgPlan.FREE], course_limit=PLAN_COURSE_LIMITS[OrgPlan.FREE],
+        name=body.org_name, slug=slug, plan=OrgPlan.FREE,
+        user_limit=plan_limits_service.get_user_limit(settings_row, OrgPlan.FREE),
+        storage_limit_mb=PLAN_STORAGE_LIMITS_MB[OrgPlan.FREE],
+        course_limit=plan_limits_service.get_course_limit(settings_row, OrgPlan.FREE),
         trial_ends_at=datetime.now(timezone.utc) + timedelta(days=trial_days),
     )
     db.add(org)

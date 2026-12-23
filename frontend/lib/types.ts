@@ -885,6 +885,17 @@ export interface PlatformSettings {
   price_starter_monthly: number;
   price_growth_monthly: number;
   price_enterprise_monthly: number;
+  // Per-plan seat/course quota overrides — null = not customized, so the
+  // plan uses its built-in default (PLAN_DEFAULT_LIMITS below). See
+  // backend PlatformSettings model's docstring on these columns.
+  user_limit_free: number | null;
+  user_limit_starter: number | null;
+  user_limit_growth: number | null;
+  user_limit_enterprise: number | null;
+  course_limit_free: number | null;
+  course_limit_starter: number | null;
+  course_limit_growth: number | null;
+  course_limit_enterprise: number | null;
   razorpay_key_id: string | null;
   razorpay_key_secret_set: boolean;
   razorpay_webhook_secret_set: boolean;
