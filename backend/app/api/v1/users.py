@@ -33,7 +33,8 @@ from app.services import permission_service
 from app.services import profile_field_service
 from app.services import team_service
 from app.services import referral_service
-from app.services.invite_service import bulk_invite_from_csv, invite_user
+from app.services.invite_service import SeatLimitReached, bulk_invite_from_csv, invite_user
+from app.core.errors import plan_limit_exception
 from app.services.permission_service import is_team_scoped, visible_team_ids
 
 # An Org Admin can impersonate a lower-privileged account to see exactly
@@ -157,6 +158,8 @@ async def invite_single_user(body: InviteUserRequest, db: AsyncSession = Depends
         if body.custom_fields:
             await profile_field_service.set_values_for_user(db, current_user.org_id, user.id, body.custom_fields, commit=False)
         await db.commit()
+    except SeatLimitReached as e:
+        raise plan_limit_exception(str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     # Not the `user` invite_user returned — it only flushed, so

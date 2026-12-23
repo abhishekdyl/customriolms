@@ -37,7 +37,8 @@ import { ModuleProgressMatrix } from "@/components/shell/courses/module-progress
 import { GradebookTable } from "@/components/shell/courses/gradebook-table";
 import { toQuestionInput } from "@/lib/quiz-utils";
 import { cn, isoToLocal, localToIso, nowLocal } from "@/lib/utils";
-import { ApiError } from "@/lib/api-client";
+import { ApiError, PLAN_LIMIT_ERROR_CODE } from "@/lib/api-client";
+import { PlanLimitDialog } from "@/components/shell/plan-limit-dialog";
 import { MODULE_TYPE_LABEL } from "@/lib/learner-courses";
 import type { Module } from "@/lib/types";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
@@ -141,6 +142,7 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
   const canManageParticipantRoles = canModerateReviews;
   const updateCourse = useUpdateCourse(id);
   const duplicateCourse = useDuplicateCourse();
+  const [duplicateLimitMessage, setDuplicateLimitMessage] = useState<string | null>(null);
   const exportCourse = useExportCourse();
   const addModule = useAddModule(id);
   const updateModuleMutation = useUpdateModule(id);
@@ -1173,7 +1175,15 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
             <div className="flex gap-2">
               <Button
                 variant="secondary" disabled={duplicateCourse.isPending}
-                onClick={() => duplicateCourse.mutate({ courseId: id }, { onSuccess: (nc) => router.push(`/${org}/courses/${nc.id}`) })}
+                onClick={() => duplicateCourse.mutate(
+                  { courseId: id },
+                  {
+                    onSuccess: (nc) => router.push(`/${org}/courses/${nc.id}`),
+                    onError: (err) => {
+                      if (err instanceof ApiError && err.code === PLAN_LIMIT_ERROR_CODE) setDuplicateLimitMessage(err.message);
+                    },
+                  },
+                )}
               >
                 {duplicateCourse.isPending ? str("course.duplicating") : str("course.duplicate_button")}
               </Button>
@@ -1198,6 +1208,8 @@ export default function CourseManagePage({ params }: { params: Promise<{ org: st
           </div>
         </div>
       )}
+
+      {duplicateLimitMessage && <PlanLimitDialog message={duplicateLimitMessage} onClose={() => setDuplicateLimitMessage(null)} />}
 
       {assigning && <AssignModal courseId={id} onClose={() => setAssigning(false)} />}
       {bulkEnrolling && <BulkEnrolCsvModal courseId={id} onClose={() => setBulkEnrolling(false)} />}

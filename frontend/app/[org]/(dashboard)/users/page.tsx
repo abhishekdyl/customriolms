@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import Link from "next/link";
 import {
   Upload, Send, QrCode, Smartphone, ShieldCheck, ShieldQuestion, UserMinus, Check, X, UserCog, Users as UsersIcon,
   Plus, Trash2, Loader2,
@@ -21,7 +22,8 @@ import {
 } from "@/lib/hooks/use-users";
 import { useCustomRoles } from "@/lib/hooks/use-custom-roles";
 import { hasCapability } from "@/lib/capabilities";
-import { ApiError } from "@/lib/api-client";
+import { ApiError, PLAN_LIMIT_ERROR_CODE } from "@/lib/api-client";
+import { PlanLimitDialog } from "@/components/shell/plan-limit-dialog";
 import { toastSuccess } from "@/lib/toast";
 import type { AppUser, BulkInviteResult, CustomRole, ProfileField, ProfileFieldType, RoleName } from "@/lib/types";
 import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
@@ -432,6 +434,7 @@ export default function UsersPage() {
   const [inviteSuccess, setInviteSuccess] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [bulkResult, setBulkResult] = useState<BulkInviteResult | null>(null);
+  const [seatLimitMessage, setSeatLimitMessage] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<string[]>([]);
   const [bulkTeamId, setBulkTeamId] = useState("");
@@ -474,15 +477,37 @@ export default function UsersPage() {
           setInviteName(""); setInviteEmail(""); setInviteTeamId(""); setInviteRoleValue("learner");
           setInviteCustomValues({}); setInviteSuccess(true);
         },
+        onError: (err) => {
+          if (err instanceof ApiError && err.code === PLAN_LIMIT_ERROR_CODE) setSeatLimitMessage(err.message);
+        },
       }
     );
+  };
+
+  // Shared by the file-picker and the drag-and-drop path below — a
+  // non-empty seat_limited list means rows further down the CSV never
+  // even got attempted once the org ran out of seats mid-import (see
+  // BulkInviteResult's own docstring), so that's worth the same
+  // "Upgrade Plan" popup an outright-blocked single invite gets, even
+  // though this is a 200 response, not an ApiError.
+  const runBulkInvite = (file: File) => {
+    setBulkResult(null);
+    bulkInvite.mutate(file, {
+      onSuccess: (result) => {
+        setBulkResult(result);
+        if (result.seat_limited.length > 0) {
+          setSeatLimitMessage(
+            `${result.seat_limited.length} row${result.seat_limited.length === 1 ? "" : "s"} couldn't be invited — your org is at its ${seatLimit}-seat limit.`,
+          );
+        }
+      },
+    });
   };
 
   const onCsvSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setBulkResult(null);
-    bulkInvite.mutate(file, { onSuccess: (result) => setBulkResult(result) });
+    runBulkInvite(file);
     e.target.value = "";
   };
 
@@ -498,8 +523,7 @@ export default function UsersPage() {
       alert(str("users_admin.csv_drop_error"));
       return;
     }
-    setBulkResult(null);
-    bulkInvite.mutate(file, { onSuccess: (result) => setBulkResult(result) });
+    runBulkInvite(file);
   };
 
   const toggle = (id: string) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -565,7 +589,13 @@ export default function UsersPage() {
             style={{ width: `${Math.min(100, (activeCount / (seatLimit || 1)) * 100)}%` }}
           />
         </div>
+        {atLimit && me?.role === "org_admin" && (
+          <Link href={`/${org?.slug}/billing#upgrade`}>
+            <Button size="sm">Upgrade Plan</Button>
+          </Link>
+        )}
       </div>
+      {seatLimitMessage && <PlanLimitDialog message={seatLimitMessage} onClose={() => setSeatLimitMessage(null)} />}
 
       {/* Org-level invite controls — who can join, and what they're asked
        * on the way in. Side by side since they're both small, related
@@ -772,7 +802,7 @@ export default function UsersPage() {
             >
               {invite.isPending ? str("users_admin.creating_user") : str("users_admin.create_user_submit")}
             </Button>
-            {invite.isError && (
+            {invite.isError && !(invite.error instanceof ApiError && invite.error.code === PLAN_LIMIT_ERROR_CODE) && (
               <span className="text-[11.5px] text-danger">
                 {invite.error instanceof ApiError ? invite.error.message : str("users_admin.create_user_error")}
               </span>

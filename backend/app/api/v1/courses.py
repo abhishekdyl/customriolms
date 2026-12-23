@@ -55,12 +55,13 @@ from app.schemas.learn import (
 from app.services.course_service import (
     _assigned_to, _not_removable_reason, _validate_ids_belong_to_org, _would_create_cycle, activate_course_payment, add_module,
     assign_course, bulk_enrol_from_csv, bulk_unenrol_from_csv, can_manage_participant_roles, create_course_group, delete_course_group,
-    enforce_course_limit,
+    enforce_course_limit, CourseLimitReached,
     end_suspension, get_course_or_404, get_my_course, list_attempt_overrides, list_calendar, list_course_groups, list_courses,
     list_enrolable_courses, list_enrolled, list_gradebook, list_module_progress, list_my_courses, list_quiz_attempts, list_suspensions,
     remove_module_content, remove_participant, reorder_modules, self_enrol, set_attempt_override, set_due_override, set_participant_role,
     suspend_participant, update_course_group, update_module, upload_module_content, upload_scorm_package,
 )
+from app.core.errors import plan_limit_exception
 from app.services.invoice_service import compose_address, render_invoice_pdf
 from app.services.course_transfer_service import duplicate_course, export_course_snapshot, import_course_snapshot
 from app.services import audit_log_service
@@ -682,8 +683,8 @@ async def create_course(body: CourseCreate, db: AsyncSession = Depends(get_db), 
         raise HTTPException(status_code=400, detail="Close date must be after the open date")
     try:
         await enforce_course_limit(db, current_user.org_id)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    except CourseLimitReached as e:
+        raise plan_limit_exception(str(e))
 
     course = Course(org_id=current_user.org_id, title=body.title, category_id=body.category_id,
                      description=body.description, duration_label=body.duration_label,
@@ -716,7 +717,10 @@ async def import_course(body: CourseImportRequest, db: AsyncSession = Depends(ge
     produced — in this org, as a new draft course. See
     course_transfer_service's module docstring for exactly what is and
     isn't carried over; `warnings` in the response lists anything that
-    needs the admin's attention afterward (always: files to re-upload)."""
+    needs the admin's attention afterward (always: files to re-upload).
+    A plan-limit hit is converted to a structured 400 one layer down, in
+    course_transfer_service.import_course_snapshot itself — nothing to
+    catch here."""
     course, warnings = await import_course_snapshot(db, body.file, org_id=current_user.org_id, category_id=body.category_id, user=current_user)
     await audit_log_service.record(
         db, org_id=current_user.org_id, actor=current_user, action="course.imported",
@@ -743,7 +747,10 @@ async def duplicate_course_endpoint(
     real file content, so it runs exactly like the original (see
     course_transfer_service.duplicate_course). Not copied: assignment,
     group membership, due-date overrides, learner progress. The new
-    course starts as a draft."""
+    course starts as a draft. A plan-limit hit is converted to a
+    structured 400 one layer down, in
+    course_transfer_service.duplicate_course itself — nothing to catch
+    here."""
     course = await get_course_or_404(db, course_id, current_user.org_id)
     new_course = await duplicate_course(db, course, title=body.title, category_id=body.category_id, user=current_user)
     await audit_log_service.record(

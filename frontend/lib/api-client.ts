@@ -5,6 +5,12 @@
  */
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+// Backend machine-readable error codes that need special handling on
+// the frontend (beyond just showing the message) — kept here as the
+// single place that names them. Mirrors app/core/errors.py's own
+// "code" values; keep both in sync.
+export const PLAN_LIMIT_ERROR_CODE = "plan_limit_reached";
+
 export class ApiError extends Error {
   status: number;
   // Method/path of the request that failed — optional because a couple
@@ -13,11 +19,17 @@ export class ApiError extends Error {
   // show which request failed, never required for normal error handling.
   method?: string;
   path?: string;
-  constructor(message: string, status: number, method?: string, path?: string) {
+  // Set only when the backend sent a structured `detail` object
+  // ({message, code}) instead of a plain string — see
+  // PLAN_LIMIT_ERROR_CODE above. Absent (undefined) for every ordinary
+  // error, which still just has `message`.
+  code?: string;
+  constructor(message: string, status: number, method?: string, path?: string, code?: string) {
     super(message);
     this.status = status;
     this.method = method;
     this.path = path;
+    this.code = code;
   }
 }
 
@@ -63,6 +75,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
 
   if (!res.ok) {
     let detail = res.statusText;
+    let code: string | undefined;
     try {
       const body = await res.json();
       // FastAPI's own 422s put a LIST of {loc, msg} objects in `detail`
@@ -78,6 +91,14 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
           })
           .filter(Boolean)
           .join("; ") || detail;
+      } else if (body.detail && typeof body.detail === "object") {
+        // A handful of backend errors (see app/core/errors.py's
+        // plan_limit_exception) send `detail` as {message, code} instead
+        // of a plain string, so the frontend can single that error out
+        // (e.g. show an "Upgrade Plan" CTA) without matching on message
+        // text. Every other endpoint's plain-string detail is unaffected.
+        detail = body.detail.message || detail;
+        code = typeof body.detail.code === "string" ? body.detail.code : undefined;
       } else {
         detail = body.detail || detail;
       }
@@ -110,7 +131,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
       onForbidden?.();
     }
 
-    throw new ApiError(detail, res.status, options.method || "GET", path);
+    throw new ApiError(detail, res.status, options.method || "GET", path, code);
   }
 
   if (res.status === 204) return undefined as T;

@@ -28,6 +28,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import plan_limit_exception
 from app.models.category import Category
 from app.models.course import Course
 from app.models.course_group import CourseGroup
@@ -54,7 +55,7 @@ async def duplicate_course(db: AsyncSession, course: Course, *, title: str | Non
     try:
         await enforce_course_limit(db, course.org_id)
     except CourseLimitReached as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise plan_limit_exception(str(e))
 
     new_title = (title or "").strip() or f"{course.title} (Copy)"
     new_category_id = category_id if category_id is not None else course.category_id
@@ -280,7 +281,7 @@ async def import_course_snapshot(
     try:
         await enforce_course_limit(db, org_id)
     except CourseLimitReached as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise plan_limit_exception(str(e))
     data = snapshot.get("course") or {}
     warnings: list[str] = []
 

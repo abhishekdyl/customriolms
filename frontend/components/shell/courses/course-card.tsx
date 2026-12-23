@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Link2, Pencil, Trash2, Check, Square, CheckSquare, Copy, Download, Loader2, Star } from "lucide-react";
 import { useUpdateCourse, useDeleteCourse, useDuplicateCourse, useExportCourse } from "@/lib/hooks/use-courses";
-import { ApiError } from "@/lib/api-client";
+import { ApiError, PLAN_LIMIT_ERROR_CODE } from "@/lib/api-client";
+import { PlanLimitDialog } from "@/components/shell/plan-limit-dialog";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
 import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import type { Category, CourseListItem } from "@/lib/types";
@@ -58,6 +59,7 @@ export function CourseCard({
   const [confirmDel, setConfirmDel] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [duplicateLimitMessage, setDuplicateLimitMessage] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState(c.title);
   const [draftCategoryId, setDraftCategoryId] = useState(c.category_id ?? "");
   const [draftDuration, setDraftDuration] = useState(c.duration_label);
@@ -67,7 +69,15 @@ export function CourseCard({
   // useDuplicateCourse) then takes the admin straight to the copy's
   // Settings tab to rename/re-category it if they want.
   const duplicate = () => {
-    duplicateCourse.mutate({ courseId: c.id }, { onSuccess: (newCourse) => router.push(`/${org}/courses/${newCourse.id}`) });
+    duplicateCourse.mutate(
+      { courseId: c.id },
+      {
+        onSuccess: (newCourse) => router.push(`/${org}/courses/${newCourse.id}`),
+        onError: (err) => {
+          if (err instanceof ApiError && err.code === PLAN_LIMIT_ERROR_CODE) setDuplicateLimitMessage(err.message);
+        },
+      },
+    );
   };
 
   // Downloads the course's structural config as a .json file the admin
@@ -232,6 +242,11 @@ export function CourseCard({
           {str("admin_courses.modules_enrolled", { modules: c.module_count, enrolled: c.enrolled_count })}
         </div>
         {exportError && <p onClick={stop} className="mb-2 text-[10.5px] text-danger">{exportError}</p>}
+        {duplicateLimitMessage && (
+          <div onClick={stop}>
+            <PlanLimitDialog message={duplicateLimitMessage} onClose={() => setDuplicateLimitMessage(null)} />
+          </div>
+        )}
         <div className="flex items-center gap-3">
           <span className="text-[12.5px] font-medium text-ink-soft">{str("admin_courses.manage")}</span>
           {canAssign && (

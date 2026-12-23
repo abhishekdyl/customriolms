@@ -11,8 +11,9 @@ import { useCurrentUser } from "@/lib/hooks/use-auth";
 import { CategoryManager } from "@/components/shell/courses/category-manager";
 import { AssignModal } from "@/components/shell/courses/assign-modal";
 import { CourseCard } from "@/components/shell/courses/course-card";
+import { PlanLimitDialog } from "@/components/shell/plan-limit-dialog";
 import { hasCapability } from "@/lib/capabilities";
-import { ApiError } from "@/lib/api-client";
+import { ApiError, PLAN_LIMIT_ERROR_CODE } from "@/lib/api-client";
 import { localToIso, nowLocal } from "@/lib/utils";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
 import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
@@ -104,9 +105,13 @@ function ImportCourseDialog({ open, onOpenChange }: { open: boolean; onOpenChang
               </button>
               {parseError && <p className="text-xs text-danger">{parseError}</p>}
               {importCourse.isError && (
-                <p className="text-xs text-danger">
-                  {importCourse.error instanceof ApiError ? importCourse.error.message : str("admin_courses.import_generic_error")}
-                </p>
+                importCourse.error instanceof ApiError && importCourse.error.code === PLAN_LIMIT_ERROR_CODE ? (
+                  <PlanLimitDialog message={importCourse.error.message} onClose={() => importCourse.reset()} />
+                ) : (
+                  <p className="text-xs text-danger">
+                    {importCourse.error instanceof ApiError ? importCourse.error.message : str("admin_courses.import_generic_error")}
+                  </p>
+                )
               )}
               <Button onClick={confirmImport} disabled={!parsed || importCourse.isPending}>
                 {importCourse.isPending ? str("admin_courses.importing") : str("admin_courses.import_button")}
@@ -158,9 +163,13 @@ function CreateCourseDialog({ open, onOpenChange }: { open: boolean; onOpenChang
         </DialogHeader>
         <form onSubmit={submit} className="flex flex-col gap-3.5 p-6">
           {createCourse.isError && (
-            <p className="rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">
-              {createCourse.error instanceof ApiError ? createCourse.error.message : str("admin_courses.create_error")}
-            </p>
+            createCourse.error instanceof ApiError && createCourse.error.code === PLAN_LIMIT_ERROR_CODE ? (
+              <PlanLimitDialog message={createCourse.error.message} onClose={() => createCourse.reset()} />
+            ) : (
+              <p className="rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">
+                {createCourse.error instanceof ApiError ? createCourse.error.message : str("admin_courses.create_error")}
+              </p>
+            )
           )}
           <p className="text-xs text-ink-faint">
             {str("admin_courses.create_description")}
