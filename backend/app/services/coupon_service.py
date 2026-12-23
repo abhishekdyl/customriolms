@@ -17,13 +17,29 @@ an abandoned checkout never consumes a coupon's quota. See each
 model's own docstring.
 """
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.coupon import Coupon, CouponRedemption, DiscountType
 from app.models.course_coupon import CourseCoupon, CourseCouponRedemption, CourseCouponScope
+
+_IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _format_ist(dt: datetime) -> str:
+    """Renders a UTC timestamp for an end-user-facing coupon message, in
+    IST (this platform's own timezone throughout). "This coupon isn't
+    active yet"/"has expired" used to say nothing about *when* — whoever
+    hit it (an Org Admin who swears they just created the coupon with no
+    start date, or a learner applying it at checkout) had no way to tell
+    a genuinely future-dated/expired coupon apart from some other bug.
+    Spelling out the exact moment turns that into a self-diagnosing
+    message: if it names a date nobody set, that's the real bug to chase
+    (check the coupon's Starts at/Ends at field via Edit); if it matches
+    what's configured, the coupon is simply working as configured."""
+    return dt.astimezone(_IST).strftime("%d %b %Y, %I:%M %p IST")
 
 
 class CouponError(Exception):
@@ -58,9 +74,9 @@ async def validate_org_coupon(
         raise CouponError("This coupon code isn't valid.")
     now = _now()
     if coupon.starts_at and now < coupon.starts_at:
-        raise CouponError("This coupon isn't active yet.")
+        raise CouponError(f"This coupon isn't active yet — it starts {_format_ist(coupon.starts_at)}.")
     if coupon.ends_at and now > coupon.ends_at:
-        raise CouponError("This coupon has expired.")
+        raise CouponError(f"This coupon expired on {_format_ist(coupon.ends_at)}.")
     if coupon.applicable_plans and plan not in coupon.applicable_plans:
         raise CouponError("This coupon doesn't apply to the selected plan.")
     if coupon.applicable_org_ids and org_id not in coupon.applicable_org_ids:
@@ -106,9 +122,9 @@ async def validate_course_coupon(
         raise CouponError("This coupon code isn't valid.")
     now = _now()
     if coupon.starts_at and now < coupon.starts_at:
-        raise CouponError("This coupon isn't active yet.")
+        raise CouponError(f"This coupon isn't active yet — it starts {_format_ist(coupon.starts_at)}.")
     if coupon.ends_at and now > coupon.ends_at:
-        raise CouponError("This coupon has expired.")
+        raise CouponError(f"This coupon expired on {_format_ist(coupon.ends_at)}.")
     if coupon.scope == CourseCouponScope.COURSE and coupon.course_id != course_id:
         raise CouponError("This coupon doesn't apply to this course.")
 
