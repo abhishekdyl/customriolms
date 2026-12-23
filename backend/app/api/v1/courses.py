@@ -308,6 +308,31 @@ async def create_course_enrol_checkout(
     total = course.paid_enrol_price - discount_amount
 
     org = (await db.execute(select(Org).where(Org.id == current_user.org_id))).scalar_one()
+
+    if total <= 0:
+        # A 100%-off coupon (or any other way the total lands at exactly
+        # 0) can never go through Razorpay — order.create() rejects a
+        # zero-amount order outright, which is exactly what surfaced as
+        # "Couldn't start checkout" here. Nothing to pay means nothing to
+        # gate on a gateway: write the payment row already PAID (no
+        # razorpay_order_id — there never was an order to have one) and
+        # enrol the learner right here, through the exact same
+        # activate_course_payment every real payment goes through, so
+        # the invoice/redemption bookkeeping is identical either way.
+        payment = CourseEnrolmentPayment(
+            org_id=current_user.org_id, course_id=course.id, user_id=current_user.id,
+            amount=0, coupon_id=coupon_id, discount_amount=discount_amount,
+            currency="INR", razorpay_order_id=None,
+            status=CourseEnrolmentPaymentStatus.CREATED,
+        )
+        db.add(payment)
+        await db.flush()  # payment.id is needed below, before the commit activate_course_payment does
+        await activate_course_payment(db, payment)
+        return CourseEnrolCheckoutOut(
+            razorpay_order_id=None, razorpay_key_id=None, amount=0,
+            discount_amount=discount_amount, currency="INR", course_id=course.id, enrolled=True,
+        )
+
     client = _org_razorpay_client(org)
     try:
         order = client.order.create({"amount": total, "currency": "INR", "payment_capture": 1})

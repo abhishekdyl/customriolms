@@ -823,13 +823,20 @@ class CourseEnrolCheckoutOut(BaseModel):
     Checkout widget on the frontend. amount is already net of
     discount_amount (course enrolment has no gst/gateway-fee breakdown,
     unlike org subscription — see CourseEnrolmentPayment's own
-    docstring)."""
-    razorpay_order_id: str
-    razorpay_key_id: str
+    docstring).
+
+    enrolled=True is the other case: amount came to exactly 0 (a
+    100%-off coupon, most likely), so create_course_enrol_checkout
+    skipped Razorpay entirely and already enrolled the learner right
+    there — razorpay_* are both None then, and the frontend must NOT
+    open the Checkout widget; it just treats this as done."""
+    razorpay_order_id: str | None = None
+    razorpay_key_id: str | None = None
     amount: int  # paise — total actually charged, i.e. list price minus discount_amount
     discount_amount: int = 0
     currency: str
     course_id: uuid.UUID
+    enrolled: bool = False
 
 
 class CourseCouponValidateRequest(BaseModel):

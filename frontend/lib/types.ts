@@ -1005,8 +1005,11 @@ export interface Pricing {
 }
 
 export interface CheckoutOut {
-  razorpay_order_id: string;
-  razorpay_key_id: string;
+  // Both null when activated=true below — a 100%-off coupon skipped
+  // Razorpay entirely, so there's no order to hand to the Checkout
+  // widget.
+  razorpay_order_id: string | null;
+  razorpay_key_id: string | null;
   amount: number; // paise — total actually charged
   base_amount: number;
   gst_amount: number;
@@ -1014,6 +1017,10 @@ export interface CheckoutOut {
   discount_amount: number; // paise — 0 whenever no coupon was applied; gst/gateway_fee are already computed net of this
   currency: string;
   plan: OrgPlan;
+  // true = the plan is already active, no Razorpay step needed (amount
+  // came to 0). false = proceed to Razorpay Checkout as normal with
+  // razorpay_order_id/razorpay_key_id above.
+  activated: boolean;
 }
 
 /** POST /billing/checkout body — coupon_code is optional, most
@@ -1067,7 +1074,9 @@ export interface OrgPayment {
   gateway_fee_amount: number;
   discount_amount: number; // paise — 0 whenever no coupon was applied
   currency: string;
-  razorpay_order_id: string;
+  // Both null for a checkout that skipped Razorpay entirely — its total
+  // came to exactly 0 (a 100%-off coupon) — see CheckoutOut's own docstring.
+  razorpay_order_id: string | null;
   razorpay_payment_id: string | null;
   status: OrgPaymentStatus;
   created_at: string;
@@ -1181,12 +1190,19 @@ export interface CourseEnrolmentPayment {
 }
 
 export interface CourseEnrolCheckoutOut {
-  razorpay_order_id: string;
-  razorpay_key_id: string;
+  // Both null when enrolled=true below — a 100%-off coupon skipped
+  // Razorpay entirely, so there's no order to hand to the Checkout
+  // widget.
+  razorpay_order_id: string | null;
+  razorpay_key_id: string | null;
   amount: number; // paise — total actually charged, already net of discount_amount
   discount_amount: number;
   currency: string;
   course_id: string;
+  // true = already enrolled, no Razorpay step needed (amount came to
+  // 0). false = proceed to Razorpay Checkout as normal with
+  // razorpay_order_id/razorpay_key_id above.
+  enrolled: boolean;
 }
 
 /** POST /courses/{id}/enrol/checkout body. */

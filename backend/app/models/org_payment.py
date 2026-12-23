@@ -54,7 +54,10 @@ class OrgPayment(Base):
     gateway_fee_amount: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     currency: Mapped[str] = mapped_column(String(10), default="INR", nullable=False)
 
-    razorpay_order_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    # Nullable: a checkout whose total lands at exactly 0 (e.g. a
+    # 100%-off coupon) never goes through Razorpay at all — see
+    # billing.py's create_checkout — so there's no order to record.
+    razorpay_order_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     razorpay_payment_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     razorpay_signature: Mapped[str | None] = mapped_column(String(200), nullable=True)
 

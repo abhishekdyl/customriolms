@@ -22,7 +22,10 @@ class OrgPaymentOut(BaseModel):
     gateway_fee_amount: int
     discount_amount: int = 0  # paise — 0 whenever no coupon was applied
     currency: str
-    razorpay_order_id: str
+    # Both None for a checkout that never touched Razorpay at all — its
+    # total came to exactly 0 (a 100%-off coupon) and was activated
+    # directly, see billing.py's create_checkout.
+    razorpay_order_id: str | None = None
     razorpay_payment_id: str | None = None
     status: OrgPaymentStatus
     created_at: datetime
@@ -71,9 +74,15 @@ class CheckoutOut(BaseModel):
     that gets locked into the resulting OrgPayment row, included here
     purely so the frontend can show it before the Checkout modal opens.
     gst_amount/gateway_fee_amount are already computed on the
-    post-discount base (see billing.py's create_checkout)."""
-    razorpay_order_id: str
-    razorpay_key_id: str
+    post-discount base (see billing.py's create_checkout).
+
+    activated=True is the other case: the total came to exactly 0 (a
+    100%-off coupon, most likely), so create_checkout skipped Razorpay
+    entirely and already activated the plan right there — razorpay_*
+    are both None then, and the frontend must NOT open the Checkout
+    widget (there's no order to pay); it just treats this as done."""
+    razorpay_order_id: str | None = None
+    razorpay_key_id: str | None = None
     amount: int  # paise — total
     base_amount: int
     gst_amount: int
@@ -81,6 +90,7 @@ class CheckoutOut(BaseModel):
     discount_amount: int = 0
     currency: str
     plan: OrgPlan
+    activated: bool = False
 
 
 class CouponValidateRequest(BaseModel):

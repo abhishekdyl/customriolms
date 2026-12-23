@@ -127,7 +127,7 @@ export function OrgDetailDrawer({ org, defaultTab = "overview", onClose }: { org
                     </span>
                   </div>
                   <div className="mt-1.5 flex flex-col gap-0.5 text-ink-faint">
-                    <span>Order {p.razorpay_order_id}</span>
+                    <span>{p.razorpay_order_id ? `Order ${p.razorpay_order_id}` : "Free (100% coupon) — no payment gateway order"}</span>
                     <span>
                       Created {formatDate(p.created_at)}
                       {p.paid_at ? ` · Paid ${formatDate(p.paid_at)}` : ""}

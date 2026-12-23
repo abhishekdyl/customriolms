@@ -267,6 +267,31 @@ async def create_checkout(
     discounted_base = base - discount_amount
     gst_amount, gateway_fee_amount, total = _compute_breakdown(discounted_base, settings_row)
 
+    if total <= 0:
+        # A 100%-off coupon (or any other way the total lands at exactly
+        # 0) can never go through Razorpay — order.create() rejects a
+        # zero-amount order outright, which is exactly what surfaced as
+        # "Couldn't start checkout" here. Nothing to pay means nothing
+        # to gate on a gateway: write the payment row already PAID (no
+        # razorpay_order_id — there never was an order to have one) and
+        # activate the org right here, through the exact same
+        # _activate_from_payment every real payment goes through, so the
+        # invoice/redemption bookkeeping is identical either way.
+        payment = OrgPayment(
+            org_id=current_user.org_id, plan=body.plan, amount=0, base_amount=base,
+            gst_amount=gst_amount, gateway_fee_amount=gateway_fee_amount,
+            coupon_id=coupon_id, discount_amount=discount_amount, currency="INR",
+            razorpay_order_id=None, status=OrgPaymentStatus.CREATED,
+        )
+        db.add(payment)
+        await db.flush()  # payment.id is needed below, before the commit _activate_from_payment does
+        await _activate_from_payment(db, payment)
+        return CheckoutOut(
+            razorpay_order_id=None, razorpay_key_id=None, amount=0, base_amount=base,
+            gst_amount=gst_amount, gateway_fee_amount=gateway_fee_amount,
+            discount_amount=discount_amount, currency="INR", plan=body.plan, activated=True,
+        )
+
     client = _razorpay_client(settings_row)
     try:
         order = client.order.create({"amount": total, "currency": "INR", "payment_capture": 1})

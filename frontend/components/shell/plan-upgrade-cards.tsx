@@ -58,6 +58,15 @@ export function PlanCard({
     setPaying(true);
     try {
       const order = await checkout.mutateAsync({ plan: p.plan, coupon_code: couponDiscount != null ? couponCode.trim() : undefined });
+      if (order.activated) {
+        // A 100%-off coupon (or any other way the total came to 0) —
+        // the backend already activated the plan outright, no Razorpay
+        // order was ever minted, so there's nothing to open a Checkout
+        // widget for. See CheckoutOut's own docstring.
+        await onPaid();
+        setPaying(false);
+        return;
+      }
       const rzp = new (window as any).Razorpay({
         key: order.razorpay_key_id,
         order_id: order.razorpay_order_id,

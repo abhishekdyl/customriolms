@@ -124,7 +124,8 @@ export default function BillingPage() {
                 </span>
               </div>
               <div className="mt-1 text-[11.5px] text-ink-faint">
-                Order {p.razorpay_order_id} · Created {formatDate(p.created_at)}
+                {p.razorpay_order_id ? `Order ${p.razorpay_order_id} · ` : "Free (100% coupon) · "}
+                Created {formatDate(p.created_at)}
                 {p.paid_at ? ` · Paid ${formatDate(p.paid_at)}` : ""}
               </div>
               {(p.gst_amount > 0 || p.gateway_fee_amount > 0 || p.discount_amount > 0) && (

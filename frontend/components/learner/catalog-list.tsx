@@ -45,6 +45,15 @@ function CatalogCard({ course }: { course: CatalogCourse }) {
     setPaying(true);
     try {
       const order = await checkout.mutateAsync({ courseId: course.id, coupon_code: couponDiscount != null ? couponCode.trim() : undefined });
+      if (order.enrolled) {
+        // A 100%-off coupon (or any other way the total came to 0) —
+        // the backend already enrolled the learner outright, no
+        // Razorpay order was ever minted, so there's nothing to open a
+        // Checkout widget for. See CourseEnrolCheckoutOut's docstring.
+        setDone(true);
+        setPaying(false);
+        return;
+      }
       const rzp = new (window as any).Razorpay({
         key: order.razorpay_key_id,
         order_id: order.razorpay_order_id,
