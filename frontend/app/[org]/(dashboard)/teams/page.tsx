@@ -142,8 +142,10 @@ export default function TeamsPage() {
   const renameTeam = useRenameTeam();
   const deleteTeam = useDeleteTeam();
   const [newName, setNewName] = useState("");
+  const [newDescription, setNewDescription] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
+  const [editDescription, setEditDescription] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const submitCreate = (e: React.FormEvent) => {
@@ -152,7 +154,10 @@ export default function TeamsPage() {
       toastErrorMessage(str("teams.enter_name_error"));
       return;
     }
-    createTeam.mutate(newName.trim(), { onSuccess: () => setNewName("") });
+    createTeam.mutate(
+      { name: newName.trim(), description: newDescription.trim() || null },
+      { onSuccess: () => { setNewName(""); setNewDescription(""); } },
+    );
   };
 
   return (
@@ -161,8 +166,9 @@ export default function TeamsPage() {
         <h1 className="font-head text-xl text-ink">{pageTitle}</h1>
       </div>
 
-      <form onSubmit={submitCreate} className="flex gap-2">
+      <form onSubmit={submitCreate} className="flex flex-wrap gap-2">
         <Input placeholder={str("teams.new_team_placeholder")} value={newName} onChange={(e) => setNewName(e.target.value)} className="max-w-xs" />
+        <Input placeholder={str("teams.description_placeholder")} value={newDescription} onChange={(e) => setNewDescription(e.target.value)} className="max-w-xs" />
         <Button type="submit" disabled={createTeam.isPending}>
           <Plus className="h-4 w-4" /> {createTeam.isPending ? str("teams.adding") : str("teams.add_team")}
         </Button>
@@ -190,21 +196,30 @@ export default function TeamsPage() {
                 </div>
                 {editingId === team.id ? (
                   <>
-                    <Input value={editValue} onChange={(e) => setEditValue(e.target.value)} className="max-w-xs" autoFocus />
+                    <div className="flex flex-1 flex-col gap-1.5">
+                      <Input value={editValue} onChange={(e) => setEditValue(e.target.value)} className="max-w-xs" autoFocus />
+                      <Input
+                        value={editDescription} onChange={(e) => setEditDescription(e.target.value)}
+                        placeholder={str("teams.description_placeholder")} className="max-w-xs"
+                      />
+                    </div>
                     <Button
                       size="sm"
                       disabled={renameTeam.isPending}
                       onClick={() => {
                         if (!editValue.trim()) {
-                          toastErrorMessage("Enter a team name first.");
+                          toastErrorMessage(str("teams.enter_name_error"));
                           return;
                         }
-                        renameTeam.mutate({ id: team.id, name: editValue.trim() }, { onSuccess: () => setEditingId(null) });
+                        renameTeam.mutate(
+                          { id: team.id, name: editValue.trim(), description: editDescription.trim() || null },
+                          { onSuccess: () => setEditingId(null) },
+                        );
                       }}
                     >
-                      {renameTeam.isPending ? "Saving…" : "Save"}
+                      {renameTeam.isPending ? str("teams.saving") : str("teams.save")}
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>{str("teams.cancel")}</Button>
                   </>
                 ) : (
                   <>
@@ -214,11 +229,12 @@ export default function TeamsPage() {
                     >
                       <div>
                         <div className="text-sm font-medium text-ink">{team.name}</div>
+                        {team.description && <div className="text-xs text-ink-faint">{team.description}</div>}
                         <div className="text-xs text-ink-faint">{str("teams.member_count_suffix", { count: team.member_count })}</div>
                       </div>
                       {expanded ? <ChevronUp className="h-4 w-4 text-ink-faint" /> : <ChevronDown className="h-4 w-4 text-ink-faint" />}
                     </button>
-                    <Button size="icon" variant="ghost" onClick={() => { setEditingId(team.id); setEditValue(team.name); }}>
+                    <Button size="icon" variant="ghost" onClick={() => { setEditingId(team.id); setEditValue(team.name); setEditDescription(team.description ?? ""); }}>
                       <Pencil className="h-3.5 w-3.5" />
                     </Button>
                     <Button
@@ -236,6 +252,12 @@ export default function TeamsPage() {
                   </>
                 )}
               </div>
+              {editingId === team.id && renameTeam.isError && (
+                <p className="px-4 pb-3 text-xs text-danger">{friendlyError(renameTeam.error, str("teams.rename_error"))}</p>
+              )}
+              {deleteTeam.isError && deleteTeam.variables === team.id && (
+                <p className="px-4 pb-3 text-xs text-danger">{friendlyError(deleteTeam.error, str("teams.delete_error"))}</p>
+              )}
               {expanded && editingId !== team.id && <TeamMembers teamId={team.id} />}
             </div>
           );

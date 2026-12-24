@@ -10,7 +10,7 @@ export function useTeams() {
 export function useCreateTeam() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) => api.post<Team>("/api/v1/teams", { name }),
+    mutationFn: (body: { name: string; description?: string | null }) => api.post<Team>("/api/v1/teams", body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["teams"] }),
   });
 }
@@ -18,7 +18,8 @@ export function useCreateTeam() {
 export function useRenameTeam() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, name }: { id: string; name: string }) => api.patch<Team>(`/api/v1/teams/${id}`, { name }),
+    mutationFn: ({ id, ...body }: { id: string; name: string; description?: string | null }) =>
+      api.patch<Team>(`/api/v1/teams/${id}`, body),
     // AppUser carries a denormalized team_name — a rename here must
     // invalidate the users list too, or Users & Access / the dashboard
     // keeps showing the old team name until something else refreshes it.

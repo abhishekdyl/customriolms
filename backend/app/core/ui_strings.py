@@ -945,8 +945,10 @@ UI_STRINGS: list[UIString] = [
 
     # Question Banks — app/[org]/(dashboard)/question-banks/page.tsx.
     UIString("qbank.new_bank_name_placeholder", "Question Banks", "New bank name"),
+    UIString("qbank.description_placeholder", "Question Banks", "Description (optional)"),
     UIString("qbank.create", "Question Banks", "Create"),
     UIString("qbank.enter_name_first", "Question Banks", "Enter a bank name first."),
+    UIString("qbank.create_error", "Question Banks", "Couldn't create that question bank — try again."),
     UIString("qbank.loading", "Question Banks", "Loading…"),
     UIString("qbank.no_banks", "Question Banks", "No question banks yet."),
     UIString("qbank.question_count", "Question Banks", "{count} questions"),
@@ -1152,6 +1154,9 @@ UI_STRINGS: list[UIString] = [
     ),
     UIString("recognition.add_badge", "Recognition", "Add badge"),
     UIString("recognition.new_badge_default_name", "Recognition", "New badge"),
+    UIString("recognition.badge_create_error", "Recognition", "Couldn't create that badge — try again."),
+    UIString("recognition.badge_update_error", "Recognition", "Couldn't save that badge — try again."),
+    UIString("recognition.badge_delete_error", "Recognition", "Couldn't delete that badge — try again."),
     UIString("recognition.criteria_streak", "Recognition", "Day login streak of"),
     UIString("recognition.criteria_category_complete", "Recognition", "Completes every course in category"),
     UIString("recognition.criteria_perfect_scores", "Recognition", "Perfect quiz scores, count of"),
@@ -1277,6 +1282,41 @@ UI_STRINGS: list[UIString] = [
     UIString("teams.add_to_team", "Teams", "Add to this team"),
     UIString("teams.add_selected", "Teams", "Add {count} selected"),
     UIString("teams.remove_from_team_tooltip", "Teams", "Remove from team"),
+    UIString("teams.description_placeholder", "Teams", "Description (optional)"),
+    UIString("teams.saving", "Teams", "Saving…"),
+    UIString("teams.save", "Teams", "Save"),
+    UIString("teams.cancel", "Teams", "Cancel"),
+    UIString("teams.rename_error", "Teams", "Couldn't save that team — try again."),
+    UIString("teams.delete_error", "Teams", "Couldn't delete that team — try again."),
+
+    # Categories page
+    UIString("categories.page_title", "Categories", "Course Categories"),
+    UIString(
+        "categories.page_description", "Categories",
+        "Tag and group your courses, with up to 4 levels of sub-categories.",
+    ),
+    UIString("categories.name_placeholder", "Categories", "Category name"),
+    UIString("categories.description_placeholder", "Categories", "Description (optional)"),
+    UIString("categories.parent_top_level_option", "Categories", "No parent — top-level"),
+    UIString("categories.parent_label", "Categories", "Parent category"),
+    UIString("categories.add_button", "Categories", "Add"),
+    UIString("categories.adding", "Categories", "Adding…"),
+    UIString("categories.saving", "Categories", "Saving…"),
+    UIString("categories.save", "Categories", "Save"),
+    UIString("categories.cancel", "Categories", "Cancel"),
+    UIString("categories.enter_name_error", "Categories", "Enter a category name first."),
+    UIString("categories.create_error", "Categories", "Couldn't create that category — try again."),
+    UIString("categories.rename_error", "Categories", "Couldn't save that category — try again."),
+    UIString("categories.delete_error", "Categories", "Couldn't delete that category — try again."),
+    UIString("categories.loading", "Categories", "Loading categories…"),
+    UIString("categories.no_categories", "Categories", "No categories yet — add your first one above."),
+    UIString("categories.course_count_suffix", "Categories", "{count} courses"),
+    UIString(
+        "categories.delete_confirm", "Categories",
+        'Delete "{name}"? Its courses become Uncategorized and its sub-categories move to top-level.',
+    ),
+    UIString("categories.edit_tooltip", "Categories", "Edit"),
+    UIString("categories.delete_tooltip", "Categories", "Delete"),
 
     # Live Classes page content (settings.live_classes_heading etc. in
     # "Org Settings" are the separate video-provider-credentials card —

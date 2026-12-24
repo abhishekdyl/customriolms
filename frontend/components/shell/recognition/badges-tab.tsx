@@ -8,6 +8,7 @@ import { useCourses } from "@/lib/hooks/use-courses";
 import { useCategories } from "@/lib/hooks/use-categories";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
 import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
+import { friendlyError } from "@/lib/toast";
 import { ConfirmRow, IconBtn } from "./ui";
 
 function useStr() {
@@ -40,8 +41,8 @@ const badgeCriteriaHintKey: Record<BadgeCriteria, string> = {
 type Draft = { name: string; criteria: BadgeCriteria; value: string; color: string };
 
 function BadgeEditor({
-  initial, saving, onSave, onCancel,
-}: { initial: Draft; saving: boolean; onSave: (d: Draft) => void; onCancel: () => void }) {
+  initial, saving, onSave, onCancel, error,
+}: { initial: Draft; saving: boolean; onSave: (d: Draft) => void; onCancel: () => void; error?: string | null }) {
   const [d, setD] = useState<Draft>(initial);
   const { data: courses = [] } = useCourses();
   const { data: categories = [] } = useCategories();
@@ -99,9 +100,10 @@ function BadgeEditor({
           />
         ))}
       </div>
-      <div className="flex gap-2">
+      <div className="flex items-center gap-2">
         <button type="button" disabled={saving || !d.name.trim() || !d.value.trim()} onClick={() => onSave(d)} className="px-3.5 py-1.5 bg-primary rounded-[5px] text-[12px] text-white font-medium disabled:opacity-60">{str("common.save")}</button>
         <button type="button" onClick={onCancel} className="px-3.5 py-1.5 text-[12px] text-ink-soft">{str("recognition.cancel")}</button>
+        {error && <span className="text-[11px] text-danger">{error}</span>}
       </div>
     </div>
   );
@@ -141,6 +143,7 @@ export function BadgesTab({ query = "" }: { query?: string }) {
               saving={update.isPending}
               onSave={(d) => update.mutate({ id: b.id, ...d }, { onSuccess: () => setEditingId(null) })}
               onCancel={() => setEditingId(null)}
+              error={update.isError && update.variables?.id === b.id ? friendlyError(update.error, str("recognition.badge_update_error")) : null}
             />
           ) : (
             <div key={b.id} className="bg-surface border border-line rounded-[10px]">
@@ -151,6 +154,7 @@ export function BadgesTab({ query = "" }: { query?: string }) {
                     busy={remove.isPending}
                     onConfirm={() => remove.mutate(b.id, { onSuccess: () => setConfirmId(null) })}
                     onCancel={() => setConfirmId(null)}
+                    error={remove.isError && remove.variables === b.id ? friendlyError(remove.error, str("recognition.badge_delete_error")) : null}
                   />
                 </div>
               ) : (
@@ -175,6 +179,7 @@ export function BadgesTab({ query = "" }: { query?: string }) {
             saving={create.isPending}
             onSave={(d) => create.mutate(d, { onSuccess: () => setCreating(false) })}
             onCancel={() => setCreating(false)}
+            error={create.isError ? friendlyError(create.error, str("recognition.badge_create_error")) : null}
           />
         )}
         {!creating && (

@@ -124,6 +124,7 @@ export interface TokenResponse {
 export interface Team {
   id: string;
   name: string;
+  description: string | null;
   member_count: number;
 }
 
@@ -229,6 +230,11 @@ export interface Category {
   id: string;
   name: string;
   color: string;
+  description: string | null;
+  // Nesting up to category_service.MAX_CATEGORY_DEPTH levels (4) —
+  // null means top-level. Computed client-side into a depth/tree from
+  // this flat list — see categories/page.tsx's buildCategoryTree.
+  parent_id: string | null;
   course_count: number;
 }
 

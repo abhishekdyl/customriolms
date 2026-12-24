@@ -5,15 +5,18 @@ from pydantic import BaseModel
 
 class TeamCreate(BaseModel):
     name: str
+    description: str | None = None
 
 
 class TeamUpdate(BaseModel):
     name: str
+    description: str | None = None
 
 
 class TeamOut(BaseModel):
     id: uuid.UUID
     name: str
+    description: str | None = None
     member_count: int = 0  # populated by the service layer, not a DB column
 
     class Config:

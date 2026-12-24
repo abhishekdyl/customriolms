@@ -50,24 +50,25 @@ async def list_teams(db: AsyncSession = Depends(get_db), current_user: User = De
     if team_ids is not None:
         query = query.where(Team.id.in_(team_ids))
     result = await db.execute(query.group_by(Team.id))
-    return [TeamOut(id=t.id, name=t.name, member_count=count) for t, count in result.all()]
+    return [TeamOut(id=t.id, name=t.name, description=t.description, member_count=count) for t, count in result.all()]
 
 
 @router.post("", response_model=TeamOut, dependencies=[Depends(require_capability("teams.manage"))])
 async def create_team(body: TeamCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
-    team = Team(org_id=current_user.org_id, name=body.name)
+    team = Team(org_id=current_user.org_id, name=body.name, description=body.description)
     db.add(team)
     await db.commit()
     await db.refresh(team)
-    return TeamOut(id=team.id, name=team.name, member_count=0)
+    return TeamOut(id=team.id, name=team.name, description=team.description, member_count=0)
 
 
 @router.patch("/{team_id}", response_model=TeamOut, dependencies=[Depends(require_capability("teams.manage"))])
 async def rename_team(team_id: uuid.UUID, body: TeamUpdate, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     team = await _get_team_or_404(db, team_id, current_user.org_id)
     team.name = body.name
+    team.description = body.description
     await db.commit()
-    return TeamOut(id=team.id, name=team.name)
+    return TeamOut(id=team.id, name=team.name, description=team.description)
 
 
 @router.delete("/{team_id}", status_code=204, dependencies=[Depends(require_capability("teams.manage"))])

@@ -10,7 +10,8 @@ export function useCategories() {
 export function useCreateCategory() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { name: string; color: string }) => api.post<Category>("/api/v1/categories", body),
+    mutationFn: (body: { name: string; color: string; description?: string | null; parent_id?: string | null }) =>
+      api.post<Category>("/api/v1/categories", body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["categories"] }),
   });
 }
@@ -18,7 +19,7 @@ export function useCreateCategory() {
 export function useUpdateCategory() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: string; name: string; color: string }) =>
+    mutationFn: ({ id, ...body }: { id: string; name: string; color: string; description?: string | null; parent_id?: string | null }) =>
       api.patch<Category>(`/api/v1/categories/${id}`, body),
     // CourseListItem/Course both carry a denormalized category_name, so a
     // rename here must invalidate the courses list/detail too — otherwise

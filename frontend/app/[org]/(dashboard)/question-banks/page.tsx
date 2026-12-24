@@ -10,7 +10,7 @@ import {
   useAddBankQuestion, useUpdateBankQuestion, useDeleteBankQuestion, useImportAikenQuestions,
 } from "@/lib/hooks/use-question-banks";
 import { api, ApiError } from "@/lib/api-client";
-import { toastErrorMessage } from "@/lib/toast";
+import { friendlyError, toastErrorMessage } from "@/lib/toast";
 import type { QuizQuestion } from "@/lib/types";
 import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
 import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
@@ -112,15 +112,18 @@ function BankDetail({ bankId, onBack }: { bankId: string; onBack: () => void }) 
   const renameBank = useUpdateQuestionBank(bankId);
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState("");
+  const [renameDescDraft, setRenameDescDraft] = useState("");
   const str = useStr();
 
   if (isLoading || !bank) return <p className="text-sm text-ink-faint">{str("qbank.loading")}</p>;
 
-  const startRename = () => { setRenameDraft(bank.name); setRenaming(true); };
+  const startRename = () => { setRenameDraft(bank.name); setRenameDescDraft(bank.description ?? ""); setRenaming(true); };
   const saveRename = () => {
     const trimmed = renameDraft.trim();
-    if (!trimmed || trimmed === bank.name) { setRenaming(false); return; }
-    renameBank.mutate({ name: trimmed }, { onSuccess: () => setRenaming(false) });
+    if (!trimmed) { setRenaming(false); return; }
+    const trimmedDesc = renameDescDraft.trim() || null;
+    if (trimmed === bank.name && trimmedDesc === bank.description) { setRenaming(false); return; }
+    renameBank.mutate({ name: trimmed, description: trimmedDesc }, { onSuccess: () => setRenaming(false) });
   };
 
   const onAikenFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -140,19 +143,30 @@ function BankDetail({ bankId, onBack }: { bankId: string; onBack: () => void }) 
         <ChevronLeft className="h-3.5 w-3.5" /> {str("qbank.all_banks")}
       </button>
       {renaming ? (
-        <div className="mb-1 flex items-center gap-2">
+        <div className="mb-1 flex flex-col gap-2">
+          <div className="flex items-center gap-2">
+            <Input
+              value={renameDraft}
+              onChange={(e) => setRenameDraft(e.target.value)}
+              placeholder={str("qbank.rename_placeholder")}
+              autoFocus
+              className="max-w-xs"
+              onKeyDown={(e) => { if (e.key === "Escape") setRenaming(false); }}
+            />
+            <Button size="sm" onClick={saveRename} disabled={renameBank.isPending}>
+              {renameBank.isPending ? str("qbank.saving") : str("common.save")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setRenaming(false)}>{str("qbank.cancel")}</Button>
+          </div>
           <Input
-            value={renameDraft}
-            onChange={(e) => setRenameDraft(e.target.value)}
-            placeholder={str("qbank.rename_placeholder")}
-            autoFocus
-            className="max-w-xs"
-            onKeyDown={(e) => { if (e.key === "Enter") saveRename(); if (e.key === "Escape") setRenaming(false); }}
+            value={renameDescDraft}
+            onChange={(e) => setRenameDescDraft(e.target.value)}
+            placeholder={str("qbank.description_placeholder")}
+            className="max-w-sm"
           />
-          <Button size="sm" onClick={saveRename} disabled={renameBank.isPending}>
-            {renameBank.isPending ? str("qbank.saving") : str("common.save")}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setRenaming(false)}>{str("qbank.cancel")}</Button>
+          {renameBank.isError && (
+            <p className="text-xs text-danger">{friendlyError(renameBank.error, str("qbank.save_changes"))}</p>
+          )}
         </div>
       ) : (
         <div className="mb-1 flex items-center gap-2">
@@ -162,7 +176,7 @@ function BankDetail({ bankId, onBack }: { bankId: string; onBack: () => void }) 
           </button>
         </div>
       )}
-      {bank.description && <p className="mb-4 text-sm text-ink-faint">{bank.description}</p>}
+      {!renaming && bank.description && <p className="mb-4 text-sm text-ink-faint">{bank.description}</p>}
 
       <div className="mb-5 rounded-xl border border-dashed border-line bg-surface p-4">
         <div className="flex flex-wrap items-center gap-3">
@@ -273,6 +287,7 @@ export default function QuestionBanksPage() {
   const create = useCreateQuestionBank();
   const del = useDeleteQuestionBank();
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [openBankId, setOpenBankId] = useState<string | null>(null);
   const pageTitle = useUIString("nav.question_banks");
   const pageDescription = useUIString("page.question_banks_description");
@@ -289,20 +304,30 @@ export default function QuestionBanksPage() {
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) { toastErrorMessage(str("qbank.enter_name_first")); return; }
-          create.mutate({ name: name.trim() }, { onSuccess: () => setName("") });
+          create.mutate(
+            { name: name.trim(), description: description.trim() || null },
+            { onSuccess: () => { setName(""); setDescription(""); } },
+          );
         }}
-        className="mb-6 flex items-center gap-2"
+        className="mb-2 flex flex-wrap items-center gap-2"
       >
         <Input placeholder={str("qbank.new_bank_name_placeholder")} value={name} onChange={(e) => setName(e.target.value)} className="max-w-xs" />
+        <Input placeholder={str("qbank.description_placeholder")} value={description} onChange={(e) => setDescription(e.target.value)} className="max-w-xs" />
         <Button type="submit" disabled={create.isPending}><Plus className="h-4 w-4" /> {str("qbank.create")}</Button>
       </form>
+      <div className="mb-6 min-h-[1em]">
+        {create.isError && <p className="text-xs text-danger">{friendlyError(create.error, str("qbank.create_error"))}</p>}
+      </div>
 
       {isLoading && <p className="text-sm text-ink-faint">{str("qbank.loading")}</p>}
 
       <div className="flex flex-col gap-2">
         {banks?.map((b) => (
           <div key={b.id} className="flex items-center gap-3 rounded-lg border border-line bg-surface p-3">
-            <button onClick={() => setOpenBankId(b.id)} className="flex-1 text-left text-sm text-ink">{b.name}</button>
+            <button onClick={() => setOpenBankId(b.id)} className="flex-1 text-left">
+              <div className="text-sm text-ink">{b.name}</div>
+              {b.description && <div className="text-xs text-ink-faint">{b.description}</div>}
+            </button>
             <span className="text-xs text-ink-faint">{str("qbank.question_count", { count: b.question_count })}</span>
             <button onClick={() => setOpenBankId(b.id)} title={str("qbank.rename_tooltip")}><Pencil className="h-3.5 w-3.5 text-ink-faint" /></button>
             <button onClick={() => { if (confirm(str("qbank.delete_bank_confirm", { name: b.name }))) del.mutate(b.id); }}>
