@@ -946,6 +946,7 @@ export const UI_STRINGS: UIStringDef[] = [
   { key: "teams.rename_error", section: "Teams", default: "Couldn't save that team — try again." },
   { key: "teams.delete_error", section: "Teams", default: "Couldn't delete that team — try again." },
   { key: "categories.page_title", section: "Categories", default: "Course Categories" },
+  { key: "categories.manage_heading", section: "Categories", default: "Manage categories" },
   { key: "categories.page_description", section: "Categories", default: "Tag and group your courses, with up to 4 levels of sub-categories." },
   { key: "categories.name_placeholder", section: "Categories", default: "Category name" },
   { key: "categories.description_placeholder", section: "Categories", default: "Description (optional)" },

@@ -3,6 +3,8 @@ import { useRef, useState } from "react";
 import { Plus, Pencil, Trash2, ChevronLeft, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Field } from "@/components/shell/form-field";
 import { QuestionCard } from "@/components/shell/courses/module-editor";
 import { newQuestion, toQuestionInput } from "@/lib/quiz-utils";
 import {
@@ -143,29 +145,29 @@ function BankDetail({ bankId, onBack }: { bankId: string; onBack: () => void }) 
         <ChevronLeft className="h-3.5 w-3.5" /> {str("qbank.all_banks")}
       </button>
       {renaming ? (
-        <div className="mb-1 flex flex-col gap-2">
-          <div className="flex items-center gap-2">
+        <div className="mb-4 rounded-[10px] border-[1.5px] border-primary bg-surface p-4">
+          <Field label={str("qbank.rename_placeholder")}>
             <Input
               value={renameDraft}
               onChange={(e) => setRenameDraft(e.target.value)}
-              placeholder={str("qbank.rename_placeholder")}
               autoFocus
-              className="max-w-xs"
+              className="max-w-sm"
               onKeyDown={(e) => { if (e.key === "Escape") setRenaming(false); }}
             />
+          </Field>
+          <div className="mt-3">
+            <Field label={str("qbank.description_placeholder")}>
+              <Textarea rows={2} value={renameDescDraft} onChange={(e) => setRenameDescDraft(e.target.value)} />
+            </Field>
+          </div>
+          <div className="mt-3 flex items-center gap-2">
             <Button size="sm" onClick={saveRename} disabled={renameBank.isPending}>
               {renameBank.isPending ? str("qbank.saving") : str("common.save")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setRenaming(false)}>{str("qbank.cancel")}</Button>
           </div>
-          <Input
-            value={renameDescDraft}
-            onChange={(e) => setRenameDescDraft(e.target.value)}
-            placeholder={str("qbank.description_placeholder")}
-            className="max-w-sm"
-          />
           {renameBank.isError && (
-            <p className="text-xs text-danger">{friendlyError(renameBank.error, str("qbank.save_changes"))}</p>
+            <p className="mt-2 text-xs text-danger">{friendlyError(renameBank.error, str("qbank.save_changes"))}</p>
           )}
         </div>
       ) : (
@@ -309,15 +311,21 @@ export default function QuestionBanksPage() {
             { onSuccess: () => { setName(""); setDescription(""); } },
           );
         }}
-        className="mb-2 flex flex-wrap items-center gap-2"
+        className="mb-6 rounded-[10px] border border-line bg-surface p-4"
       >
-        <Input placeholder={str("qbank.new_bank_name_placeholder")} value={name} onChange={(e) => setName(e.target.value)} className="max-w-xs" />
-        <Input placeholder={str("qbank.description_placeholder")} value={description} onChange={(e) => setDescription(e.target.value)} className="max-w-xs" />
-        <Button type="submit" disabled={create.isPending}><Plus className="h-4 w-4" /> {str("qbank.create")}</Button>
+        <Field label={str("qbank.new_bank_name_placeholder")}>
+          <Input value={name} onChange={(e) => setName(e.target.value)} className="max-w-sm" />
+        </Field>
+        <div className="mt-3">
+          <Field label={str("qbank.description_placeholder")}>
+            <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
+          </Field>
+        </div>
+        <div className="mt-3 flex justify-end">
+          <Button type="submit" disabled={create.isPending}><Plus className="h-4 w-4" /> {str("qbank.create")}</Button>
+        </div>
+        {create.isError && <p className="mt-2 text-xs text-danger">{friendlyError(create.error, str("qbank.create_error"))}</p>}
       </form>
-      <div className="mb-6 min-h-[1em]">
-        {create.isError && <p className="text-xs text-danger">{friendlyError(create.error, str("qbank.create_error"))}</p>}
-      </div>
 
       {isLoading && <p className="text-sm text-ink-faint">{str("qbank.loading")}</p>}
 

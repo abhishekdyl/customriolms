@@ -969,6 +969,7 @@ STRINGS: dict[str, str] = {
     "teams.delete_error": "Couldn't delete that team — try again.",
     # Categories
     "categories.page_title": "Course Categories",
+    "categories.manage_heading": "Manage categories",
     "categories.page_description": "Tag and group your courses, with up to 4 levels of sub-categories.",
     "categories.name_placeholder": "Category name",
     "categories.description_placeholder": "Description (optional)",

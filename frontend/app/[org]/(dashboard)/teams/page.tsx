@@ -3,9 +3,11 @@ import { useState } from "react";
 import { Plus, Pencil, Trash2, Users as UsersIcon, ChevronDown, ChevronUp, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useTeams, useCreateTeam, useRenameTeam, useDeleteTeam } from "@/lib/hooks/use-teams";
 import { useUsers, useUpdateTeamMembership } from "@/lib/hooks/use-users";
 import { PickUsersChecklist } from "@/components/shell/pick-users";
+import { Field } from "@/components/shell/form-field";
 import { friendlyError, toastErrorMessage } from "@/lib/toast";
 import type { AppUser } from "@/lib/types";
 import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
@@ -166,21 +168,27 @@ export default function TeamsPage() {
         <h1 className="font-head text-xl text-ink">{pageTitle}</h1>
       </div>
 
-      <form onSubmit={submitCreate} className="flex flex-wrap gap-2">
-        <Input placeholder={str("teams.new_team_placeholder")} value={newName} onChange={(e) => setNewName(e.target.value)} className="max-w-xs" />
-        <Input placeholder={str("teams.description_placeholder")} value={newDescription} onChange={(e) => setNewDescription(e.target.value)} className="max-w-xs" />
-        <Button type="submit" disabled={createTeam.isPending}>
-          <Plus className="h-4 w-4" /> {createTeam.isPending ? str("teams.adding") : str("teams.add_team")}
-        </Button>
-      </form>
-      {/* A failed create ALSO shows a toast (app/providers.tsx's global
-          mutation onError) — this inline line is just the extra context
-          of staying right next to the form that caused it. */}
-      <div className="mb-6 mt-2 min-h-[1em]">
+      <form onSubmit={submitCreate} className="mb-6 rounded-[10px] border border-line bg-surface p-4">
+        <Field label={str("teams.new_team_placeholder")}>
+          <Input value={newName} onChange={(e) => setNewName(e.target.value)} className="max-w-sm" />
+        </Field>
+        <div className="mt-3">
+          <Field label={str("teams.description_placeholder")}>
+            <Textarea rows={2} value={newDescription} onChange={(e) => setNewDescription(e.target.value)} />
+          </Field>
+        </div>
+        <div className="mt-3 flex justify-end">
+          <Button type="submit" disabled={createTeam.isPending}>
+            <Plus className="h-4 w-4" /> {createTeam.isPending ? str("teams.adding") : str("teams.add_team")}
+          </Button>
+        </div>
+        {/* A failed create ALSO shows a toast (app/providers.tsx's global
+            mutation onError) — this inline line is just the extra context
+            of staying right next to the form that caused it. */}
         {createTeam.isError && (
-          <p className="text-xs text-danger">{friendlyError(createTeam.error, "Couldn't create the team — try again.")}</p>
+          <p className="mt-2 text-xs text-danger">{friendlyError(createTeam.error, "Couldn't create the team — try again.")}</p>
         )}
-      </div>
+      </form>
 
       {isLoading && <p className="text-sm text-ink-faint">{str("teams.loading")}</p>}
       {isError && <p className="text-sm text-danger">{str("teams.load_error")}</p>}
@@ -188,73 +196,82 @@ export default function TeamsPage() {
       <div className="flex flex-col gap-2">
         {teams?.map((team) => {
           const expanded = expandedId === team.id;
+          if (editingId === team.id) {
+            return (
+              <div key={team.id} className="rounded-[10px] border-[1.5px] border-primary bg-surface p-4">
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft">
+                    <UsersIcon className="h-4 w-4 text-primary" />
+                  </div>
+                  <div className="flex-1">
+                    <Field label={str("teams.new_team_placeholder")}>
+                      <Input value={editValue} onChange={(e) => setEditValue(e.target.value)} className="max-w-sm" autoFocus />
+                    </Field>
+                    <div className="mt-3">
+                      <Field label={str("teams.description_placeholder")}>
+                        <Textarea rows={2} value={editDescription} onChange={(e) => setEditDescription(e.target.value)} />
+                      </Field>
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center gap-2 pl-12">
+                  <Button
+                    size="sm"
+                    disabled={renameTeam.isPending}
+                    onClick={() => {
+                      if (!editValue.trim()) {
+                        toastErrorMessage(str("teams.enter_name_error"));
+                        return;
+                      }
+                      renameTeam.mutate(
+                        { id: team.id, name: editValue.trim(), description: editDescription.trim() || null },
+                        { onSuccess: () => setEditingId(null) },
+                      );
+                    }}
+                  >
+                    {renameTeam.isPending ? str("teams.saving") : str("teams.save")}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>{str("teams.cancel")}</Button>
+                </div>
+                {renameTeam.isError && (
+                  <p className="mt-2 pl-12 text-xs text-danger">{friendlyError(renameTeam.error, str("teams.rename_error"))}</p>
+                )}
+              </div>
+            );
+          }
           return (
-            <div key={team.id} className="rounded-lg border border-line bg-surface">
+            <div key={team.id} className="rounded-lg border border-line bg-surface transition-colors hover:border-line-soft">
               <div className="flex items-center gap-3 p-4">
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-soft">
                   <UsersIcon className="h-4 w-4 text-primary" />
                 </div>
-                {editingId === team.id ? (
-                  <>
-                    <div className="flex flex-1 flex-col gap-1.5">
-                      <Input value={editValue} onChange={(e) => setEditValue(e.target.value)} className="max-w-xs" autoFocus />
-                      <Input
-                        value={editDescription} onChange={(e) => setEditDescription(e.target.value)}
-                        placeholder={str("teams.description_placeholder")} className="max-w-xs"
-                      />
-                    </div>
-                    <Button
-                      size="sm"
-                      disabled={renameTeam.isPending}
-                      onClick={() => {
-                        if (!editValue.trim()) {
-                          toastErrorMessage(str("teams.enter_name_error"));
-                          return;
-                        }
-                        renameTeam.mutate(
-                          { id: team.id, name: editValue.trim(), description: editDescription.trim() || null },
-                          { onSuccess: () => setEditingId(null) },
-                        );
-                      }}
-                    >
-                      {renameTeam.isPending ? str("teams.saving") : str("teams.save")}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>{str("teams.cancel")}</Button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      className="flex flex-1 items-center justify-between text-left"
-                      onClick={() => setExpandedId(expanded ? null : team.id)}
-                    >
-                      <div>
-                        <div className="text-sm font-medium text-ink">{team.name}</div>
-                        {team.description && <div className="text-xs text-ink-faint">{team.description}</div>}
-                        <div className="text-xs text-ink-faint">{str("teams.member_count_suffix", { count: team.member_count })}</div>
-                      </div>
-                      {expanded ? <ChevronUp className="h-4 w-4 text-ink-faint" /> : <ChevronDown className="h-4 w-4 text-ink-faint" />}
-                    </button>
-                    <Button size="icon" variant="ghost" onClick={() => { setEditingId(team.id); setEditValue(team.name); setEditDescription(team.description ?? ""); }}>
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      disabled={deleteTeam.isPending}
-                      onClick={() => {
-                        if (confirm(str("teams.delete_confirm", { name: team.name }))) {
-                          deleteTeam.mutate(team.id);
-                        }
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5 text-danger" />
-                    </Button>
-                  </>
-                )}
+                <button
+                  className="flex flex-1 items-center justify-between text-left"
+                  onClick={() => setExpandedId(expanded ? null : team.id)}
+                >
+                  <div>
+                    <div className="text-sm font-medium text-ink">{team.name}</div>
+                    {team.description && <div className="text-xs leading-relaxed text-ink-faint">{team.description}</div>}
+                    <div className="mt-0.5 text-xs text-ink-faint">{str("teams.member_count_suffix", { count: team.member_count })}</div>
+                  </div>
+                  {expanded ? <ChevronUp className="h-4 w-4 text-ink-faint" /> : <ChevronDown className="h-4 w-4 text-ink-faint" />}
+                </button>
+                <Button size="icon" variant="ghost" onClick={() => { setEditingId(team.id); setEditValue(team.name); setEditDescription(team.description ?? ""); }}>
+                  <Pencil className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  disabled={deleteTeam.isPending}
+                  onClick={() => {
+                    if (confirm(str("teams.delete_confirm", { name: team.name }))) {
+                      deleteTeam.mutate(team.id);
+                    }
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5 text-danger" />
+                </Button>
               </div>
-              {editingId === team.id && renameTeam.isError && (
-                <p className="px-4 pb-3 text-xs text-danger">{friendlyError(renameTeam.error, str("teams.rename_error"))}</p>
-              )}
               {deleteTeam.isError && deleteTeam.variables === team.id && (
                 <p className="px-4 pb-3 text-xs text-danger">{friendlyError(deleteTeam.error, str("teams.delete_error"))}</p>
               )}

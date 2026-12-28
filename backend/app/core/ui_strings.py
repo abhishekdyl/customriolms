@@ -1291,6 +1291,7 @@ UI_STRINGS: list[UIString] = [
 
     # Categories page
     UIString("categories.page_title", "Categories", "Course Categories"),
+    UIString("categories.manage_heading", "Categories", "Manage categories"),
     UIString(
         "categories.page_description", "Categories",
         "Tag and group your courses, with up to 4 levels of sub-categories.",
