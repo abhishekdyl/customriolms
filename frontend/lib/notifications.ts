@@ -10,9 +10,16 @@ export const CALENDAR_TRIGGERS: Trigger[] = ["on_date", "weekly", "monthly"];
 
 export type EmailLook = "card" | "banner" | "line" | "letter";
 
+// Which Email-templates tab a template is grouped under — a UI grouping
+// only, unrelated to which trigger actually sends it. "Skill ratings"
+// and "Help" (from the reference mockup) aren't modeled here since
+// nothing in this app sends such an email through a template yet.
+export type TemplateCategory = "account" | "course" | "certificate";
+
 export interface NotifTemplate {
   id: string; name: string; subject: string; greeting: string; body: string;
   button_label: string; below_button_text: string; look_override: EmailLook | null;
+  category: TemplateCategory;
   editable: boolean;
   // True once any field differs from what this template was originally
   // seeded with — the "Original"/"Yours" badge.

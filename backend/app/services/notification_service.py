@@ -31,24 +31,33 @@ SIGN = "— {{org_name}} Learning"
 # body blob — see this feature's migration docstring. Button fields are
 # "" for every template except Welcome invite, which is the one that
 # actually needs a call-to-action.
+# 8th field is `category` — which Email-templates tab this groups under
+# (account/course/certificate; purely a UI grouping, see NotificationTemplate
+# model's own docstring). Matches TemplateCategory in app.schemas.notification.
 DEFAULT_TEMPLATES = [
     ("Deadline approaching", "{{course_title}} is due soon", "Hi {{learner_name}},",
      "Just a reminder that \"{{course_title}}\" is due on {{due_date}}. You can pick up right where you left off.",
-     "", "", True),
+     "", "", True, "course"),
     ("Overdue notice", "{{course_title}} is now overdue", "Hi {{learner_name}},",
      "\"{{course_title}}\" was due on {{due_date}} and hasn't been completed yet. Please finish it as soon as possible.",
-     "", "", True),
+     "", "", True, "course"),
     ("Course assigned", "New course assigned: {{course_title}}", "Hi {{learner_name}},",
      "You've been assigned \"{{course_title}}\" by {{manager_name}}. Due by {{due_date}}.",
-     "", "", True),
+     "", "", True, "course"),
     ("Certificate earned", "You earned a certificate!", "Congratulations {{learner_name}},",
      "You've completed \"{{course_title}}\" and earned a certificate. View it in your app.",
-     "", "", True),
+     "", "", True, "certificate"),
     ("Welcome invite", "You're invited to {{org_name}} Learning", "Hi {{learner_name}},",
      "{{manager_name}} has invited you to {{org_name}}'s learning platform. Set your password to get started.",
-     "Activate my account", "", False),
+     "Activate my account", "", False, "account"),
 ]
 EMAIL_LOOKS = ("card", "banner", "line", "letter")
+# The Email templates page's category tabs, in display order. "Skill
+# ratings" and "Help" (from the reference mockup) aren't included —
+# nothing in this app sends a skill-rating or help/support email through
+# a NotificationTemplate yet, so an empty tab for them would just be
+# confusing; add one here once such a template actually exists.
+TEMPLATE_CATEGORIES = ("account", "course", "certificate")
 # Every template's merge-field catalog — same set for all five today
 # (none of them is tied to anything richer yet), shown by the editor's
 # "Details you can use" picker. Kept here (not computed from body text)
@@ -59,7 +68,10 @@ SAMPLE_MERGE_VALUES = {
     "learner_name": "Meera Nair", "course_title": "Prevention of sexual harassment",
     "due_date": "31 March 2027", "manager_name": "Vikas Yadav", "org_name": "Sonalika Training Portal",
 }
-_DEFAULT_TEMPLATES_BY_NAME = {name: (subject, greeting, body, button_label, below_button_text) for name, subject, greeting, body, button_label, below_button_text, _ in DEFAULT_TEMPLATES}
+_DEFAULT_TEMPLATES_BY_NAME = {
+    name: (subject, greeting, body, button_label, below_button_text)
+    for name, subject, greeting, body, button_label, below_button_text, _editable, _category in DEFAULT_TEMPLATES
+}
 
 
 def template_is_customized(template: NotificationTemplate) -> bool:
@@ -242,7 +254,7 @@ def template_out(t: NotificationTemplate) -> "TemplateOut":
     return TemplateOut(
         id=t.id, name=t.name, subject=t.subject, greeting=t.greeting, body=t.body,
         button_label=t.button_label, below_button_text=t.below_button_text, look_override=t.look_override,
-        editable=t.editable, customized=template_is_customized(t),
+        category=t.category, editable=t.editable, customized=template_is_customized(t),
     )
 
 
@@ -251,10 +263,11 @@ async def list_templates(db: AsyncSession, org_id: uuid.UUID) -> list[Notificati
         select(NotificationTemplate).where(NotificationTemplate.org_id == org_id).order_by(NotificationTemplate.created_at, NotificationTemplate.name)
     )).scalars().all()
     if not rows:  # first visit: seed the org with the standard set
-        for name, subject, greeting, body, button_label, below_button_text, editable in DEFAULT_TEMPLATES:
+        for name, subject, greeting, body, button_label, below_button_text, editable, category in DEFAULT_TEMPLATES:
             db.add(NotificationTemplate(
                 org_id=org_id, name=name, subject=subject, greeting=greeting, body=body,
                 button_label=button_label, below_button_text=below_button_text, editable=editable,
+                category=category,
             ))
         await db.commit()
         rows = (await db.execute(

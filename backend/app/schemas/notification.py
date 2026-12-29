@@ -14,6 +14,9 @@ CALENDAR_TRIGGERS = ("on_date", "weekly", "monthly")
 
 
 EmailLook = Literal["card", "banner", "line", "letter"]
+# Which category tab (Email templates page) a template is grouped under —
+# a UI grouping only, unrelated to which trigger actually sends it.
+TemplateCategory = Literal["account", "course", "certificate"]
 
 
 class TemplateIn(BaseModel):
@@ -25,6 +28,7 @@ class TemplateIn(BaseModel):
     below_button_text: str = Field(default="", max_length=300)
     # None = "Same as the org's default Look" — see org_smtp_settings.email_look.
     look_override: EmailLook | None = None
+    category: TemplateCategory = "course"
 
 
 class TemplateOut(TemplateIn):

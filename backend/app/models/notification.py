@@ -30,6 +30,11 @@ class NotificationTemplate(Base):
     # otherwise one of card/banner/line/letter, overriding it for this one
     # template only — see the "Look" tab's own per-template override note.
     look_override: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # Which category tab (Accounts/Courses/Certificates) this template is
+    # grouped under in the Email templates page — purely a UI grouping,
+    # not tied to any send-trigger logic. New org-created templates default
+    # to "course" (the editor lets an admin change it).
+    category: Mapped[str] = mapped_column(String(20), default="course", nullable=False)
     # System templates (e.g. Welcome invite) can be edited but not deleted.
     editable: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)

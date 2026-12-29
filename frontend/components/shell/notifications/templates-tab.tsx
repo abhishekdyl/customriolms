@@ -5,7 +5,7 @@ import {
   useCreateTemplate, useDeleteTemplate, useLookSettings, usePreviewTemplate, useSaveLookSettings,
   useTemplates, useUpdateTemplate,
 } from "@/lib/hooks/use-notifications";
-import { templateVars, type EmailLook, type NotifTemplate } from "@/lib/notifications";
+import { templateVars, type EmailLook, type NotifTemplate, type TemplateCategory } from "@/lib/notifications";
 import { ConfirmRow, IconBtn } from "@/components/shell/recognition/ui";
 import { Field } from "@/components/shell/form-field";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,9 +28,20 @@ const LOOKS: { value: EmailLook; nameKey: string; descKey: string }[] = [
   { value: "letter", nameKey: "notifications.look_letter", descKey: "notifications.look_letter_desc" },
 ];
 
+// The Email templates page's category tabs, in display order. "Skill
+// ratings" and "Help" (from the reference mockup) aren't included — this
+// app doesn't send a skill-rating or help/support email through a
+// template yet, so an empty tab for them would just be confusing.
+const CATEGORIES: { value: TemplateCategory; labelKey: string }[] = [
+  { value: "account", labelKey: "notifications.template_cat_account" },
+  { value: "course", labelKey: "notifications.template_cat_course" },
+  { value: "certificate", labelKey: "notifications.template_cat_certificate" },
+];
+
 type Draft = {
   name: string; subject: string; greeting: string; body: string;
   button_label: string; below_button_text: string; look_override: EmailLook | null;
+  category: TemplateCategory;
 };
 
 function TemplateEditor({
@@ -77,6 +88,14 @@ function TemplateEditor({
           </Field>
           <Field label={str("notifications.template_greeting_label")}>
             <input value={d.greeting} onChange={(e) => setD({ ...d, greeting: e.target.value })} className={field} />
+          </Field>
+        </div>
+
+        <div className="mb-3">
+          <Field label={str("notifications.template_category_label")}>
+            <select value={d.category} onChange={(e) => setD({ ...d, category: e.target.value as TemplateCategory })} className={`${field} max-w-[220px]`}>
+              {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{str(c.labelKey)}</option>)}
+            </select>
           </Field>
         </div>
 
@@ -141,24 +160,51 @@ function TemplatesList() {
   const create = useCreateTemplate();
   const update = useUpdateTemplate();
   const remove = useDeleteTemplate();
+  const [category, setCategory] = useState<TemplateCategory>("account");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
-  const blank: Draft = { name: "New template", subject: "Subject line", greeting: "Hi {{learner_name}},", body: "", button_label: "", below_button_text: "", look_override: null };
+  const visible = templates.filter((t) => t.category === category);
+  const blank: Draft = {
+    name: "New template", subject: "Subject line", greeting: "Hi {{learner_name}},", body: "",
+    button_label: "", below_button_text: "", look_override: null, category,
+  };
 
   return (
     <div className="max-w-[900px]">
       <p className="text-[12.5px] text-ink-faint mb-4">{str("notifications.templates_desc")}</p>
+
+      <div className="mb-4 flex items-center gap-1.5">
+        {CATEGORIES.map((c) => {
+          const count = templates.filter((t) => t.category === c.value).length;
+          return (
+            <button
+              key={c.value} type="button"
+              onClick={() => { setCategory(c.value); setEditingId(null); setCreating(false); setConfirmId(null); }}
+              className={`rounded-full px-3 py-1.5 text-[12px] font-medium ${category === c.value ? "bg-primary text-white" : "bg-paper text-ink-faint hover:bg-line-soft"}`}
+            >
+              {str(c.labelKey)}{count > 0 ? ` (${count})` : ""}
+            </button>
+          );
+        })}
+      </div>
+
       <div className="flex flex-col gap-2.5">
         {isLoading && <div className="text-[12.5px] text-ink-faint">{str("audit_log.loading")}</div>}
-        {templates.map((t: NotifTemplate) =>
+        {!isLoading && visible.length === 0 && !creating && (
+          <div className="rounded-[10px] border border-dashed border-line p-4 text-center text-[12px] text-ink-faint">
+            {str("notifications.template_category_empty")}
+          </div>
+        )}
+        {visible.map((t: NotifTemplate) =>
           editingId === t.id ? (
             <TemplateEditor
               key={t.id} id={t.id}
               initial={{
                 name: t.name, subject: t.subject, greeting: t.greeting, body: t.body,
                 button_label: t.button_label, below_button_text: t.below_button_text, look_override: t.look_override,
+                category: t.category,
               }}
               saving={update.isPending}
               onSave={(d) => update.mutate({ id: t.id, ...d }, { onSuccess: () => setEditingId(null) })}

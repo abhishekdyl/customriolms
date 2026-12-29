@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import type {
   BroadcastPreview, BroadcastResult, BroadcastTarget, EmailLogEntry, EmailLogPage, EmailLook, LookSettings,
-  NotifTemplate, ReminderRule, SmtpSettings, SmtpStatus,
+  NotifTemplate, ReminderRule, SmtpSettings, SmtpStatus, TemplateCategory,
   WhatsAppLogEntry, WhatsAppSettings, WhatsAppTemplate,
 } from "@/lib/notifications";
 
@@ -12,6 +12,7 @@ const base = "/api/v1/notifications";
 type TemplateBody = {
   name: string; subject: string; greeting: string; body: string;
   button_label: string; below_button_text: string; look_override: EmailLook | null;
+  category: TemplateCategory;
 };
 
 // ----- templates
