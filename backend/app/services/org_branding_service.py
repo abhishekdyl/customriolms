@@ -76,6 +76,8 @@ def branding_out_fields(org: Org) -> dict:
         "portal_button_color": org.portal_button_color,
         "portal_logo_dark_mode": org.portal_logo_dark_mode,
         "portal_logo_dark_url": storage_service.presigned_get_url(org.portal_logo_dark_key) if org.portal_logo_dark_key else None,
+        "portal_banner_panel_position": org.portal_banner_panel_position,
+        "portal_show_banner_on_registration": org.portal_show_banner_on_registration,
         "portal_favicon_source": org.portal_favicon_source,
         "portal_favicon_url": storage_service.presigned_get_url(org.portal_favicon_key) if org.portal_favicon_key else None,
         "portal_text_size_admin": org.portal_text_size_admin,

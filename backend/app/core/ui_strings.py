@@ -539,6 +539,22 @@ UI_STRINGS: list[UIString] = [
     UIString("nav.settings_live_classes", "Org Settings", "Live Classes"),
     UIString("nav.settings_language", "Org Settings", "Language"),
     UIString("nav.settings_danger_zone", "Org Settings", "Danger Zone"),
+    UIString("nav.settings_branding", "Org Settings", "Branding"),
+    # Branding page (app/[org]/(dashboard)/settings/branding/page.tsx) —
+    # its 7 sub-tabs, matching the reference screenshots that drove this
+    # feature. Per-field labels inside each tab are deliberately NOT in
+    # this registry (same as DangerZoneCard's copy above) — only the
+    # tab names themselves, since those are also reused as sidebar/tab
+    # navigation labels.
+    UIString("settings.branding_heading", "Org Settings", "Branding"),
+    UIString("settings.branding_see_sign_in_page", "Org Settings", "See the sign-in page"),
+    UIString("settings.branding_tab_logo_colour", "Org Settings", "Logo and colour"),
+    UIString("settings.branding_tab_font_size", "Org Settings", "Font and size"),
+    UIString("settings.branding_tab_menu_footer", "Org Settings", "Menu and footer"),
+    UIString("settings.branding_tab_sign_in", "Org Settings", "Sign-in page"),
+    UIString("settings.branding_tab_registration", "Org Settings", "Registration page"),
+    UIString("settings.branding_tab_logo_banner_layout", "Org Settings", "Logo and banner layout"),
+    UIString("settings.branding_tab_pattern", "Org Settings", "Pattern"),
     # Users & Access page (app/[org]/(dashboard)/users/page.tsx)
     UIString("users.create_user_heading", "Users & Access", "Create a user"),
     UIString("users.qr_scan_heading", "Users & Access", "Scan to join"),

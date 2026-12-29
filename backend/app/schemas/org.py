@@ -524,6 +524,7 @@ class SchemaProvisionResultOut(BaseModel):
 LogoDarkMode = Literal["as_is", "white", "white_box", "custom"]
 FaviconSource = Literal["logo", "sign_in_pattern", "custom"]
 MenuFooterDisplay = Literal["logo", "text"]
+BannerPanelPosition = Literal["left", "right"]
 PatternChoice = Literal["squares", "tractor", "truck", "bus", "car", "healthcare"]
 PatternStyle = Literal["large_single", "small_repeated", "words"]
 PatternMovement = Literal["still", "twinkle", "moving"]
@@ -541,6 +542,8 @@ class OrgBrandingOut(BaseModel):
     portal_button_color: str
     portal_logo_dark_mode: LogoDarkMode
     portal_logo_dark_url: str | None = None
+    portal_banner_panel_position: BannerPanelPosition
+    portal_show_banner_on_registration: bool
     portal_favicon_source: FaviconSource
     portal_favicon_url: str | None = None
     portal_text_size_admin: int
@@ -581,6 +584,8 @@ class OrgBrandingUpdateRequest(BaseModel):
     portal_brand_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     portal_button_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     portal_logo_dark_mode: LogoDarkMode | None = None
+    portal_banner_panel_position: BannerPanelPosition | None = None
+    portal_show_banner_on_registration: bool | None = None
     portal_favicon_source: FaviconSource | None = None
     portal_text_size_admin: int | None = Field(default=None, ge=10, le=24)
     portal_text_size_learner: int | None = Field(default=None, ge=10, le=24)

@@ -353,6 +353,13 @@ class Org(Base):
     # menu background; "custom" pairs with portal_logo_dark_key below.
     portal_logo_dark_mode: Mapped[str] = mapped_column(String(20), default="as_is", nullable=False)
     portal_logo_dark_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # "Logo and banner layout" tab — left | right, which side the
+    # sign-in/registration banner panel sits on (same concept as
+    # PlatformSettings.brand_panel_position, but per-org).
+    portal_banner_panel_position: Mapped[str] = mapped_column(String(10), default="right", nullable=False)
+    # Registration page's banner is shown by default; an org can turn it
+    # off and show a plain registration form instead.
+    portal_show_banner_on_registration: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     # logo | sign_in_pattern | custom — what shows as the browser-tab icon.
     portal_favicon_source: Mapped[str] = mapped_column(String(20), default="logo", nullable=False)
     portal_favicon_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
