@@ -212,6 +212,11 @@ class Org(Base):
     # never read from the column directly once this is set.
     logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     logo_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # Hex color (e.g. "#14142B") used for this org's own outbound email
+    # layout ("Banner"/"Card" styles — see notification_service's email
+    # rendering) — distinct from PlatformSettings' brand_* fields, which
+    # style the platform-wide login/register page, not any one org's mail.
+    brand_color: Mapped[str] = mapped_column(String(7), default="#14142B", nullable=False)
     # Off by default: every user's username mirrors their email and login
     # only ever happens by email. Once an Org Admin flips this on, users
     # may set their own custom username from their profile (see

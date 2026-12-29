@@ -2,11 +2,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import type {
-  BroadcastPreview, BroadcastResult, BroadcastTarget, EmailLogEntry, NotifTemplate, ReminderRule, SmtpSettings,
+  BroadcastPreview, BroadcastResult, BroadcastTarget, EmailLogEntry, EmailLogPage, EmailLook, LookSettings,
+  NotifTemplate, ReminderRule, SmtpSettings, SmtpStatus,
   WhatsAppLogEntry, WhatsAppSettings, WhatsAppTemplate,
 } from "@/lib/notifications";
 
 const base = "/api/v1/notifications";
+
+type TemplateBody = {
+  name: string; subject: string; greeting: string; body: string;
+  button_label: string; below_button_text: string; look_override: EmailLook | null;
+};
 
 // ----- templates
 export function useTemplates() {
@@ -15,14 +21,14 @@ export function useTemplates() {
 export function useCreateTemplate() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (b: { name: string; subject: string; body: string }) => api.post<NotifTemplate>(`${base}/templates`, b),
+    mutationFn: (b: TemplateBody) => api.post<NotifTemplate>(`${base}/templates`, b),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notif-templates"] }),
   });
 }
 export function useUpdateTemplate() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...b }: { id: string; name: string; subject: string; body: string }) => api.patch<NotifTemplate>(`${base}/templates/${id}`, b),
+    mutationFn: ({ id, ...b }: TemplateBody & { id: string }) => api.patch<NotifTemplate>(`${base}/templates/${id}`, b),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notif-templates"] }),
   });
 }
@@ -31,6 +37,35 @@ export function useDeleteTemplate() {
   return useMutation({
     mutationFn: (id: string) => api.delete(`${base}/templates/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notif-templates"] }),
+  });
+}
+/** The editor's live preview pane — renders this org's actual Look/
+ * branding around the template's SAVED fields, with any draft_* override
+ * applied just for this render (nothing is persisted), so the preview
+ * reflects unsaved edits without saving on every keystroke. */
+export function usePreviewTemplate() {
+  return useMutation({
+    mutationFn: ({ id, sample, draft }: {
+      id: string; sample?: Record<string, string>;
+      draft?: { greeting?: string; body?: string; button_label?: string; below_button_text?: string; look_override?: EmailLook | null };
+    }) =>
+      api.post<{ html: string }>(`${base}/templates/${id}/preview`, {
+        sample: sample ?? {},
+        draft_greeting: draft?.greeting, draft_body: draft?.body, draft_button_label: draft?.button_label,
+        draft_below_button_text: draft?.below_button_text, draft_look_override: draft?.look_override,
+      }),
+  });
+}
+
+// ----- Look (email layout/branding)
+export function useLookSettings() {
+  return useQuery({ queryKey: ["notif-look"], queryFn: () => api.get<LookSettings>(`${base}/look`) });
+}
+export function useSaveLookSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (b: { email_look: EmailLook; closing_lines: string }) => api.patch<LookSettings>(`${base}/look`, b),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["notif-look"] }),
   });
 }
 
@@ -81,7 +116,7 @@ export function useSaveSmtp() {
   });
 }
 export function useTestSmtp() {
-  return useMutation({ mutationFn: () => api.post<{ ok: boolean; detail: string }>(`${base}/smtp/test`, {}) });
+  return useMutation({ mutationFn: (to_addr?: string) => api.post<{ ok: boolean; detail: string }>(`${base}/smtp/test`, { to_addr: to_addr ?? "" }) });
 }
 export function useRequestPlatformFallback() {
   const qc = useQueryClient();
@@ -90,8 +125,40 @@ export function useRequestPlatformFallback() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notif-smtp"] }),
   });
 }
-export function useEmailLog() {
-  return useQuery({ queryKey: ["notif-email-log"], queryFn: () => api.get<EmailLogEntry[]>(`${base}/smtp/log`) });
+export function useSmtpStatus() {
+  return useQuery({ queryKey: ["notif-smtp-status"], queryFn: () => api.get<SmtpStatus>(`${base}/smtp/status`) });
+}
+
+export interface EmailLogFilters {
+  status?: string; search?: string; date_from?: string; date_to?: string; page?: number; page_size?: number;
+}
+function buildEmailLogQuery(f: EmailLogFilters): string {
+  const params = new URLSearchParams();
+  if (f.status) params.set("status", f.status);
+  if (f.search) params.set("search", f.search);
+  if (f.date_from) params.set("date_from", f.date_from);
+  if (f.date_to) params.set("date_to", f.date_to);
+  if (f.page) params.set("page", String(f.page));
+  if (f.page_size) params.set("page_size", String(f.page_size));
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+export function useEmailLog(filters: EmailLogFilters) {
+  return useQuery({
+    queryKey: ["notif-email-log", filters],
+    queryFn: () => api.get<EmailLogPage>(`${base}/smtp/log${buildEmailLogQuery(filters)}`),
+    placeholderData: (previous) => previous,
+  });
+}
+export async function fetchEmailLogForExport(filters: Omit<EmailLogFilters, "page" | "page_size">): Promise<EmailLogEntry[]> {
+  return api.get<EmailLogEntry[]>(`${base}/smtp/log/export${buildEmailLogQuery(filters)}`);
+}
+export function useBulkDeleteEmailLog() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => api.post<{ deleted_count: number }>(`${base}/smtp/log/bulk-delete`, { ids }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["notif-email-log"] }),
+  });
 }
 
 // ----- WhatsApp -----

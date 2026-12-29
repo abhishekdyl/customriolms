@@ -2,6 +2,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
+from datetime import datetime
 
 from app.api.deps import get_current_user, require_capability
 from app.core.database import get_db
@@ -9,7 +10,9 @@ from app.models.course import Course
 from app.models.notification import NotificationTemplate, ReminderRule
 from app.models.user import User
 from app.schemas.notification import (
-    EmailLogOut, RuleIn, RuleOut, SmtpIn, SmtpOut, SmtpTestResult, TemplateIn, TemplateOut,
+    EmailLogBulkDeleteRequest, EmailLogBulkDeleteResponse, EmailLogOut, EmailLogPage,
+    LookSettingsIn, LookSettingsOut, RuleIn, RuleOut, SmtpIn, SmtpOut, SmtpStatusOut, SmtpTestIn, SmtpTestResult,
+    TemplateIn, TemplateOut, TemplatePreviewIn, TemplatePreviewOut,
     WhatsAppLogOut, WhatsAppSettingsIn, WhatsAppSettingsOut, WhatsAppTemplateIn, WhatsAppTemplateOut, WhatsAppTestResult,
 )
 from app.services import notification_service as svc
@@ -24,7 +27,7 @@ router = APIRouter(
 # ---------- Templates ----------
 @router.get("/templates", response_model=list[TemplateOut])
 async def list_templates(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    return await svc.list_templates(db, user.org_id)
+    return [svc.template_out(t) for t in await svc.list_templates(db, user.org_id)]
 
 
 @router.post("/templates", response_model=TemplateOut, status_code=201)
@@ -33,7 +36,7 @@ async def create_template(body: TemplateIn, db: AsyncSession = Depends(get_db), 
     db.add(t)
     await db.commit()
     await db.refresh(t)
-    return t
+    return svc.template_out(t)
 
 
 @router.patch("/templates/{template_id}", response_model=TemplateOut)
@@ -43,7 +46,26 @@ async def update_template(template_id: uuid.UUID, body: TemplateIn, db: AsyncSes
         setattr(t, k, v)
     await db.commit()
     await db.refresh(t)
-    return t
+    return svc.template_out(t)
+
+
+@router.post("/templates/{template_id}/preview", response_model=TemplatePreviewOut)
+async def preview_template(
+    template_id: uuid.UUID, body: TemplatePreviewIn,
+    db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user),
+):
+    """The editor's live preview pane — renders this template (as
+    currently saved) with made-up example values, through this org's
+    actual chosen Look/branding."""
+    t = await svc.get_owned(db, NotificationTemplate, template_id, user.org_id)
+    sample = {**svc.SAMPLE_MERGE_VALUES, **body.sample}
+    html = await svc.render_template_preview(
+        db, user.org_id, t, sample,
+        draft_greeting=body.draft_greeting, draft_body=body.draft_body,
+        draft_button_label=body.draft_button_label, draft_below_button_text=body.draft_below_button_text,
+        draft_look_override=body.draft_look_override,
+    )
+    return TemplatePreviewOut(html=html)
 
 
 @router.delete("/templates/{template_id}", status_code=204)
@@ -105,18 +127,69 @@ async def save_smtp(body: SmtpIn, db: AsyncSession = Depends(get_db), user: User
     return svc.smtp_out(await svc.save_smtp(db, user.org_id, body))
 
 
+@router.get("/smtp/status", response_model=SmtpStatusOut)
+async def get_smtp_status(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """"Is it running?" tab — a quick connectivity check plus the most
+    recent send's outcome, without sending anything new."""
+    return await svc.get_smtp_status(db, user.org_id)
+
+
 @router.post("/smtp/test", response_model=SmtpTestResult)
-async def test_smtp(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    ok, detail = await svc.send_test_email(await svc.get_smtp(db, user.org_id), user.email)
-    await svc.log_email(db, user.org_id, user.email, "Riosmart LMS — SMTP test", "org", "sent" if ok else "failed", detail)
+async def test_smtp(body: SmtpTestIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    to_addr = body.to_addr.strip() or user.email
+    ok, detail = await svc.send_test_email(await svc.get_smtp(db, user.org_id), to_addr)
+    await svc.log_email(
+        db, user.org_id, to_addr, "Riosmart LMS — SMTP test", "org", "sent" if ok else "failed", detail,
+        to_name=user.full_name if to_addr == user.email else "", kind="SMTP test",
+    )
     return SmtpTestResult(ok=ok, detail=detail)
 
 
-@router.get("/smtp/log", response_model=list[EmailLogOut])
-async def get_email_log(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+# ---------- Look (email layout/branding) ----------
+@router.get("/look", response_model=LookSettingsOut)
+async def get_look_settings(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    return await svc.look_settings_out(db, user.org_id)
+
+
+@router.patch("/look", response_model=LookSettingsOut)
+async def save_look_settings(body: LookSettingsIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    return await svc.save_look_settings(db, user.org_id, body)
+
+
+@router.get("/smtp/log", response_model=EmailLogPage)
+async def get_email_log(
+    status: str | None = None, search: str | None = None,
+    date_from: datetime | None = None, date_to: datetime | None = None,
+    page: int = 1, page_size: int = 10,
+    db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user),
+):
     """Who got mailed what, and when — this org's own send history
-    (password resets, reminders, invites, SMTP test sends), newest first."""
-    return await svc.list_email_log(db, user.org_id)
+    (password resets, reminders, invites, SMTP test sends), newest first,
+    paginated, with the Search/Status/From/To filters."""
+    rows, total, sent_count, failed_count, skipped_count = await svc.list_email_log_page(
+        db, user.org_id, page=page, page_size=page_size, status=status, search=search,
+        date_from=date_from, date_to=date_to,
+    )
+    return EmailLogPage(
+        items=rows, total=total, page=page,
+        page_size=page_size if page_size in svc.EMAIL_LOG_PAGE_SIZES else svc.EMAIL_LOG_PAGE_SIZES[0],
+        sent_count=sent_count, failed_count=failed_count, skipped_count=skipped_count,
+    )
+
+
+@router.get("/smtp/log/export", response_model=list[EmailLogOut])
+async def export_email_log(
+    status: str | None = None, search: str | None = None,
+    date_from: datetime | None = None, date_to: datetime | None = None,
+    db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user),
+):
+    return await svc.list_email_log_for_export(db, user.org_id, status=status, search=search, date_from=date_from, date_to=date_to)
+
+
+@router.post("/smtp/log/bulk-delete", response_model=EmailLogBulkDeleteResponse)
+async def bulk_delete_email_log(body: EmailLogBulkDeleteRequest, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    deleted_count = await svc.bulk_delete_email_log(db, user.org_id, body.ids)
+    return EmailLogBulkDeleteResponse(deleted_count=deleted_count)
 
 
 @router.post("/smtp/request-platform-fallback", response_model=SmtpOut)

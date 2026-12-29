@@ -1,9 +1,14 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MessageSquare, Pencil, Plus, Trash2 } from "lucide-react";
-import { useCreateTemplate, useDeleteTemplate, useTemplates, useUpdateTemplate } from "@/lib/hooks/use-notifications";
-import { templateVars, type NotifTemplate } from "@/lib/notifications";
+import {
+  useCreateTemplate, useDeleteTemplate, useLookSettings, usePreviewTemplate, useSaveLookSettings,
+  useTemplates, useUpdateTemplate,
+} from "@/lib/hooks/use-notifications";
+import { templateVars, type EmailLook, type NotifTemplate } from "@/lib/notifications";
 import { ConfirmRow, IconBtn } from "@/components/shell/recognition/ui";
+import { Field } from "@/components/shell/form-field";
+import { Textarea } from "@/components/ui/textarea";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
 import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 
@@ -16,14 +21,26 @@ function useStr() {
   };
 }
 
-type Draft = { name: string; subject: string; body: string };
+const LOOKS: { value: EmailLook; nameKey: string; descKey: string }[] = [
+  { value: "card", nameKey: "notifications.look_card", descKey: "notifications.look_card_desc" },
+  { value: "banner", nameKey: "notifications.look_banner", descKey: "notifications.look_banner_desc" },
+  { value: "line", nameKey: "notifications.look_line", descKey: "notifications.look_line_desc" },
+  { value: "letter", nameKey: "notifications.look_letter", descKey: "notifications.look_letter_desc" },
+];
+
+type Draft = {
+  name: string; subject: string; greeting: string; body: string;
+  button_label: string; below_button_text: string; look_override: EmailLook | null;
+};
 
 function TemplateEditor({
-  initial, saving, onSave, onCancel,
-}: { initial: Draft; saving: boolean; onSave: (d: Draft) => void; onCancel: () => void }) {
+  id, initial, saving, onSave, onCancel,
+}: { id: string | null; initial: Draft; saving: boolean; onSave: (d: Draft) => void; onCancel: () => void }) {
   const str = useStr();
   const [d, setD] = useState(initial);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const preview = usePreviewTemplate();
+
   const insertVar = (v: string) => {
     const el = bodyRef.current;
     const s = el?.selectionStart ?? d.body.length;
@@ -31,28 +48,94 @@ function TemplateEditor({
     setD({ ...d, body: d.body.slice(0, s) + v + d.body.slice(e) });
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(s + v.length, s + v.length); });
   };
-  const field = "w-full text-[13px] border border-line rounded-md px-2.5 py-2 outline-none focus:border-primary";
+
+  useEffect(() => {
+    if (!id) return;
+    const timer = setTimeout(() => {
+      preview.mutate({
+        id,
+        draft: {
+          greeting: d.greeting, body: d.body, button_label: d.button_label,
+          below_button_text: d.below_button_text, look_override: d.look_override,
+        },
+      });
+    }, 350);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, d.greeting, d.body, d.button_label, d.below_button_text, d.look_override]);
+
+  const field = "w-full text-[13px] border border-line rounded-md px-2.5 py-2 outline-none focus:border-primary bg-surface";
+
   return (
-    <div className="bg-surface border-[1.5px] border-primary rounded-[10px] p-5">
-      <input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} className="font-head text-[15px] border border-line rounded-md px-2.5 py-[7px] w-full mb-2.5 outline-none" />
-      <div className="text-[11.5px] text-ink-soft mb-1">{str("notifications.template_subject_label")}</div>
-      <input value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} className={`${field} mb-3`} />
-      <div className="text-[11.5px] text-ink-soft mb-1">{str("notifications.template_body_label")}</div>
-      <textarea ref={bodyRef} value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })} className={`${field} min-h-[140px] resize-y mb-2.5 p-2.5`} />
-      <div className="flex flex-wrap gap-1.5 mb-4">
-        {templateVars.map((v) => (
-          <button key={v} type="button" onClick={() => insertVar(v)} className="px-2 py-1 bg-primary-soft rounded-[5px] text-[11px] text-primary">{v}</button>
-        ))}
+    <div className="grid gap-5 rounded-[10px] border-[1.5px] border-primary bg-surface p-5 lg:grid-cols-2">
+      <div>
+        <input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} className="font-head text-[15px] border border-line rounded-md px-2.5 py-[7px] w-full mb-3 outline-none" />
+
+        <div className="grid grid-cols-2 gap-3 mb-3">
+          <Field label={str("notifications.template_subject_label")}>
+            <input value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} className={field} />
+          </Field>
+          <Field label={str("notifications.template_greeting_label")}>
+            <input value={d.greeting} onChange={(e) => setD({ ...d, greeting: e.target.value })} className={field} />
+          </Field>
+        </div>
+
+        <div className="mb-3">
+          <Field label={str("notifications.template_body_label")}>
+            <Textarea ref={bodyRef} rows={5} value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })} />
+          </Field>
+        </div>
+
+        <div className="mb-3">
+          <div className="mb-1 text-[11px] font-medium text-ink-faint">{str("notifications.template_merge_fields_label")}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {templateVars.map((v) => (
+              <button key={v} type="button" onClick={() => insertVar(v)} className="px-2 py-1 bg-primary-soft rounded-[5px] text-[11px] text-primary">{v}</button>
+            ))}
+          </div>
+          <div className="mt-1 text-[10.5px] text-ink-faint">{str("notifications.template_merge_fields_hint")}</div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 mb-3">
+          <Field label={str("notifications.template_button_label")}>
+            <input value={d.button_label} onChange={(e) => setD({ ...d, button_label: e.target.value })} className={field} placeholder={str("notifications.template_button_placeholder")} />
+          </Field>
+          <Field label={str("notifications.template_look_label")}>
+            <select value={d.look_override ?? ""} onChange={(e) => setD({ ...d, look_override: (e.target.value || null) as EmailLook | null })} className={field}>
+              <option value="">{str("notifications.template_look_same_option")}</option>
+              {LOOKS.map((l) => <option key={l.value} value={l.value}>{str(l.nameKey)}</option>)}
+            </select>
+          </Field>
+        </div>
+
+        <div className="mb-4">
+          <Field label={str("notifications.template_below_button_label")}>
+            <input value={d.below_button_text} onChange={(e) => setD({ ...d, below_button_text: e.target.value })} className={field} placeholder={str("notifications.template_below_button_placeholder")} />
+          </Field>
+        </div>
+
+        <div className="flex gap-2">
+          <button type="button" disabled={saving || !d.name.trim() || !d.subject.trim()} onClick={() => onSave(d)} className="px-4 py-2 bg-primary rounded-md text-[12.5px] text-white font-medium disabled:opacity-60">{str("notifications.template_save_button")}</button>
+          <button type="button" onClick={onCancel} className="px-4 py-2 text-[12.5px] text-ink-soft">{str("audit_log.cancel")}</button>
+        </div>
       </div>
-      <div className="flex gap-2">
-        <button type="button" disabled={saving || !d.name.trim() || !d.subject.trim()} onClick={() => onSave(d)} className="px-4 py-2 bg-primary rounded-md text-[12.5px] text-white font-medium disabled:opacity-60">{str("notifications.template_save_button")}</button>
-        <button type="button" onClick={onCancel} className="px-4 py-2 text-[12.5px] text-ink-soft">{str("admin_courses.cancel")}</button>
+
+      <div>
+        <div className="mb-1 text-[11px] font-medium text-ink-faint">{str("notifications.template_preview_label")}</div>
+        <div className="overflow-hidden rounded-[10px] border border-line bg-paper">
+          {preview.data?.html ? (
+            <iframe title="preview" srcDoc={preview.data.html} className="h-[460px] w-full bg-white" />
+          ) : (
+            <div className="flex h-[460px] items-center justify-center text-[12px] text-ink-faint">{str("notifications.template_preview_loading")}</div>
+          )}
+        </div>
+        <div className="mt-2 text-[10.5px] text-ink-faint">{str("notifications.template_preview_sample_hint")}</div>
       </div>
     </div>
   );
 }
 
-export function TemplatesTab() {
+function TemplatesList() {
   const str = useStr();
   const { data: templates = [], isLoading } = useTemplates();
   const create = useCreateTemplate();
@@ -62,20 +145,27 @@ export function TemplatesTab() {
   const [creating, setCreating] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
+  const blank: Draft = { name: "New template", subject: "Subject line", greeting: "Hi {{learner_name}},", body: "", button_label: "", below_button_text: "", look_override: null };
+
   return (
-    <div className="max-w-[640px]">
+    <div className="max-w-[900px]">
       <p className="text-[12.5px] text-ink-faint mb-4">{str("notifications.templates_desc")}</p>
       <div className="flex flex-col gap-2.5">
-        {isLoading && <div className="text-[12.5px] text-ink-faint">Loading…</div>}
+        {isLoading && <div className="text-[12.5px] text-ink-faint">{str("audit_log.loading")}</div>}
         {templates.map((t: NotifTemplate) =>
           editingId === t.id ? (
             <TemplateEditor
-              key={t.id} initial={{ name: t.name, subject: t.subject, body: t.body }} saving={update.isPending}
+              key={t.id} id={t.id}
+              initial={{
+                name: t.name, subject: t.subject, greeting: t.greeting, body: t.body,
+                button_label: t.button_label, below_button_text: t.below_button_text, look_override: t.look_override,
+              }}
+              saving={update.isPending}
               onSave={(d) => update.mutate({ id: t.id, ...d }, { onSuccess: () => setEditingId(null) })}
               onCancel={() => setEditingId(null)}
             />
           ) : (
-            <div key={t.id} className="bg-surface border border-line rounded-[10px]">
+            <div key={t.id} className="bg-surface border border-line rounded-[10px] transition-colors hover:border-line-soft">
               {confirmId === t.id ? (
                 <div className="p-4 flex">
                   <ConfirmRow
@@ -90,11 +180,15 @@ export function TemplatesTab() {
                     <MessageSquare size={15} className="text-primary" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-[13.5px] text-ink font-medium">
-                      {t.name}{!t.editable && <span className="text-[10.5px] text-ink-faint font-normal"> · System</span>}
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13.5px] text-ink font-medium">{t.name}</span>
+                      {!t.editable && <span className="text-[10.5px] text-ink-faint font-normal">· {str("notifications.template_system_badge")}</span>}
                     </div>
                     <div className="text-[11.5px] text-ink-faint truncate">{t.subject}</div>
                   </div>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium ${t.customized ? "bg-primary-soft text-primary" : "bg-paper text-ink-faint"}`}>
+                    {t.customized ? str("notifications.template_yours_badge") : str("notifications.template_original_badge")}
+                  </span>
                   <IconBtn icon={Pencil} label={str("recognition.edit_tooltip")} onClick={() => setEditingId(t.id)} />
                   {t.editable && <IconBtn icon={Trash2} danger label={str("recognition.delete")} onClick={() => setConfirmId(t.id)} />}
                 </div>
@@ -104,7 +198,7 @@ export function TemplatesTab() {
         )}
         {creating && (
           <TemplateEditor
-            initial={{ name: "New template", subject: "Subject line", body: "Hi {{learner_name}},\n\n" }} saving={create.isPending}
+            id={null} initial={blank} saving={create.isPending}
             onSave={(d) => create.mutate(d, { onSuccess: () => setCreating(false) })}
             onCancel={() => setCreating(false)}
           />
@@ -112,10 +206,93 @@ export function TemplatesTab() {
         {!creating && (
           <button type="button" onClick={() => setCreating(true)} className="w-full flex items-center justify-center gap-1.5 py-2.5 border-[1.5px] border-dashed border-line rounded-[10px] active:opacity-70">
             <Plus size={13} className="text-primary" />
-            <span className="text-[12.5px] text-primary font-medium">Add template</span>
+            <span className="text-[12.5px] text-primary font-medium">{str("notifications.template_add_button")}</span>
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+function LookTab() {
+  const str = useStr();
+  const { data: look } = useLookSettings();
+  const save = useSaveLookSettings();
+  const [emailLook, setEmailLook] = useState<EmailLook>("banner");
+  const [closingLines, setClosingLines] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (!look || loaded) return;
+    setEmailLook(look.email_look);
+    setClosingLines(look.closing_lines);
+    setLoaded(true);
+  }, [look, loaded]);
+
+  return (
+    <div className="max-w-[720px]">
+      <p className="mb-4 text-[12.5px] text-ink-faint">{str("notifications.look_desc")}</p>
+
+      <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {LOOKS.map((l) => (
+          <button
+            key={l.value} type="button" onClick={() => setEmailLook(l.value)}
+            className={`rounded-[10px] border p-3.5 text-left ${emailLook === l.value ? "border-primary bg-primary-soft" : "border-line bg-surface hover:border-line-soft"}`}
+          >
+            <div className="text-[13px] font-medium text-ink">{str(l.nameKey)}</div>
+            <div className="mt-0.5 text-[11px] text-ink-faint">{str(l.descKey)}</div>
+          </button>
+        ))}
+      </div>
+
+      <div className="mb-2 flex items-center gap-2 text-[11.5px] text-ink-faint">
+        {look?.logo_url ? <img src={look.logo_url} alt="" className="h-5 w-auto" /> : null}
+        <span className="inline-block h-3 w-3 rounded-full" style={{ background: look?.brand_color || "#14142B" }} />
+        {str("notifications.look_branding_hint")}
+      </div>
+
+      <div className="mt-3">
+        <Field label={str("notifications.look_closing_lines_label")}>
+          <Textarea rows={2} value={closingLines} onChange={(e) => setClosingLines(e.target.value)} placeholder={str("notifications.look_closing_lines_placeholder")} />
+        </Field>
+        <div className="mt-1 text-[11px] text-ink-faint">{str("notifications.look_closing_lines_hint")}</div>
+      </div>
+
+      <div className="mt-4 flex items-center gap-3">
+        <button
+          type="button" disabled={save.isPending}
+          onClick={() => save.mutate({ email_look: emailLook, closing_lines: closingLines }, {
+            onSuccess: () => { setSaved(true); setTimeout(() => setSaved(false), 2000); },
+          })}
+          className="px-4 py-2 bg-primary rounded-md text-[12.5px] text-white font-medium disabled:opacity-60"
+        >
+          {str("notifications.look_save_button")}
+        </button>
+        {saved && <span className="text-[12px] text-success">{str("notifications.smtp_saved")}</span>}
+        {save.isError && <span className="text-[12px] text-danger">{str("notifications.look_save_error")}</span>}
+      </div>
+    </div>
+  );
+}
+
+export function TemplatesTab() {
+  const str = useStr();
+  const [sub, setSub] = useState<"templates" | "look">("templates");
+  return (
+    <div>
+      <div className="mb-5 flex items-center gap-1 border-b border-line">
+        {([["templates", str("notifications.subtab_templates")], ["look", str("notifications.subtab_look")]] as const).map(([id, lbl]) => (
+          <button
+            key={id} type="button" onClick={() => setSub(id)}
+            className={`relative px-3.5 py-2.5 text-[12.5px] font-medium ${sub === id ? "text-ink" : "text-ink-faint"}`}
+          >
+            {lbl}
+            {sub === id && <span className="absolute inset-x-0 -bottom-px h-[2px] rounded-full bg-primary" />}
+          </button>
+        ))}
+      </div>
+      {sub === "templates" ? <TemplatesList /> : <LookTab />}
     </div>
   );
 }

@@ -54,6 +54,7 @@ class OrgOut(BaseModel):
     # key is what's permanent, logo_url below is rebuilt fresh from it
     # on every read by _resolve_logo_url.
     logo_key: str | None = Field(default=None, exclude=True)
+    brand_color: str = "#14142B"
     allow_custom_username: bool = False
     # Leaderboard point defaults — see Org model's docstring. A specific
     # course/module can override these via PointRule; see the
@@ -199,6 +200,7 @@ class OrgProfileUpdateRequest(BaseModel):
     industry: str | None = None
     timezone: str | None = None
     contact_email: EmailStr | None = None
+    brand_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     allow_custom_username: bool | None = None
     # [] clears the restriction back to "no restriction" — same
     # empty-list-clears convention used elsewhere on this model

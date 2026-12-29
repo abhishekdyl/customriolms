@@ -1,5 +1,7 @@
 import asyncio
+import html as html_lib
 import logging
+import re
 import smtplib
 import ssl
 import uuid
@@ -8,7 +10,7 @@ from email.message import EmailMessage
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.course import Course
@@ -16,23 +18,63 @@ from app.models.notification import EmailLog, NotificationTemplate, OrgSmtpSetti
 from app.models.org import Org
 from app.models.platform_settings import SINGLETON_ID
 from app.models.user import User, UserStatus
-from app.schemas.notification import OrgFallbackRequestOut, PlatformSmtpIn, PlatformSmtpOut, SmtpIn, SmtpOut
+from app.schemas.notification import (
+    LookSettingsIn, LookSettingsOut, OrgFallbackRequestOut, PlatformSmtpIn, PlatformSmtpOut,
+    SmtpOut, SmtpIn, SmtpStatusOut,
+)
+from app.services import storage_service
 
 logger = logging.getLogger(__name__)
 
 SIGN = "— {{org_name}} Learning"
+# Subject/greeting/body/button split out of what used to be one freeform
+# body blob — see this feature's migration docstring. Button fields are
+# "" for every template except Welcome invite, which is the one that
+# actually needs a call-to-action.
 DEFAULT_TEMPLATES = [
-    ("Deadline approaching", "{{course_title}} is due soon",
-     "Hi {{learner_name}},\n\nJust a reminder that \"{{course_title}}\" is due on {{due_date}}. You can pick up right where you left off.\n\n" + SIGN, True),
-    ("Overdue notice", "{{course_title}} is now overdue",
-     "Hi {{learner_name}},\n\n\"{{course_title}}\" was due on {{due_date}} and hasn't been completed yet. Please finish it as soon as possible.\n\n" + SIGN, True),
-    ("Course assigned", "New course assigned: {{course_title}}",
-     "Hi {{learner_name}},\n\nYou've been assigned \"{{course_title}}\" by {{manager_name}}. Due by {{due_date}}.\n\n" + SIGN, True),
-    ("Certificate earned", "You earned a certificate!",
-     "Congratulations {{learner_name}},\n\nYou've completed \"{{course_title}}\" and earned a certificate. View it in your app.\n\n" + SIGN, True),
-    ("Welcome invite", "You're invited to {{org_name}} Learning",
-     "Hi {{learner_name}},\n\n{{manager_name}} has invited you to {{org_name}}'s learning platform. Set your password to get started.\n\n" + SIGN, False),
+    ("Deadline approaching", "{{course_title}} is due soon", "Hi {{learner_name}},",
+     "Just a reminder that \"{{course_title}}\" is due on {{due_date}}. You can pick up right where you left off.",
+     "", "", True),
+    ("Overdue notice", "{{course_title}} is now overdue", "Hi {{learner_name}},",
+     "\"{{course_title}}\" was due on {{due_date}} and hasn't been completed yet. Please finish it as soon as possible.",
+     "", "", True),
+    ("Course assigned", "New course assigned: {{course_title}}", "Hi {{learner_name}},",
+     "You've been assigned \"{{course_title}}\" by {{manager_name}}. Due by {{due_date}}.",
+     "", "", True),
+    ("Certificate earned", "You earned a certificate!", "Congratulations {{learner_name}},",
+     "You've completed \"{{course_title}}\" and earned a certificate. View it in your app.",
+     "", "", True),
+    ("Welcome invite", "You're invited to {{org_name}} Learning", "Hi {{learner_name}},",
+     "{{manager_name}} has invited you to {{org_name}}'s learning platform. Set your password to get started.",
+     "Activate my account", "", False),
 ]
+EMAIL_LOOKS = ("card", "banner", "line", "letter")
+# Every template's merge-field catalog — same set for all five today
+# (none of them is tied to anything richer yet), shown by the editor's
+# "Details you can use" picker. Kept here (not computed from body text)
+# so the picker can offer a field even on a template whose text doesn't
+# currently use it.
+TEMPLATE_MERGE_FIELDS = ["learner_name", "course_title", "due_date", "manager_name", "org_name"]
+SAMPLE_MERGE_VALUES = {
+    "learner_name": "Meera Nair", "course_title": "Prevention of sexual harassment",
+    "due_date": "31 March 2027", "manager_name": "Vikas Yadav", "org_name": "Sonalika Training Portal",
+}
+_DEFAULT_TEMPLATES_BY_NAME = {name: (subject, greeting, body, button_label, below_button_text) for name, subject, greeting, body, button_label, below_button_text, _ in DEFAULT_TEMPLATES}
+
+
+def template_is_customized(template: NotificationTemplate) -> bool:
+    """The Accounts-tab-style "Original"/"Yours" badge: True once any
+    field differs from what this template was originally seeded with.
+    A template the org created itself (not in DEFAULT_TEMPLATES at all)
+    is always "Yours"."""
+    original = _DEFAULT_TEMPLATES_BY_NAME.get(template.name)
+    if original is None:
+        return True
+    subject, greeting, body, button_label, below_button_text = original
+    return (
+        template.subject != subject or template.greeting != greeting or template.body != body
+        or template.button_label != button_label or template.below_button_text != below_button_text
+    )
 DEFAULT_RULES = [
     ("before_due", 3, ["email", "inapp"], True),
     ("on_due", 0, ["email", "inapp"], True),
@@ -45,13 +87,175 @@ DEFAULT_RULES = [
 WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]  # index = Python's date.weekday()
 
 
+_MERGE_TOKEN = re.compile(r"\{\{(\w+)\}\}")
+
+
+def render_merge_fields(text: str, variables: dict[str, str]) -> str:
+    """Fills {{var}}-style placeholders into real values, line by line.
+    A line that contains a placeholder with no value supplied (missing
+    from `variables`, or blank) is dropped entirely rather than left with
+    a half-filled gap — e.g. "This link works for {{days}} days." simply
+    disappears for a template/context that has no `days` value, instead
+    of printing "This link works for  days." A line with no placeholder
+    at all always survives unchanged."""
+    out_lines = []
+    for line in text.split("\n"):
+        tokens = _MERGE_TOKEN.findall(line)
+        if tokens and any(not variables.get(t) for t in tokens):
+            continue
+        for t in tokens:
+            line = line.replace(f"{{{{{t}}}}}", variables[t])
+        out_lines.append(line)
+    return "\n".join(out_lines)
+
+
+def _logo_html(logo_url: str | None, brand_name: str, color: str) -> str:
+    if logo_url:
+        return f'<img src="{html_lib.escape(logo_url)}" alt="{html_lib.escape(brand_name)}" height="28" style="display:block;border:0;">'
+    return f'<span style="color:{color};font-weight:700;font-family:Arial,Helvetica,sans-serif;font-size:15px;">{html_lib.escape(brand_name)}</span>'
+
+
+def render_email_html(
+    *, look: str, brand_color: str, brand_name: str, logo_url: str | None,
+    greeting: str, body_text: str, button_label: str = "", button_url: str | None = None,
+    below_button_text: str = "", closing_lines: str = "",
+) -> str:
+    """Wraps a template/rule's plain-text content into one of the four
+    "Look" layouts (see the Look tab) — simple, inline-styled, table-based
+    HTML so it renders consistently across email clients. `look` is
+    already resolved (a template's own look_override, else the org's
+    default email_look) by the caller; an unrecognised value falls back
+    to "banner"."""
+    if look not in EMAIL_LOOKS:
+        look = "banner"
+    esc = html_lib.escape
+    body_html = "<br>".join(esc(line) for line in body_text.split("\n")) or "&nbsp;"
+    is_letter = look == "letter"
+    button_html = ""
+    if button_label and (button_url or is_letter):
+        if is_letter:  # "plain, like a personal email" — a link, not a boxed button
+            button_html = (
+                f'<tr><td style="padding:18px 0 0 0;font-family:Arial,Helvetica,sans-serif;font-size:14px;">'
+                f'<a href="{esc(button_url or "#")}" style="color:{brand_color};">{esc(button_label)}</a></td></tr>'
+            )
+        else:
+            button_html = (
+                f'<tr><td style="padding:20px 0 0 0;"><a href="{esc(button_url or "#")}" '
+                f'style="background:{brand_color};color:#ffffff;padding:12px 24px;border-radius:8px;'
+                f'text-decoration:none;font-weight:600;font-family:Arial,Helvetica,sans-serif;font-size:14px;'
+                f'display:inline-block;">{esc(button_label)}</a></td></tr>'
+            )
+    below_html = (
+        f'<tr><td style="padding:12px 0 0 0;color:#8a8a9e;font-size:12px;font-family:Arial,Helvetica,sans-serif;">{esc(below_button_text)}</td></tr>'
+        if below_button_text else ""
+    )
+    closing_html = (
+        f'<p style="color:#9a9aae;font-size:11px;font-family:Arial,Helvetica,sans-serif;margin-top:28px;">{esc(closing_lines)}</p>'
+        if closing_lines else ""
+    )
+    content_block = (
+        f'<tr><td style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#14142b;line-height:1.5;">{esc(greeting)}</td></tr>'
+        f'<tr><td style="padding-top:10px;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#32324a;line-height:1.6;">{body_html}</td></tr>'
+        f"{button_html}{below_html}"
+    )
+    logo = _logo_html(logo_url, brand_name, brand_color if look != "banner" else "#ffffff")
+
+    if look == "banner":
+        inner = (
+            f'<tr><td style="background:{brand_color};padding:20px 28px;border-radius:10px 10px 0 0;">{logo}</td></tr>'
+            f'<tr><td style="padding:28px;"><table width="100%" cellpadding="0" cellspacing="0">{content_block}</table>{closing_html}</td></tr>'
+        )
+        wrap = f'<table width="480" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:10px;overflow:hidden;">{inner}</table>'
+        bg = "#f4f4f8"
+    elif look == "card":
+        inner = (
+            f'<tr><td style="padding:20px 28px 0 28px;">{logo}</td></tr>'
+            f'<tr><td style="padding:16px 28px 28px 28px;"><table width="100%" cellpadding="0" cellspacing="0">{content_block}</table>{closing_html}</td></tr>'
+        )
+        wrap = f'<table width="480" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:10px;box-shadow:0 1px 3px rgba(20,20,43,0.1);">{inner}</table>'
+        bg = "#eef0f7"
+    elif look == "line":
+        inner = (
+            f'<tr><td style="padding:16px 4px 0 4px;">{logo}</td></tr>'
+            f'<tr><td style="border-top:3px solid {brand_color};padding:16px 4px 0 4px;">'
+            f'<table width="100%" cellpadding="0" cellspacing="0">{content_block}</table>{closing_html}</td></tr>'
+        )
+        wrap = f'<table width="480" cellpadding="0" cellspacing="0">{inner}</table>'
+        bg = "#ffffff"
+    else:  # letter — plain, like a personal email: no card, banner, or rule
+        inner = f'<tr><td style="padding:4px;"><table width="100%" cellpadding="0" cellspacing="0">{content_block}</table>{closing_html}</td></tr>'
+        wrap = f'<table width="480" cellpadding="0" cellspacing="0">{inner}</table>'
+        bg = "#ffffff"
+
+    return (
+        f'<!DOCTYPE html><html><body style="margin:0;padding:0;background:{bg};">'
+        f'<table width="100%" cellpadding="0" cellspacing="0" style="background:{bg};padding:24px 0;">'
+        f'<tr><td align="center">{wrap}</td></tr></table></body></html>'
+    )
+
+
+async def _org_branding(db: AsyncSession, org_id: uuid.UUID) -> tuple[Org | None, str | None]:
+    """(org row, presigned logo URL or None) — the two pieces of Org
+    state render_email_html needs beyond the SMTP settings row's own
+    email_look/closing_lines."""
+    org = await db.get(Org, org_id)
+    logo_url = None
+    if org is not None and org.logo_key:
+        try:
+            logo_url = storage_service.presigned_get_url(org.logo_key)
+        except Exception:
+            logo_url = None
+    return org, logo_url
+
+
+async def render_template_preview(
+    db: AsyncSession, org_id: uuid.UUID, template: NotificationTemplate, sample: dict[str, str],
+    *, draft_greeting: str | None = None, draft_body: str | None = None, draft_button_label: str | None = None,
+    draft_below_button_text: str | None = None, draft_look_override: str | None = None,
+) -> str:
+    """The template editor's live preview pane — same renderer real sends
+    would use (once/if a template is actually wired to a trigger), fed
+    made-up example values instead of a real learner/course's data. The
+    draft_* params, when given, override the saved template's own fields
+    for this render only (nothing is persisted) — lets the editor preview
+    unsaved changes without saving on every keystroke."""
+    org, logo_url = await _org_branding(db, org_id)
+    smtp_row = await get_smtp(db, org_id)
+    greeting = draft_greeting if draft_greeting is not None else template.greeting
+    body = draft_body if draft_body is not None else template.body
+    button_label = draft_button_label if draft_button_label is not None else template.button_label
+    below_button_text = draft_below_button_text if draft_below_button_text is not None else template.below_button_text
+    look_override = draft_look_override if draft_look_override is not None else template.look_override
+    look = look_override or smtp_row.email_look
+    return render_email_html(
+        look=look, brand_color=org.brand_color if org else "#14142B", brand_name=org.name if org else "",
+        logo_url=logo_url, greeting=render_merge_fields(greeting, sample),
+        body_text=render_merge_fields(body, sample), button_label=button_label,
+        button_url="#" if button_label else None,
+        below_button_text=render_merge_fields(below_button_text, sample),
+        closing_lines=smtp_row.closing_lines,
+    )
+
+
+def template_out(t: NotificationTemplate) -> "TemplateOut":
+    from app.schemas.notification import TemplateOut  # local import avoids a cycle at module load time
+    return TemplateOut(
+        id=t.id, name=t.name, subject=t.subject, greeting=t.greeting, body=t.body,
+        button_label=t.button_label, below_button_text=t.below_button_text, look_override=t.look_override,
+        editable=t.editable, customized=template_is_customized(t),
+    )
+
+
 async def list_templates(db: AsyncSession, org_id: uuid.UUID) -> list[NotificationTemplate]:
     rows = (await db.execute(
         select(NotificationTemplate).where(NotificationTemplate.org_id == org_id).order_by(NotificationTemplate.created_at, NotificationTemplate.name)
     )).scalars().all()
     if not rows:  # first visit: seed the org with the standard set
-        for i, (name, subject, body, editable) in enumerate(DEFAULT_TEMPLATES):
-            db.add(NotificationTemplate(org_id=org_id, name=name, subject=subject, body=body, editable=editable))
+        for name, subject, greeting, body, button_label, below_button_text, editable in DEFAULT_TEMPLATES:
+            db.add(NotificationTemplate(
+                org_id=org_id, name=name, subject=subject, greeting=greeting, body=body,
+                button_label=button_label, below_button_text=below_button_text, editable=editable,
+            ))
         await db.commit()
         rows = (await db.execute(
             select(NotificationTemplate).where(NotificationTemplate.org_id == org_id).order_by(NotificationTemplate.created_at, NotificationTemplate.name)
@@ -191,8 +395,19 @@ async def fire_rule(db: AsyncSession, rule: ReminderRule) -> int:
     notification inbox exists in this codebase yet for either."""
     sent = 0
     if "email" in (rule.channels or []):
-        for user in await recipients_for_rule(db, rule):
-            if await send_email_if_configured(db, rule.org_id, user.email, rule.subject, rule.message):
+        smtp_row = await get_smtp(db, rule.org_id)
+        limit = smtp_row.rate_limit_per_hour
+        recipients = await recipients_for_rule(db, rule)
+        for user in recipients:
+            if limit > 0 and await count_emails_sent_last_hour(db, rule.org_id) >= limit:
+                # Large mailings wait their turn — the remaining recipients
+                # just get picked up on this rule's next scheduled fire
+                # instead of blowing past the org's own rate cap. A
+                # single transactional send (password reset, sign-in code)
+                # never goes through this loop, so it's never throttled.
+                logger.info("Reminder rule %s hit its org's %s/hour rate limit — %d of %d recipients left for next time", rule.id, limit, len(recipients) - sent, len(recipients))
+                break
+            if await send_email_if_configured(db, rule.org_id, user.email, rule.subject, rule.message, to_name=user.full_name, kind="Reminder"):
                 sent += 1
     now = datetime.now(timezone.utc)
     rule.last_fired_at = now
@@ -271,8 +486,26 @@ def smtp_out(row: OrgSmtpSettings) -> SmtpOut:
     return SmtpOut(
         use_custom=row.use_custom, host=row.host, port=row.port, encryption=row.encryption,
         username=row.username, has_password=bool(row.password), from_name=row.from_name, from_email=row.from_email,
-        fallback_status=row.fallback_status,
+        rate_limit_per_hour=row.rate_limit_per_hour, fallback_status=row.fallback_status,
     )
+
+
+async def look_settings_out(db: AsyncSession, org_id: uuid.UUID) -> LookSettingsOut:
+    row = await get_smtp(db, org_id)
+    org, logo_url = await _org_branding(db, org_id)
+    return LookSettingsOut(
+        email_look=row.email_look, closing_lines=row.closing_lines,
+        brand_color=org.brand_color if org else "#14142B", logo_url=logo_url,
+    )
+
+
+async def save_look_settings(db: AsyncSession, org_id: uuid.UUID, body: LookSettingsIn) -> LookSettingsOut:
+    row = await get_smtp(db, org_id)
+    row.email_look = body.email_look
+    row.closing_lines = body.closing_lines
+    await db.commit()
+    await db.refresh(row)
+    return await look_settings_out(db, org_id)
 
 
 async def save_smtp(db: AsyncSession, org_id: uuid.UUID, body: SmtpIn) -> OrgSmtpSettings:
@@ -282,6 +515,7 @@ async def save_smtp(db: AsyncSession, org_id: uuid.UUID, body: SmtpIn) -> OrgSmt
     row.port = body.port
     row.encryption = body.encryption
     row.username = body.username.strip()
+    row.rate_limit_per_hour = body.rate_limit_per_hour
     if body.password:  # blank = keep existing
         row.password = body.password
     row.from_name = body.from_name.strip()
@@ -307,16 +541,24 @@ def _connect(row, encryption: str) -> smtplib.SMTP:
 
 def _send_blocking(
     row, to_addr: str, subject: str, body: str,
-    attachment: tuple[str, str, bytes] | None = None,
+    attachment: tuple[str, str, bytes] | None = None, html_body: str | None = None,
 ) -> None:
     """attachment, when given, is (filename, mime_type e.g. "application/pdf",
     raw bytes) — used by the invoice-email path below. Every other caller
-    passes None and gets the original plain-text-only behaviour."""
+    passes None and gets the original plain-text-only behaviour.
+    html_body, when given, is sent alongside `body` as a multipart/
+    alternative (an email client with no/poor HTML support still gets the
+    plain-text `body`) — this is the org's chosen "Look" rendering (see
+    render_email_html); callers that don't have branding to apply
+    (nothing in notification_service does automatic sends outside those
+    two paths) just pass None and stay plain-text-only, exactly as before."""
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = f"{row.from_name} <{row.from_email}>" if row.from_name else row.from_email
     msg["To"] = to_addr
     msg.set_content(body)
+    if html_body is not None:
+        msg.add_alternative(html_body, subtype="html")
     if attachment is not None:
         filename, mime_type, data = attachment
         maintype, _, subtype = mime_type.partition("/")
@@ -371,6 +613,37 @@ async def send_test_email(row: OrgSmtpSettings, to_addr: str) -> tuple[bool, str
         return False, f"Couldn't connect — check host and credentials. ({type(exc).__name__}: {exc})"
 
 
+async def get_smtp_status(db: AsyncSession, org_id: uuid.UUID) -> SmtpStatusOut:
+    """The "Is it running?" tab — a quick connectivity check (connect +
+    handshake only, no send) plus the most recent real send's own
+    outcome, so an admin can tell "is mail actually going out" without
+    reading the full log."""
+    row, source, why = await resolve_send_source(db, org_id)
+    smtp_row = await get_smtp(db, org_id)
+    sent_last_hour = await count_emails_sent_last_hour(db, org_id)
+    last_log = (await db.execute(
+        select(EmailLog).where(EmailLog.org_id == org_id).order_by(EmailLog.created_at.desc()).limit(1)
+    )).scalar_one_or_none()
+    if row is None:
+        return SmtpStatusOut(
+            configured="none", connect_ok=None, detail=why, last_sent_at=last_log.created_at if last_log else None,
+            last_error=last_log.detail if last_log and last_log.status == "failed" else None,
+            sent_last_hour=sent_last_hour, rate_limit_per_hour=smtp_row.rate_limit_per_hour,
+        )
+    try:
+        server = await asyncio.to_thread(_connect, row, row.encryption)
+        await asyncio.to_thread(server.quit)
+        connect_ok, detail = True, "Connected successfully."
+    except Exception as exc:
+        connect_ok, detail = False, f"Couldn't connect — check host and credentials. ({type(exc).__name__}: {exc})"
+    return SmtpStatusOut(
+        configured=source, connect_ok=connect_ok, detail=detail,
+        last_sent_at=last_log.created_at if last_log else None,
+        last_error=last_log.detail if last_log and last_log.status == "failed" else None,
+        sent_last_hour=sent_last_hour, rate_limit_per_hour=smtp_row.rate_limit_per_hour,
+    )
+
+
 async def resolve_send_source(db: AsyncSession, org_id: uuid.UUID) -> tuple[object | None, str, str]:
     """3-tier resolution: an org's own SMTP wins if it's turned on and
     filled in; otherwise, only once a Super Admin has explicitly approved
@@ -395,14 +668,29 @@ async def resolve_send_source(db: AsyncSession, org_id: uuid.UUID) -> tuple[obje
 
 async def log_email(
     db: AsyncSession, org_id: uuid.UUID, to_addr: str, subject: str, source: str, status: str, detail: str = "",
+    to_name: str = "", kind: str = "",
 ) -> None:
     """Records one row in the "who got mailed what, when" audit trail
     (Notifications ▸ Sent mail log for an org; Platform Settings' cross-
     org view for a Super Admin). Commits on its own so a logging failure
     (or the caller's own transaction state) never affects the send path
-    itself — this always runs after the send attempt is already decided."""
-    db.add(EmailLog(org_id=org_id, to_addr=to_addr, subject=subject, source=source, status=status, detail=detail[:300]))
+    itself — this always runs after the send attempt is already decided.
+    to_name/kind are both best-effort (default "") — not every call site
+    has a recipient name or a short "what this was" label in scope."""
+    db.add(EmailLog(
+        org_id=org_id, to_addr=to_addr, to_name=to_name[:200], subject=subject, kind=kind[:60],
+        source=source, status=status, detail=detail[:300],
+    ))
     await db.commit()
+
+
+async def count_emails_sent_last_hour(db: AsyncSession, org_id: uuid.UUID) -> int:
+    since = datetime.now(timezone.utc) - timedelta(hours=1)
+    return (await db.execute(
+        select(func.count()).select_from(EmailLog).where(
+            EmailLog.org_id == org_id, EmailLog.status == "sent", EmailLog.created_at >= since,
+        )
+    )).scalar_one()
 
 
 async def list_email_log(db: AsyncSession, org_id: uuid.UUID, limit: int = 50) -> list[EmailLog]:
@@ -410,6 +698,72 @@ async def list_email_log(db: AsyncSession, org_id: uuid.UUID, limit: int = 50) -
         select(EmailLog).where(EmailLog.org_id == org_id).order_by(EmailLog.created_at.desc()).limit(limit)
     )).scalars().all()
     return list(rows)
+
+
+#: Allowed page sizes for the Email log page's rows-per-page picker —
+#: same set as the Audit Log page, for a consistent picker everywhere.
+EMAIL_LOG_PAGE_SIZES = (10, 50, 100, 500)
+EMAIL_LOG_EXPORT_LIMIT = 10_000
+
+
+def _email_log_filtered_stmt(
+    org_id: uuid.UUID, *, status: str | None, search: str | None,
+    date_from: datetime | None, date_to: datetime | None,
+):
+    stmt = select(EmailLog).where(EmailLog.org_id == org_id)
+    if status:
+        stmt = stmt.where(EmailLog.status == status)
+    if search:
+        like = f"%{search}%"
+        stmt = stmt.where(or_(
+            EmailLog.to_addr.ilike(like), EmailLog.to_name.ilike(like),
+            EmailLog.subject.ilike(like), EmailLog.kind.ilike(like),
+        ))
+    if date_from is not None:
+        stmt = stmt.where(EmailLog.created_at >= date_from)
+    if date_to is not None:
+        stmt = stmt.where(EmailLog.created_at <= date_to)
+    return stmt
+
+
+async def list_email_log_page(
+    db: AsyncSession, org_id: uuid.UUID, *, page: int = 1, page_size: int = 10,
+    status: str | None = None, search: str | None = None,
+    date_from: datetime | None = None, date_to: datetime | None = None,
+) -> tuple[list[EmailLog], int, int, int, int]:
+    """Newest first, one page at a time — mirrors audit_log_service.
+    list_audit_log_page exactly (see that docstring). Also returns the
+    org's all-time sent/failed/skipped counts (unfiltered by page, but
+    DO respect the search/status/date filters) for the page's "X sent, Y
+    failed, Z not sent" summary line."""
+    if page_size not in EMAIL_LOG_PAGE_SIZES:
+        page_size = EMAIL_LOG_PAGE_SIZES[0]
+    base = _email_log_filtered_stmt(org_id, status=status, search=search, date_from=date_from, date_to=date_to)
+    total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
+    rows = (await db.execute(
+        base.order_by(EmailLog.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
+    )).scalars().all()
+    counts_subq = _email_log_filtered_stmt(org_id, status=None, search=search, date_from=date_from, date_to=date_to).subquery()
+    count_rows = (await db.execute(
+        select(counts_subq.c.status, func.count()).group_by(counts_subq.c.status)
+    )).all()
+    counts = {status_val: n for status_val, n in count_rows}
+    return list(rows), total, counts.get("sent", 0), counts.get("failed", 0), counts.get("skipped", 0)
+
+
+async def list_email_log_for_export(
+    db: AsyncSession, org_id: uuid.UUID, *, status: str | None = None, search: str | None = None,
+    date_from: datetime | None = None, date_to: datetime | None = None,
+) -> list[EmailLog]:
+    stmt = _email_log_filtered_stmt(org_id, status=status, search=search, date_from=date_from, date_to=date_to)
+    rows = (await db.execute(stmt.order_by(EmailLog.created_at.desc()).limit(EMAIL_LOG_EXPORT_LIMIT))).scalars().all()
+    return list(rows)
+
+
+async def bulk_delete_email_log(db: AsyncSession, org_id: uuid.UUID, ids: list[uuid.UUID]) -> int:
+    result = await db.execute(delete(EmailLog).where(EmailLog.org_id == org_id, EmailLog.id.in_(ids)))
+    await db.commit()
+    return result.rowcount or 0
 
 
 async def list_platform_email_log(db: AsyncSession, limit: int = 200) -> list[tuple[EmailLog, str]]:
@@ -422,7 +776,32 @@ async def list_platform_email_log(db: AsyncSession, limit: int = 200) -> list[tu
     return [(log, org_name) for log, org_name in rows]
 
 
-async def send_email_if_configured(db: AsyncSession, org_id: uuid.UUID, to_addr: str, subject: str, body: str) -> bool:
+async def _branded_html_for_org(db: AsyncSession, org_id: uuid.UUID, body: str) -> str | None:
+    """Best-effort HTML version of a plain-text send, in this org's own
+    chosen Look — used by every generic send path below so password
+    resets, invites, reminders, invoices and bulk-import summaries all
+    pick up the org's branding automatically, not just template previews.
+    Returns None (plain-text-only, exactly the old behaviour) if
+    anything about the org/its settings can't be loaded, rather than
+    failing the send over a cosmetic step."""
+    try:
+        org, logo_url = await _org_branding(db, org_id)
+        if org is None:
+            return None
+        smtp_row = await get_smtp(db, org_id)
+        return render_email_html(
+            look=smtp_row.email_look, brand_color=org.brand_color, brand_name=org.name, logo_url=logo_url,
+            greeting="", body_text=body, closing_lines=smtp_row.closing_lines,
+        )
+    except Exception:
+        logger.exception("Couldn't render branded HTML for org %s — falling back to plain text", org_id)
+        return None
+
+
+async def send_email_if_configured(
+    db: AsyncSession, org_id: uuid.UUID, to_addr: str, subject: str, body: str,
+    to_name: str = "", kind: str = "",
+) -> bool:
     """Best-effort send for transactional mail (password resets, etc.) that
     isn't itself the thing the caller is testing — unlike send_test_email,
     this never raises or reports a reason back to the caller, since the
@@ -433,23 +812,27 @@ async def send_email_if_configured(db: AsyncSession, org_id: uuid.UUID, to_addr:
     first, then the platform's shared SMTP if that org has been approved
     to use it (see resolve_send_source); does nothing if neither applies.
     Every attempt — sent, failed, or skipped — is recorded (see
-    list_email_log / list_platform_email_log) regardless of outcome."""
+    list_email_log / list_platform_email_log) regardless of outcome.
+    to_name/kind are optional, best-effort tags for the Email log's To/
+    Email columns — see log_email's docstring."""
     row, source, why = await resolve_send_source(db, org_id)
     if row is None:
-        await log_email(db, org_id, to_addr, subject, "none", "skipped", why)
+        await log_email(db, org_id, to_addr, subject, "none", "skipped", why, to_name=to_name, kind=kind)
         return False
+    html_body = await _branded_html_for_org(db, org_id, body)
     try:
-        await asyncio.to_thread(_send_blocking, row, to_addr, subject, body)
+        await asyncio.to_thread(_send_blocking, row, to_addr, subject, body, None, html_body)
     except Exception as exc:
-        await log_email(db, org_id, to_addr, subject, source, "failed", f"{type(exc).__name__}: {exc}")
+        await log_email(db, org_id, to_addr, subject, source, "failed", f"{type(exc).__name__}: {exc}", to_name=to_name, kind=kind)
         return True  # best-effort — see docstring: caller still treats this as "attempted"
-    await log_email(db, org_id, to_addr, subject, source, "sent")
+    await log_email(db, org_id, to_addr, subject, source, "sent", to_name=to_name, kind=kind)
     return True
 
 
 async def send_email_with_attachment_if_configured(
     db: AsyncSession, org_id: uuid.UUID, to_addr: str, subject: str, body: str,
     attachment_filename: str, attachment_bytes: bytes, attachment_mimetype: str = "application/pdf",
+    to_name: str = "", kind: str = "",
 ) -> bool:
     """Same best-effort/3-tier resolution as send_email_if_configured
     (see that docstring) — only difference is the message carries one
@@ -457,16 +840,18 @@ async def send_email_with_attachment_if_configured(
     moment it's confirmed (billing.py's _activate_from_payment)."""
     row, source, why = await resolve_send_source(db, org_id)
     if row is None:
-        await log_email(db, org_id, to_addr, subject, "none", "skipped", why)
+        await log_email(db, org_id, to_addr, subject, "none", "skipped", why, to_name=to_name, kind=kind)
         return False
+    html_body = await _branded_html_for_org(db, org_id, body)
     try:
         await asyncio.to_thread(
-            _send_blocking, row, to_addr, subject, body, (attachment_filename, attachment_mimetype, attachment_bytes)
+            _send_blocking, row, to_addr, subject, body,
+            (attachment_filename, attachment_mimetype, attachment_bytes), html_body,
         )
     except Exception as exc:
-        await log_email(db, org_id, to_addr, subject, source, "failed", f"{type(exc).__name__}: {exc}")
+        await log_email(db, org_id, to_addr, subject, source, "failed", f"{type(exc).__name__}: {exc}", to_name=to_name, kind=kind)
         return True
-    await log_email(db, org_id, to_addr, subject, source, "sent")
+    await log_email(db, org_id, to_addr, subject, source, "sent", to_name=to_name, kind=kind)
     return True
 
 

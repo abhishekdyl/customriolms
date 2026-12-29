@@ -415,6 +415,7 @@ async def _activate_from_payment(db: AsyncSession, payment: OrgPayment) -> None:
                 f"— Riosmart"
             ),
             attachment_filename=f"invoice-{str(payment.id)[:8]}.pdf", attachment_bytes=pdf_bytes,
+            kind="Invoice",
         )
 
 

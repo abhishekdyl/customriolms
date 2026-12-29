@@ -1104,6 +1104,7 @@ async def bulk_enrol(
             db, current_user.org_id, current_user.email,
             subject=f'Bulk enrolment results for "{course.title}"',
             body=_bulk_enrol_email_body(course.title, result),
+            to_name=current_user.full_name, kind="Bulk enrolment",
         )
     return result
 
@@ -1173,6 +1174,7 @@ async def bulk_unenrol(
             db, current_user.org_id, current_user.email,
             subject=f'Bulk unenrolment results for "{course.title}"',
             body=_bulk_unenrol_email_body(course.title, result),
+            to_name=current_user.full_name, kind="Bulk unenrolment",
         )
     return result
 

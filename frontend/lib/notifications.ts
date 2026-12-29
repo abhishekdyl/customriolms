@@ -8,7 +8,26 @@ export type Channel = "email" | "inapp" | "push";
 export type TargetScope = "all" | "course";
 export const CALENDAR_TRIGGERS: Trigger[] = ["on_date", "weekly", "monthly"];
 
-export interface NotifTemplate { id: string; name: string; subject: string; body: string; editable: boolean }
+export type EmailLook = "card" | "banner" | "line" | "letter";
+
+export interface NotifTemplate {
+  id: string; name: string; subject: string; greeting: string; body: string;
+  button_label: string; below_button_text: string; look_override: EmailLook | null;
+  editable: boolean;
+  // True once any field differs from what this template was originally
+  // seeded with — the "Original"/"Yours" badge.
+  customized: boolean;
+}
+
+/** The org's default outbound-email layout + sign-off text (the "Look"
+ * sub-tab) — brand_color/logo_url are read-only here (set from the Org
+ * Settings/Branding page, not this one). */
+export interface LookSettings {
+  email_look: EmailLook;
+  closing_lines: string;
+  brand_color: string;
+  logo_url: string | null;
+}
 
 export interface ReminderRule {
   id: string;
@@ -41,7 +60,20 @@ export type FallbackStatus = "none" | "requested" | "approved" | "denied";
 export interface SmtpSettings {
   use_custom: boolean; host: string; port: number; encryption: "TLS" | "SSL" | "None";
   username: string; has_password: boolean; from_name: string; from_email: string;
+  rate_limit_per_hour: number;
   fallback_status: FallbackStatus;
+}
+
+/** The "Is it running?" tab — a quick connectivity check plus the most
+ * recent real send's own outcome, without sending anything new. */
+export interface SmtpStatus {
+  configured: "org" | "platform" | "none";
+  connect_ok: boolean | null;
+  detail: string;
+  last_sent_at: string | null;
+  last_error: string | null;
+  sent_last_hour: number;
+  rate_limit_per_hour: number;
 }
 
 export interface PlatformSmtpSettings {
@@ -57,13 +89,21 @@ export interface OrgFallbackRequest {
 /** One row of the "kis ko kab kaunsa mail gaya" audit trail — see
  * notification_service.log_email on the backend. */
 export interface EmailLogEntry {
-  id: string; to_addr: string; subject: string;
+  id: string; to_addr: string; to_name: string; subject: string; kind: string;
   source: "org" | "platform" | "none";
   status: "sent" | "failed" | "skipped";
   detail: string; created_at: string;
 }
 export interface PlatformEmailLogEntry extends EmailLogEntry {
   org_id: string; org_name: string;
+}
+
+/** Paginated envelope for the Email log page — same shape as the Audit
+ * Log page's AuditLogPage. */
+export interface EmailLogPage {
+  items: EmailLogEntry[];
+  total: number; page: number; page_size: number;
+  sent_count: number; failed_count: number; skipped_count: number;
 }
 
 // ----- WhatsApp -----

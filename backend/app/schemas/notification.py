@@ -13,18 +13,66 @@ TargetScope = Literal["all", "course"]
 CALENDAR_TRIGGERS = ("on_date", "weekly", "monthly")
 
 
+EmailLook = Literal["card", "banner", "line", "letter"]
+
+
 class TemplateIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     subject: str = Field(min_length=1, max_length=300)
+    greeting: str = Field(default="Hi {{learner_name}},", max_length=300)
     body: str
+    button_label: str = Field(default="", max_length=100)
+    below_button_text: str = Field(default="", max_length=300)
+    # None = "Same as the org's default Look" — see org_smtp_settings.email_look.
+    look_override: EmailLook | None = None
 
 
 class TemplateOut(TemplateIn):
     id: uuid.UUID
     editable: bool
+    # True once any of this template's fields differ from what
+    # notification_service.DEFAULT_TEMPLATES originally seeded — the
+    # Accounts-tab-style "Original"/"Yours" badge (see
+    # notification_service.template_is_customized).
+    customized: bool = False
 
     class Config:
         from_attributes = True
+
+
+class TemplatePreviewIn(BaseModel):
+    """Optional sample values for the live preview pane — any field left
+    out falls back to a made-up example (see notification_service's
+    SAMPLE_MERGE_VALUES), so the preview never needs the editor to fill
+    in every merge field before showing something. The draft_* fields,
+    when given, override the saved template's own fields just for this
+    render — the editor sends its current unsaved draft so the preview
+    stays live without saving on every keystroke."""
+    sample: dict[str, str] = {}
+    draft_greeting: str | None = None
+    draft_body: str | None = None
+    draft_button_label: str | None = None
+    draft_below_button_text: str | None = None
+    draft_look_override: EmailLook | None = None
+
+
+class TemplatePreviewOut(BaseModel):
+    html: str
+
+
+class LookSettingsIn(BaseModel):
+    email_look: EmailLook = "banner"
+    closing_lines: str = Field(default="", max_length=2000)
+
+
+class LookSettingsOut(BaseModel):
+    email_look: EmailLook
+    closing_lines: str
+    # Read-only here — set from the Org Settings/Branding page, not this
+    # one; shown so the Look tab's preview reflects it (see the tab's own
+    # "Uses your logo and colour from Branding" note).
+    brand_color: str
+    logo_url: str | None = None
 
 
 class RuleIn(BaseModel):
@@ -85,6 +133,8 @@ class SmtpIn(BaseModel):
     password: str | None = None  # None = keep the stored password
     from_name: str = ""
     from_email: str = ""
+    # 0 = no limit — see OrgSmtpSettings.rate_limit_per_hour's docstring.
+    rate_limit_per_hour: int = Field(default=0, ge=0, le=100_000)
 
 
 FallbackStatus = Literal["none", "requested", "approved", "denied"]
@@ -99,12 +149,34 @@ class SmtpOut(BaseModel):
     has_password: bool
     from_name: str
     from_email: str
+    rate_limit_per_hour: int
     fallback_status: FallbackStatus
+
+
+class SmtpTestIn(BaseModel):
+    # "" = send to the logged-in admin's own email, same as the old
+    # behaviour — the Sending tab's "Send a test email to" field lets
+    # them target anyone instead.
+    to_addr: str = ""
 
 
 class SmtpTestResult(BaseModel):
     ok: bool
     detail: str
+
+
+class SmtpStatusOut(BaseModel):
+    """The "Is it running?" tab — a quick, read-only connectivity check,
+    not a full send. `configured` mirrors resolve_send_source's own
+    tri-state (org/platform/none); `connect_ok` is only attempted when
+    configured isn't "none"."""
+    configured: Literal["org", "platform", "none"]
+    connect_ok: bool | None = None  # None = not attempted (nothing configured)
+    detail: str = ""
+    last_sent_at: datetime | None = None
+    last_error: str | None = None
+    sent_last_hour: int = 0
+    rate_limit_per_hour: int = 0
 
 
 class PlatformSmtpIn(BaseModel):
@@ -141,7 +213,9 @@ class OrgFallbackRequestOut(BaseModel):
 class EmailLogOut(BaseModel):
     id: uuid.UUID
     to_addr: str
+    to_name: str = ""
     subject: str
+    kind: str = ""
     source: Literal["org", "platform", "none"]
     status: Literal["sent", "failed", "skipped"]
     detail: str
@@ -154,6 +228,27 @@ class EmailLogOut(BaseModel):
 class PlatformEmailLogOut(EmailLogOut):
     org_id: uuid.UUID
     org_name: str
+
+
+class EmailLogPage(BaseModel):
+    """Paginated envelope for the Email log page's table — same shape as
+    the Audit Log page's AuditLogPage, for the same reason (see that
+    schema's docstring)."""
+    items: list[EmailLogOut]
+    total: int
+    page: int
+    page_size: int
+    sent_count: int
+    failed_count: int
+    skipped_count: int
+
+
+class EmailLogBulkDeleteRequest(BaseModel):
+    ids: list[uuid.UUID] = Field(min_length=1)
+
+
+class EmailLogBulkDeleteResponse(BaseModel):
+    deleted_count: int
 
 
 # ---------- WhatsApp ----------

@@ -544,6 +544,7 @@ async def forgot_password(body: ForgotPasswordRequest, db: AsyncSession = Depend
             f"If that was you, set a new password here (this link expires in "
             f"{settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES} minutes):\n\n{reset_link}\n\n"
             "If you didn't request this, you can safely ignore this email — your password won't change.",
+            to_name=user.full_name, kind="Password reset",
         )
         if not sent:
             logger.warning(

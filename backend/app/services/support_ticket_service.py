@@ -109,7 +109,7 @@ async def _org_admin_emails(db: AsyncSession, org_id: uuid.UUID) -> list[User]:
 async def _notify_best_effort(db: AsyncSession, recipients: list[User], subject: str, body: str) -> None:
     for u in recipients:
         try:
-            await notification_service.send_email_if_configured(db, u.org_id, u.email, subject, body)
+            await notification_service.send_email_if_configured(db, u.org_id, u.email, subject, body, to_name=u.full_name, kind="Support ticket")
         except Exception:
             logger.exception("support ticket notification failed for %s", u.email)
 

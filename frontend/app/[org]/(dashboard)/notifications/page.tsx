@@ -1,24 +1,26 @@
 "use client";
 
 import { useState } from "react";
-import { BellRing, History, MessageCircle, MessageSquare, Server } from "lucide-react";
+import { History, MessageCircle, MessageSquare, Server } from "lucide-react";
 import type { ComponentType } from "react";
 import { Topbar } from "@/components/shell/topbar";
 import { SmtpTab } from "@/components/shell/notifications/smtp-tab";
 import { TemplatesTab } from "@/components/shell/notifications/templates-tab";
-import { RulesTab } from "@/components/shell/notifications/rules-tab";
 import { EmailLogTab } from "@/components/shell/notifications/email-log-tab";
 import { WhatsAppTab } from "@/components/shell/notifications/whatsapp-tab";
 import { WhatsAppLogTab } from "@/components/shell/notifications/whatsapp-log-tab";
 import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
 import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 
-type TabId = "smtp" | "templates" | "rules" | "log" | "whatsapp" | "whatsapp-log";
+// "Automatic reminders" lives as a sub-tab inside SmtpTab now (alongside
+// Sending / Is it running?), matching the reference "Email delivery"
+// page's own 3 sub-tabs — so there's no separate top-level Rules tab
+// anymore.
+type TabId = "smtp" | "templates" | "log" | "whatsapp" | "whatsapp-log";
 const tabs: [TabId, string, ComponentType<{ size?: number; className?: string }>][] = [
   ["smtp", "Email delivery", Server],
-  ["templates", "Templates", MessageSquare],
-  ["rules", "Reminder rules", BellRing],
-  ["log", "Sent mail log", History],
+  ["templates", "Email templates", MessageSquare],
+  ["log", "Email log", History],
   ["whatsapp", "WhatsApp", MessageCircle],
   ["whatsapp-log", "WhatsApp log", History],
 ];
@@ -28,7 +30,6 @@ const tabs: [TabId, string, ComponentType<{ size?: number; className?: string }>
 const TAB_LABEL_KEYS: Record<TabId, string> = {
   smtp: "notifications.tab_smtp",
   templates: "notifications.tab_templates",
-  rules: "notifications.tab_rules",
   log: "notifications.tab_log",
   whatsapp: "notifications.tab_whatsapp",
   "whatsapp-log": "notifications.tab_whatsapp_log",
@@ -59,7 +60,6 @@ export default function NotificationsPage() {
         </div>
         {tab === "smtp" && <SmtpTab />}
         {tab === "templates" && <TemplatesTab />}
-        {tab === "rules" && <RulesTab />}
         {tab === "log" && <EmailLogTab />}
         {tab === "whatsapp" && <WhatsAppTab />}
         {tab === "whatsapp-log" && <WhatsAppLogTab />}

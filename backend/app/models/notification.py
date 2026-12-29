@@ -18,6 +18,18 @@ class NotificationTemplate(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     subject: Mapped[str] = mapped_column(String(300), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
+    # The editor's structured fields, split out of what used to be one
+    # freeform body blob — see this migration's docstring for why
+    # existing rows keep their old combined `body` text as-is.
+    greeting: Mapped[str] = mapped_column(String(300), default="Hi {{learner_name}},", nullable=False)
+    # "" = no button shown at all (most reminder emails don't need one;
+    # "Welcome invite" does — see DEFAULT_TEMPLATES).
+    button_label: Mapped[str] = mapped_column(String(100), default="", nullable=False)
+    below_button_text: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    # None = "Same as the org's default Look" (org_smtp_settings.email_look);
+    # otherwise one of card/banner/line/letter, overriding it for this one
+    # template only — see the "Look" tab's own per-template override note.
+    look_override: Mapped[str | None] = mapped_column(String(10), nullable=True)
     # System templates (e.g. Welcome invite) can be edited but not deleted.
     editable: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
@@ -100,6 +112,21 @@ class OrgSmtpSettings(Base):
     password: Mapped[str] = mapped_column(String(255), default="", nullable=False)
     from_name: Mapped[str] = mapped_column(String(200), default="", nullable=False)
     from_email: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    # 0 = no limit (most hosting providers that DO cap this allow a few
+    # hundred/hour — see the Sending tab's own help text). A large
+    # mailing (e.g. a bulk reminder tick) is throttled against this; a
+    # sign-in code or password reset always goes out immediately
+    # regardless — see notification_service's rate-limit check.
+    rate_limit_per_hour: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # card | banner | line | letter — this org's default outbound-email
+    # layout (the "Look" tab); a template's own look_override wins over
+    # this when set. See notification_service's HTML-email renderer.
+    email_look: Mapped[str] = mapped_column(String(10), default="banner", nullable=False)
+    # Appended as the last line(s) of every outgoing email (below the
+    # footer's "Open the course"/button area) unless a future per-
+    # template override is added — e.g. "© 2026 Acme Training. All
+    # rights reserved."
+    closing_lines: Mapped[str] = mapped_column(Text, default="", nullable=False)
     # Fallback-to-platform-SMTP request/approval state (3-tier SMTP: org's
     # own SMTP > approved platform fallback > nowhere to send). An org with
     # no SMTP credentials of its own can ask to borrow the platform's;
@@ -121,7 +148,15 @@ class EmailLog(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("orgs.id"), nullable=False, index=True)
     to_addr: Mapped[str] = mapped_column(String(255), nullable=False)
+    # "" when the caller didn't have a name in scope (not every send path
+    # does) — the Email log's To column falls back to just the address.
+    to_name: Mapped[str] = mapped_column(String(200), default="", nullable=False)
     subject: Mapped[str] = mapped_column(String(300), nullable=False)
+    # Short best-effort label for what this send was (e.g. "Password
+    # reset", "Reminder", "SMTP test") — "" for call sites that don't
+    # tag one. Backs the Email log's "Email" filter/column; unlike
+    # subject (which varies per send), this groups sends by kind.
+    kind: Mapped[str] = mapped_column(String(60), default="", nullable=False)
     # org | platform | none — which SMTP it was sent through (or attempted
     # through); "none" means there was nowhere to send it at all.
     source: Mapped[str] = mapped_column(String(10), nullable=False)
