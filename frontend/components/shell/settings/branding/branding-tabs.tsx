@@ -1,32 +1,62 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, ImagePlus, Type, LayoutPanelLeft, LogIn, UserPlus, Image as ImageIcon, Sparkles, X } from "lucide-react";
+import { ExternalLink, ImagePlus, Type } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   useBranding, useUpdateBranding, useUploadBrandingAsset, useDeleteBrandingAsset,
 } from "@/lib/hooks/use-branding";
 import {
-  PORTAL_FONT_CHOICES, PORTAL_PATTERN_CHOICES,
+  PORTAL_FONT_CHOICES,
   type OrgBranding, type OrgBrandingUpdate, type BrandingUploadSlot,
 } from "@/lib/branding";
 import { useUIString } from "@/lib/hooks/use-ui-strings";
 import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
-type SubTab = "logo_colour" | "font_size" | "menu_footer" | "sign_in" | "registration" | "logo_banner_layout" | "pattern";
+// Only these two tabs for now — the other 5 (Menu and footer / Sign-in
+// page / Registration page / Logo and banner layout / Pattern) are
+// deliberately hidden until a follow-up pass; their fields already
+// exist on the backend (Org.portal_* / OrgBrandingOut) and the draft
+// object below still carries them untouched, so turning them back on
+// later is just re-adding their tab + sub-component, no data migration.
+type SubTab = "logo_colour" | "font_size";
 
 const SUB_TABS: { value: SubTab; labelKey: string; icon: typeof ImagePlus }[] = [
   { value: "logo_colour", labelKey: "settings.branding_tab_logo_colour", icon: ImagePlus },
   { value: "font_size", labelKey: "settings.branding_tab_font_size", icon: Type },
-  { value: "menu_footer", labelKey: "settings.branding_tab_menu_footer", icon: LayoutPanelLeft },
-  { value: "sign_in", labelKey: "settings.branding_tab_sign_in", icon: LogIn },
-  { value: "registration", labelKey: "settings.branding_tab_registration", icon: UserPlus },
-  { value: "logo_banner_layout", labelKey: "settings.branding_tab_logo_banner_layout", icon: ImageIcon },
-  { value: "pattern", labelKey: "settings.branding_tab_pattern", icon: Sparkles },
 ];
+
+// One Google Fonts request covering every picker option, so the font
+// grid (and anywhere else these are used) renders in the ACTUAL
+// typeface, not just a label — loaded once, high up, rather than once
+// per card.
+const GOOGLE_FONTS_HREF =
+  "https://fonts.googleapis.com/css2?" +
+  [
+    "family=Schibsted+Grotesk:wght@400;600",
+    "family=Inter:wght@400;600",
+    "family=Open+Sans:wght@400;600",
+    "family=Roboto:wght@400;700",
+    "family=Source+Sans+3:wght@400;600",
+    "family=Noto+Sans:wght@400;600",
+    "family=Poppins:wght@400;600",
+    "family=Mukta:wght@400;600",
+  ].join("&") +
+  "&display=swap";
+
+const FONT_CSS_FAMILY: Record<string, string> = {
+  schibsted_grotesk: "'Schibsted Grotesk', sans-serif",
+  inter: "'Inter', sans-serif",
+  open_sans: "'Open Sans', sans-serif",
+  roboto: "'Roboto', sans-serif",
+  source_sans: "'Source Sans 3', sans-serif",
+  noto_sans: "'Noto Sans', sans-serif",
+  poppins: "'Poppins', sans-serif",
+  mukta: "'Mukta', sans-serif",
+  custom: "'OrgCustomFont', sans-serif",
+};
 
 // Every text/dropdown/toggle field this page edits, as one draft object
 // PATCHed together via "Save branding" — uploads (handled separately,
@@ -105,11 +135,6 @@ export function BrandingTabs() {
       <div className="rounded-[14px] border border-line bg-surface p-5">
         {tab === "logo_colour" && <LogoColourTab branding={branding} draft={draft} set={set} />}
         {tab === "font_size" && <FontSizeTab branding={branding} draft={draft} set={set} />}
-        {tab === "menu_footer" && <MenuFooterTab draft={draft} set={set} />}
-        {tab === "sign_in" && <SignInTab branding={branding} draft={draft} set={set} />}
-        {tab === "registration" && <RegistrationTab branding={branding} draft={draft} set={set} />}
-        {tab === "logo_banner_layout" && <LogoBannerLayoutTab draft={draft} set={set} />}
-        {tab === "pattern" && <PatternTab draft={draft} set={set} />}
       </div>
 
       {update.isError && (
@@ -145,8 +170,8 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
  * preview + Replace/Remove — same shape as the org logo uploader on
  * the General tab, reused across every image/font slot on this page. */
 function AssetSlot({
-  slot, label, previewUrl, accept, isLogo = false,
-}: { slot: BrandingUploadSlot; label: string; previewUrl: string | null; accept: string; isLogo?: boolean }) {
+  slot, label, previewUrl, accept, isLogo = false, onUploaded,
+}: { slot: BrandingUploadSlot; label: string; previewUrl: string | null; accept: string; isLogo?: boolean; onUploaded?: () => void }) {
   const upload = useUploadBrandingAsset();
   const del = useDeleteBrandingAsset();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -172,7 +197,10 @@ function AssetSlot({
             e.target.value = "";
             if (!f) return;
             setError(null);
-            upload.mutate({ slot, file: f }, { onError: (err) => setError(err instanceof ApiError ? err.message : "Couldn't upload.") });
+            upload.mutate({ slot, file: f }, {
+              onSuccess: () => onUploaded?.(),
+              onError: (err) => setError(err instanceof ApiError ? err.message : "Couldn't upload."),
+            });
           }}
         />
         <div className="flex flex-col gap-1">
@@ -219,24 +247,6 @@ function RadioRow<T extends string>({ value, onChange, options }: { value: T; on
           {o.label}
         </button>
       ))}
-    </div>
-  );
-}
-
-function ToggleRow({ label, desc, checked, onChange }: { label: string; desc?: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <div>
-        <div className="text-[13px] font-medium text-ink">{label}</div>
-        {desc && <p className="text-[12px] text-ink-soft">{desc}</p>}
-      </div>
-      <button
-        type="button"
-        onClick={() => onChange(!checked)}
-        className={cn("relative h-6 w-11 flex-shrink-0 rounded-full transition-colors", checked ? "bg-primary" : "bg-line")}
-      >
-        <span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white transition-transform", checked ? "translate-x-5" : "translate-x-0.5")} />
-      </button>
     </div>
   );
 }
@@ -292,30 +302,64 @@ function LogoColourTab({ branding, draft, set }: TabProps) {
 }
 
 function FontSizeTab({ branding, draft, set }: TabProps) {
+  const hasCustomFont = !!branding.portal_custom_font_url;
+
   return (
     <div className="flex flex-col gap-5">
+      {/* Loads the real web-font files so every tile below (and the
+       * live preview text) renders in its actual typeface, not just a
+       * label — and, when this org has uploaded its own font, registers
+       * it as "OrgCustomFont" via @font-face so the "Your own font"
+       * tile previews in THAT font too, immediately after upload. */}
+      <link rel="stylesheet" href={GOOGLE_FONTS_HREF} />
+      {hasCustomFont && (
+        <style>{`@font-face { font-family: "OrgCustomFont"; src: url("${branding.portal_custom_font_url}"); font-display: swap; }`}</style>
+      )}
+
       <div>
         <Label className="mb-2 block text-[11.5px] text-ink-soft">Font</Label>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {PORTAL_FONT_CHOICES.map((f) => (
-            <button
-              key={f.value}
-              type="button"
-              onClick={() => set("portal_font_choice", f.value)}
-              className={cn(
-                "rounded-lg border p-3 text-left transition-colors",
-                draft.portal_font_choice === f.value ? "border-primary bg-primary/5" : "border-line hover:bg-line-soft",
-              )}
-            >
-              <div className="text-[13px] font-medium text-ink">{f.label}</div>
-              <div className="mt-0.5 text-[15px] text-ink-soft">The quick brown fox</div>
-            </button>
-          ))}
+          {PORTAL_FONT_CHOICES.map((f) => {
+            const disabled = f.value === "custom" && !hasCustomFont;
+            return (
+              <button
+                key={f.value}
+                type="button"
+                disabled={disabled}
+                onClick={() => set("portal_font_choice", f.value)}
+                className={cn(
+                  "rounded-lg border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                  draft.portal_font_choice === f.value ? "border-primary bg-primary/5" : "border-line hover:bg-line-soft",
+                )}
+              >
+                <div className="text-[13px] font-medium text-ink">{f.label}</div>
+                <div className="mt-0.5 text-[16px] text-ink-soft" style={{ fontFamily: FONT_CSS_FAMILY[f.value] }}>
+                  The quick brown fox
+                </div>
+                {f.value === "custom" && !hasCustomFont && (
+                  <div className="mt-0.5 text-[10.5px] text-ink-faint">Upload a font file below to use this</div>
+                )}
+              </button>
+            );
+          })}
         </div>
-        {draft.portal_font_choice === "custom" && (
-          <div className="mt-3">
-            <AssetSlot slot="custom_font" label="Your own font (.ttf, .otf, .woff, .woff2)" previewUrl={branding.portal_custom_font_url} accept=".ttf,.otf,.woff,.woff2" />
-          </div>
+      </div>
+
+      {/* Always visible, regardless of which tile is selected — uploading
+       * here both sets the font file AND switches the picker to "Your
+       * own font" automatically, so there's no separate hidden step. */}
+      <div className="rounded-lg border border-line-soft bg-bg-soft p-3">
+        <AssetSlot
+          slot="custom_font"
+          label="Upload a new font family (.ttf, .otf, .woff, .woff2)"
+          previewUrl={null}
+          accept=".ttf,.otf,.woff,.woff2"
+          onUploaded={() => set("portal_font_choice", "custom")}
+        />
+        {hasCustomFont && (
+          <p className="mt-2 text-[11.5px] text-ink-soft" style={{ fontFamily: FONT_CSS_FAMILY.custom }}>
+            Uploaded — preview: The quick brown fox jumps over the lazy dog
+          </p>
         )}
       </div>
 
@@ -325,6 +369,7 @@ function FontSizeTab({ branding, draft, set }: TabProps) {
             value={draft.portal_text_size_admin ?? 14}
             onChange={(e) => set("portal_text_size_admin", Number(e.target.value))}
             className="h-9 w-full rounded-md border border-line bg-surface px-2.5 text-[13px]"
+            style={{ fontFamily: FONT_CSS_FAMILY[draft.portal_font_choice ?? "inter"] }}
           >
             {[12, 13, 14, 15, 16, 18, 20].map((px) => <option key={px} value={px}>{px}px</option>)}
           </select>
@@ -334,216 +379,21 @@ function FontSizeTab({ branding, draft, set }: TabProps) {
             value={draft.portal_text_size_learner ?? 15}
             onChange={(e) => set("portal_text_size_learner", Number(e.target.value))}
             className="h-9 w-full rounded-md border border-line bg-surface px-2.5 text-[13px]"
+            style={{ fontFamily: FONT_CSS_FAMILY[draft.portal_font_choice ?? "inter"] }}
           >
             {[12, 13, 14, 15, 16, 18, 20].map((px) => <option key={px} value={px}>{px}px</option>)}
           </select>
         </Field>
       </div>
-    </div>
-  );
-}
 
-function MenuFooterTab({ draft, set }: { draft: Draft; set: <K extends keyof Draft>(key: K, value: Draft[K]) => void }) {
-  return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <Label className="mb-1.5 block text-[11.5px] text-ink-soft">Menu and footer show</Label>
-        <RadioRow
-          value={draft.portal_menu_footer_display ?? "logo"}
-          onChange={(v) => set("portal_menu_footer_display", v)}
-          options={[{ value: "logo", label: "The logo" }, { value: "text", label: "The organisation's name" }]}
-        />
-      </div>
-
-      {draft.portal_menu_footer_display === "logo" && (
-        <div>
-          <Label className="mb-1 block text-[11.5px] text-ink-soft">Logo size — {draft.portal_menu_logo_size ?? 100}%</Label>
-          <input
-            type="range" min={0} max={200} step={5}
-            value={draft.portal_menu_logo_size ?? 100}
-            onChange={(e) => set("portal_menu_logo_size", Number(e.target.value))}
-            className="w-full"
-          />
-        </div>
-      )}
-
-      <ToggleRow
-        label="Show a copyright line in the footer"
-        checked={draft.portal_footer_copyright_enabled ?? true}
-        onChange={(v) => set("portal_footer_copyright_enabled", v)}
-      />
-      {draft.portal_footer_copyright_enabled && (
-        <Field label="Copyright text" hint={'Use "{year}" to insert the current year — e.g. "© {year} — all rights reserved."'}>
-          <Input value={draft.portal_footer_copyright_text ?? ""} onChange={(e) => set("portal_footer_copyright_text", e.target.value)} maxLength={300} />
-        </Field>
-      )}
-    </div>
-  );
-}
-
-function SignInTab({ branding, draft, set }: TabProps) {
-  return (
-    <div className="flex flex-col gap-4">
-      <Field label="Heading">
-        <Input value={draft.portal_sign_in_heading ?? ""} onChange={(e) => set("portal_sign_in_heading", e.target.value)} maxLength={200} placeholder="Welcome back" />
-      </Field>
-      <Field label="Subtext">
-        <Input value={draft.portal_sign_in_subtext ?? ""} onChange={(e) => set("portal_sign_in_subtext", e.target.value)} maxLength={500} placeholder="Sign in to continue learning" />
-      </Field>
-      <Field label="Banner headline">
-        <Input value={draft.portal_sign_in_banner_headline ?? ""} onChange={(e) => set("portal_sign_in_banner_headline", e.target.value)} maxLength={200} />
-      </Field>
-      <Field label="Banner message">
-        <Textarea value={draft.portal_sign_in_banner_message ?? ""} onChange={(e) => set("portal_sign_in_banner_message", e.target.value)} maxLength={500} rows={3} />
-      </Field>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <AssetSlot slot="sign_in_banner" label="Banner image (computer)" previewUrl={branding.portal_sign_in_banner_image_url} accept="image/png,image/jpeg,image/webp" />
-        <AssetSlot slot="sign_in_banner_phone" label="Banner image (phone)" previewUrl={branding.portal_sign_in_banner_image_phone_url} accept="image/png,image/jpeg,image/webp" />
-      </div>
-    </div>
-  );
-}
-
-function RegistrationTab({ branding, draft, set }: TabProps) {
-  const same = draft.portal_registration_same_as_sign_in ?? true;
-  return (
-    <div className="flex flex-col gap-4">
-      <ToggleRow
-        label="Same as the sign-in page"
-        desc="Reuse the sign-in page's heading, subtext and banner on registration too."
-        checked={same}
-        onChange={(v) => set("portal_registration_same_as_sign_in", v)}
-      />
-      {!same && (
-        <>
-          <Field label="Heading">
-            <Input value={draft.portal_registration_heading ?? ""} onChange={(e) => set("portal_registration_heading", e.target.value)} maxLength={200} />
-          </Field>
-          <Field label="Subtext">
-            <Input value={draft.portal_registration_subtext ?? ""} onChange={(e) => set("portal_registration_subtext", e.target.value)} maxLength={500} />
-          </Field>
-          <Field label="Banner headline">
-            <Input value={draft.portal_registration_banner_headline ?? ""} onChange={(e) => set("portal_registration_banner_headline", e.target.value)} maxLength={200} />
-          </Field>
-          <Field label="Banner message">
-            <Textarea value={draft.portal_registration_banner_message ?? ""} onChange={(e) => set("portal_registration_banner_message", e.target.value)} maxLength={500} rows={3} />
-          </Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <AssetSlot slot="registration_banner" label="Banner image (computer)" previewUrl={branding.portal_registration_banner_image_url} accept="image/png,image/jpeg,image/webp" />
-            <AssetSlot slot="registration_banner_phone" label="Banner image (phone)" previewUrl={branding.portal_registration_banner_image_phone_url} accept="image/png,image/jpeg,image/webp" />
-          </div>
-        </>
-      )}
-      {same && (
-        <p className="rounded-md border border-line-soft bg-bg-soft px-3 py-2.5 text-[12px] text-ink-faint">
-          Showing: "{branding.portal_sign_in_heading || "Welcome back"}" — turn this off to set registration-page text of its own.
+      <div
+        className="rounded-lg border border-line-soft bg-bg-soft p-4"
+        style={{ fontFamily: FONT_CSS_FAMILY[draft.portal_font_choice ?? "inter"] }}
+      >
+        <p className="mb-1 text-[11px] uppercase tracking-wide text-ink-faint">Live preview</p>
+        <p style={{ fontSize: draft.portal_text_size_learner ?? 15 }} className="text-ink">
+          This is how body text looks to your learners in {PORTAL_FONT_CHOICES.find((f) => f.value === (draft.portal_font_choice ?? "inter"))?.label}.
         </p>
-      )}
-    </div>
-  );
-}
-
-function LogoBannerLayoutTab({ draft, set }: { draft: Draft; set: <K extends keyof Draft>(key: K, value: Draft[K]) => void }) {
-  return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <Label className="mb-1.5 block text-[11.5px] text-ink-soft">Banner panel position</Label>
-        <div className="flex gap-3">
-          {(["left", "right"] as const).map((pos) => (
-            <button
-              key={pos}
-              type="button"
-              onClick={() => set("portal_banner_panel_position", pos)}
-              className={cn(
-                "flex h-16 w-28 overflow-hidden rounded-lg border-2 transition-colors",
-                draft.portal_banner_panel_position === pos ? "border-primary" : "border-line-soft",
-              )}
-            >
-              {pos === "left" ? (
-                <>
-                  <span className="h-full w-1/2 bg-ink/80" /><span className="h-full w-1/2 bg-surface" />
-                </>
-              ) : (
-                <>
-                  <span className="h-full w-1/2 bg-surface" /><span className="h-full w-1/2 bg-ink/80" />
-                </>
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
-      <ToggleRow
-        label="Show the banner on the registration page"
-        desc="Turn off to show a plain registration form with no side banner."
-        checked={draft.portal_show_banner_on_registration ?? true}
-        onChange={(v) => set("portal_show_banner_on_registration", v)}
-      />
-    </div>
-  );
-}
-
-function PatternTab({ draft, set }: { draft: Draft; set: <K extends keyof Draft>(key: K, value: Draft[K]) => void }) {
-  const style = draft.portal_pattern_style ?? "large_single";
-  return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <Label className="mb-2 block text-[11.5px] text-ink-soft">Pattern</Label>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-          {PORTAL_PATTERN_CHOICES.map((p) => (
-            <button
-              key={p.value}
-              type="button"
-              onClick={() => set("portal_pattern_choice", p.value)}
-              className={cn(
-                "flex flex-col items-center gap-1 rounded-lg border p-2.5 transition-colors",
-                draft.portal_pattern_choice === p.value ? "border-primary bg-primary/5" : "border-line hover:bg-line-soft",
-              )}
-            >
-              <Sparkles size={16} className="text-ink-faint" />
-              <span className="text-[11px] text-ink-soft">{p.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <Label className="mb-1.5 block text-[11.5px] text-ink-soft">Style</Label>
-        <RadioRow
-          value={style}
-          onChange={(v) => set("portal_pattern_style", v)}
-          options={[
-            { value: "large_single", label: "One large picture" },
-            { value: "small_repeated", label: "Small, repeated" },
-            { value: "words", label: "Made of your own words" },
-          ]}
-        />
-      </div>
-
-      <div>
-        <Label className="mb-1.5 block text-[11.5px] text-ink-soft">Movement</Label>
-        <RadioRow
-          value={draft.portal_pattern_movement ?? "still"}
-          onChange={(v) => set("portal_pattern_movement", v)}
-          options={[
-            { value: "still", label: "Still" },
-            { value: "twinkle", label: "Twinkle" },
-            { value: "moving", label: "Moving" },
-          ]}
-        />
-      </div>
-
-      {style === "words" && (
-        <Field label="Your words" hint="Comma-separated — e.g. Learn, Grow, Achieve, Excel">
-          <Textarea value={draft.portal_pattern_words ?? ""} onChange={(e) => set("portal_pattern_words", e.target.value)} maxLength={2000} rows={2} />
-        </Field>
-      )}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Text around the wheels">
-          <Input value={draft.portal_pattern_text_around_wheels ?? ""} onChange={(e) => set("portal_pattern_text_around_wheels", e.target.value)} maxLength={100} />
-        </Field>
-        <Field label="In the middle of the wheels">
-          <Input value={draft.portal_pattern_text_middle_of_wheels ?? ""} onChange={(e) => set("portal_pattern_text_middle_of_wheels", e.target.value)} maxLength={100} />
-        </Field>
       </div>
     </div>
   );
