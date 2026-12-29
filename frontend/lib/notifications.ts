@@ -147,6 +147,14 @@ export interface WhatsAppLogEntry {
   detail: string; created_at: string;
 }
 
+/** Paginated envelope for the WhatsApp log page — same shape as the
+ * Email log and Audit Log pages' own. */
+export interface WhatsAppLogPage {
+  items: WhatsAppLogEntry[];
+  total: number; page: number; page_size: number;
+  sent_count: number; failed_count: number; skipped_count: number;
+}
+
 export interface BroadcastTarget {
   scope: BroadcastScope;
   team_id?: string | null;

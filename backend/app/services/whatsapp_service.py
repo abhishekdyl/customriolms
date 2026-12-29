@@ -1,9 +1,10 @@
 import logging
 import re
 import uuid
+from datetime import datetime
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.phone import whatsapp_recipient
@@ -97,6 +98,67 @@ async def list_log(db: AsyncSession, org_id: uuid.UUID, limit: int = 50) -> list
         select(WhatsAppLog).where(WhatsAppLog.org_id == org_id).order_by(WhatsAppLog.created_at.desc()).limit(limit)
     )).scalars().all()
     return list(rows)
+
+
+# ---------- WhatsApp log pagination/search/date-filter/export/bulk-delete —
+# mirrors audit_log_service.py / notification_service.py's Email-log block
+# exactly, so the WhatsApp log page can share the same UI shape. ----------
+WHATSAPP_LOG_PAGE_SIZES = (10, 50, 100, 500)
+WHATSAPP_LOG_EXPORT_LIMIT = 10_000
+
+
+def _whatsapp_log_filtered_stmt(
+    org_id: uuid.UUID, *, status: str | None, search: str | None,
+    date_from: datetime | None, date_to: datetime | None,
+):
+    stmt = select(WhatsAppLog).where(WhatsAppLog.org_id == org_id)
+    if status:
+        stmt = stmt.where(WhatsAppLog.status == status)
+    if search:
+        like = f"%{search}%"
+        stmt = stmt.where(or_(WhatsAppLog.to_phone.ilike(like), WhatsAppLog.kind.ilike(like)))
+    if date_from:
+        stmt = stmt.where(WhatsAppLog.created_at >= date_from)
+    if date_to:
+        stmt = stmt.where(WhatsAppLog.created_at <= date_to)
+    return stmt
+
+
+async def list_whatsapp_log_page(
+    db: AsyncSession, org_id: uuid.UUID, *, page: int, page_size: int,
+    status: str | None = None, search: str | None = None,
+    date_from: datetime | None = None, date_to: datetime | None = None,
+) -> tuple[list[WhatsAppLog], int, int, int, int]:
+    if page_size not in WHATSAPP_LOG_PAGE_SIZES:
+        page_size = WHATSAPP_LOG_PAGE_SIZES[0]
+    base = _whatsapp_log_filtered_stmt(org_id, status=status, search=search, date_from=date_from, date_to=date_to)
+    total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
+    rows = (await db.execute(
+        base.order_by(WhatsAppLog.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
+    )).scalars().all()
+    # Per-status counts for the summary line — same filters, ignoring status itself.
+    counts_subq = _whatsapp_log_filtered_stmt(org_id, status=None, search=search, date_from=date_from, date_to=date_to).subquery()
+    counts = dict((await db.execute(
+        select(counts_subq.c.status, func.count()).group_by(counts_subq.c.status)
+    )).all())
+    return list(rows), total, counts.get("sent", 0), counts.get("failed", 0), counts.get("skipped", 0)
+
+
+async def list_whatsapp_log_for_export(
+    db: AsyncSession, org_id: uuid.UUID, *, status: str | None = None, search: str | None = None,
+    date_from: datetime | None = None, date_to: datetime | None = None,
+) -> list[WhatsAppLog]:
+    stmt = _whatsapp_log_filtered_stmt(org_id, status=status, search=search, date_from=date_from, date_to=date_to)
+    rows = (await db.execute(stmt.order_by(WhatsAppLog.created_at.desc()).limit(WHATSAPP_LOG_EXPORT_LIMIT))).scalars().all()
+    return list(rows)
+
+
+async def bulk_delete_whatsapp_log(db: AsyncSession, org_id: uuid.UUID, ids: list[uuid.UUID]) -> int:
+    result = await db.execute(
+        delete(WhatsAppLog).where(WhatsAppLog.org_id == org_id, WhatsAppLog.id.in_(ids))
+    )
+    await db.commit()
+    return result.rowcount or 0
 
 
 # ---------- SendZen HTTP call ----------

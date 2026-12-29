@@ -6,6 +6,7 @@ import {
   useSaveWhatsAppSettings, useSaveWhatsAppTemplate, useTestWhatsApp, useWhatsAppSettings, useWhatsAppTemplates,
 } from "@/lib/hooks/use-notifications";
 import { whatsappKindLabel, type WhatsAppKind } from "@/lib/notifications";
+import { Field } from "@/components/shell/form-field";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
 import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 
@@ -55,96 +56,102 @@ export function WhatsAppTab() {
   const sendTest = () => { setResult(null); test.mutate(undefined, { onSuccess: (r) => setResult(r) }); };
 
   return (
-    <div className="max-w-[640px]">
-      <div className="mb-5 flex items-start gap-3 rounded-md border-l-[3px] border-primary bg-primary-soft px-4 py-3.5">
-        <MessageCircle size={16} className="mt-0.5 shrink-0 text-primary" />
-        <div className="text-[13px] text-ink">{str("notifications.whatsapp_desc")}</div>
-      </div>
-
-      <div className="mb-4 flex items-center justify-between rounded-[10px] border border-line bg-surface p-4">
-        <div>
-          <div className="text-[13.5px] font-medium text-ink">{str("notifications.whatsapp_enable_label")}</div>
-          <div className="text-[11.5px] text-ink-faint">{str("notifications.whatsapp_enable_desc")}</div>
-        </div>
-        <Switch checked={f.enabled} onCheckedChange={(v) => setF({ ...f, enabled: v })} />
-      </div>
-
-      <div className="mb-5 rounded-[10px] border border-line bg-surface p-5">
-        <p className="mb-3 text-[12.5px] font-medium text-ink">{str("notifications.whatsapp_credentials_heading")}</p>
-        <div className="mb-4 grid grid-cols-1 gap-4">
-          <div>
-            <div className={label}>{str("notifications.whatsapp_api_key_label")}</div>
-            <input
-              className={input} type="password" value={f.api_key} onChange={(e) => setF({ ...f, api_key: e.target.value })}
-              placeholder={settings?.has_api_key ? "•••••••• (saved)" : "Your SendZen API key"}
-            />
-          </div>
-          <div>
-            <div className={label}>{str("notifications.whatsapp_number_label")}</div>
-            <input className={input} value={f.from_number} onChange={(e) => setF({ ...f, from_number: e.target.value })} placeholder="919876543210" />
-          </div>
+    <div className="grid max-w-[1040px] gap-6 lg:grid-cols-2">
+      <div>
+        <div className="mb-5 flex items-start gap-3 rounded-md border-l-[3px] border-primary bg-primary-soft px-4 py-3.5">
+          <MessageCircle size={16} className="mt-0.5 shrink-0 text-primary" />
+          <div className="text-[13px] text-ink">{str("notifications.whatsapp_desc")}</div>
         </div>
 
-        {result?.ok && (
-          <div className="mb-3 flex items-center gap-2 rounded-lg bg-success-soft px-3 py-2.5">
-            <CheckCircle2 size={14} className="text-success" /><span className="text-[12.5px] text-ink">{result.detail}</span>
+        <div className="mb-4 flex items-center justify-between rounded-[10px] border border-line bg-surface p-4">
+          <div>
+            <div className="text-[13.5px] font-medium text-ink">{str("notifications.whatsapp_enable_label")}</div>
+            <div className="text-[11.5px] text-ink-faint">{str("notifications.whatsapp_enable_desc")}</div>
+          </div>
+          <Switch checked={f.enabled} onCheckedChange={(v) => setF({ ...f, enabled: v })} />
+        </div>
+
+        {f.enabled && (
+          <div className="rounded-[10px] border border-line bg-surface p-5">
+            <div className={`${label} mb-2 font-medium text-ink`}>{str("notifications.whatsapp_credentials_heading")}</div>
+            <div className="grid grid-cols-1 gap-4">
+              <Field label={str("notifications.whatsapp_api_key_label")}>
+                <input
+                  className={input} type="password" value={f.api_key} onChange={(e) => setF({ ...f, api_key: e.target.value })}
+                  placeholder={settings?.has_api_key ? "•••••••• (saved)" : "Your SendZen API key"}
+                />
+              </Field>
+              <Field label={str("notifications.whatsapp_number_label")}>
+                <input className={input} value={f.from_number} onChange={(e) => setF({ ...f, from_number: e.target.value })} placeholder="919876543210" />
+              </Field>
+            </div>
           </div>
         )}
-        {result && !result.ok && (
-          <div className="mb-3 flex items-center gap-2 rounded-lg bg-danger-soft px-3 py-2.5">
-            <AlertCircle size={14} className="text-danger" /><span className="text-[12.5px] text-ink">{result.detail}</span>
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={doSave} disabled={save.isPending} className="rounded-md bg-primary px-4 py-2 text-[12.5px] font-medium text-white disabled:opacity-60">
-            {str("notifications.whatsapp_save_button")}
-          </button>
-          <button type="button" onClick={sendTest} disabled={test.isPending || save.isPending} className="flex items-center gap-1.5 rounded-md border border-line px-4 py-2 disabled:opacity-60">
-            {test.isPending ? <Loader2 size={13} className="animate-spin text-ink-soft" /> : <Send size={13} className="text-ink-soft" />}
-            <span className="text-[12.5px] font-medium text-ink-soft">{test.isPending ? str("notifications.whatsapp_sending") : str("notifications.whatsapp_send_test_button")}</span>
-          </button>
-          {saved && <span className="text-[12px] text-success">Saved</span>}
-          {save.isError && <span className="text-[12px] text-danger">{str("notifications.smtp_save_error")}</span>}
-        </div>
       </div>
 
-      <div className="rounded-[10px] border border-line bg-surface p-5">
-        <p className="mb-1 text-[12.5px] font-medium text-ink">{str("notifications.whatsapp_templates_heading")}</p>
-        <p className="mb-4 text-[11.5px] text-ink-faint">{str("notifications.whatsapp_templates_desc")}</p>
-        <div className="flex flex-col gap-3">
-          {(["certificate_earned", "course_launch", "webinar_scheduled"] as WhatsAppKind[]).map((kind) => {
-            const draft = templateDrafts[kind] ?? { template_name: "", lang_code: "en_US" };
-            const original = templates?.find((t) => t.kind === kind);
-            const dirty = !original || original.template_name !== draft.template_name || original.lang_code !== draft.lang_code;
-            return (
-              <div key={kind} className="grid grid-cols-[1fr_120px_auto] items-end gap-2 border-t border-line-soft pt-3 first:border-t-0 first:pt-0">
-                <div>
-                  <div className={label}>{str("notifications.whatsapp_template_name_suffix", { kind: whatsappKindLabel[kind] })}</div>
-                  <input
-                    className={input} value={draft.template_name}
-                    onChange={(e) => setTemplateDrafts((d) => ({ ...d, [kind]: { ...draft, template_name: e.target.value } }))}
-                    placeholder="e.g. certificate_earned_v1"
-                  />
+      <div>
+        <div className="rounded-[10px] border border-line bg-surface p-5">
+          <div className={`${label} mb-3 font-medium text-ink`}>{str("notifications.whatsapp_save_test_heading")}</div>
+
+          {result?.ok && (
+            <div className="mb-3 flex items-center gap-2 rounded-lg bg-success-soft px-3 py-2.5">
+              <CheckCircle2 size={14} className="text-success" /><span className="text-[12.5px] text-ink">{result.detail}</span>
+            </div>
+          )}
+          {result && !result.ok && (
+            <div className="mb-3 flex items-center gap-2 rounded-lg bg-danger-soft px-3 py-2.5">
+              <AlertCircle size={14} className="text-danger" /><span className="text-[12.5px] text-ink">{result.detail}</span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={doSave} disabled={save.isPending} className="rounded-md bg-primary px-4 py-2 text-[12.5px] font-medium text-white disabled:opacity-60">
+              {str("notifications.whatsapp_save_button")}
+            </button>
+            <button type="button" onClick={sendTest} disabled={test.isPending || save.isPending} className="flex items-center gap-1.5 rounded-md border border-line px-4 py-2 disabled:opacity-60">
+              {test.isPending ? <Loader2 size={13} className="animate-spin text-ink-soft" /> : <Send size={13} className="text-ink-soft" />}
+              <span className="text-[12.5px] font-medium text-ink-soft">{test.isPending ? str("notifications.whatsapp_sending") : str("notifications.whatsapp_send_test_button")}</span>
+            </button>
+            {saved && <span className="text-[12px] text-success">{str("notifications.smtp_saved")}</span>}
+            {save.isError && <span className="text-[12px] text-danger">{str("notifications.smtp_save_error")}</span>}
+          </div>
+        </div>
+
+        <div className="mt-5 rounded-[10px] border border-line bg-surface p-5">
+          <p className="mb-1 text-[12.5px] font-medium text-ink">{str("notifications.whatsapp_templates_heading")}</p>
+          <p className="mb-4 text-[11.5px] text-ink-faint">{str("notifications.whatsapp_templates_desc")}</p>
+          <div className="flex flex-col gap-3">
+            {(["certificate_earned", "course_launch", "webinar_scheduled"] as WhatsAppKind[]).map((kind) => {
+              const draft = templateDrafts[kind] ?? { template_name: "", lang_code: "en_US" };
+              const original = templates?.find((t) => t.kind === kind);
+              const dirty = !original || original.template_name !== draft.template_name || original.lang_code !== draft.lang_code;
+              return (
+                <div key={kind} className="grid grid-cols-[1fr_90px_auto] items-end gap-2 border-t border-line-soft pt-3 first:border-t-0 first:pt-0">
+                  <Field label={str("notifications.whatsapp_template_name_suffix", { kind: whatsappKindLabel[kind] })}>
+                    <input
+                      className={input} value={draft.template_name}
+                      onChange={(e) => setTemplateDrafts((d) => ({ ...d, [kind]: { ...draft, template_name: e.target.value } }))}
+                      placeholder="e.g. certificate_earned_v1"
+                    />
+                  </Field>
+                  <Field label={str("notifications.whatsapp_language_label")}>
+                    <input
+                      className={input} value={draft.lang_code}
+                      onChange={(e) => setTemplateDrafts((d) => ({ ...d, [kind]: { ...draft, lang_code: e.target.value } }))}
+                      placeholder="en_US"
+                    />
+                  </Field>
+                  <button
+                    type="button" disabled={!dirty || saveTemplate.isPending}
+                    onClick={() => saveTemplate.mutate({ kind, ...draft })}
+                    className="h-[34px] rounded-md border border-line px-3 text-[12px] font-medium text-ink-soft disabled:opacity-50"
+                  >
+                    {str("notifications.whatsapp_save_template_button")}
+                  </button>
                 </div>
-                <div>
-                  <div className={label}>{str("notifications.whatsapp_language_label")}</div>
-                  <input
-                    className={input} value={draft.lang_code}
-                    onChange={(e) => setTemplateDrafts((d) => ({ ...d, [kind]: { ...draft, lang_code: e.target.value } }))}
-                    placeholder="en_US"
-                  />
-                </div>
-                <button
-                  type="button" disabled={!dirty || saveTemplate.isPending}
-                  onClick={() => saveTemplate.mutate({ kind, ...draft })}
-                  className="h-[34px] rounded-md border border-line px-3 text-[12px] font-medium text-ink-soft disabled:opacity-50"
-                >
-                  {str("notifications.whatsapp_save_template_button")}
-                </button>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>

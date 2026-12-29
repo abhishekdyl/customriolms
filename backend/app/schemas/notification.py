@@ -309,6 +309,26 @@ class WhatsAppLogOut(BaseModel):
         from_attributes = True
 
 
+# Paginated envelope for the WhatsApp log page — same shape as the Email
+# log and Audit Log pages' own.
+class WhatsAppLogPage(BaseModel):
+    items: list[WhatsAppLogOut]
+    total: int
+    page: int
+    page_size: int
+    sent_count: int
+    failed_count: int
+    skipped_count: int
+
+
+class WhatsAppLogBulkDeleteRequest(BaseModel):
+    ids: list[uuid.UUID] = Field(min_length=1)
+
+
+class WhatsAppLogBulkDeleteResponse(BaseModel):
+    deleted_count: int
+
+
 class BroadcastTargetIn(BaseModel):
     """Who a Course Launch / Webinar WhatsApp notification goes to —
     shared shape for both POST .../notify-whatsapp endpoints."""

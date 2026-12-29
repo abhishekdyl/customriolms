@@ -13,7 +13,8 @@ from app.schemas.notification import (
     EmailLogBulkDeleteRequest, EmailLogBulkDeleteResponse, EmailLogOut, EmailLogPage,
     LookSettingsIn, LookSettingsOut, RuleIn, RuleOut, SmtpIn, SmtpOut, SmtpStatusOut, SmtpTestIn, SmtpTestResult,
     TemplateIn, TemplateOut, TemplatePreviewIn, TemplatePreviewOut,
-    WhatsAppLogOut, WhatsAppSettingsIn, WhatsAppSettingsOut, WhatsAppTemplateIn, WhatsAppTemplateOut, WhatsAppTestResult,
+    WhatsAppLogBulkDeleteRequest, WhatsAppLogBulkDeleteResponse, WhatsAppLogOut, WhatsAppLogPage,
+    WhatsAppSettingsIn, WhatsAppSettingsOut, WhatsAppTemplateIn, WhatsAppTemplateOut, WhatsAppTestResult,
 )
 from app.services import notification_service as svc
 from app.services import whatsapp_service as wa_svc
@@ -230,9 +231,38 @@ async def save_whatsapp_template(body: WhatsAppTemplateIn, db: AsyncSession = De
     return await wa_svc.save_template(db, user.org_id, body)
 
 
-@router.get("/whatsapp/log", response_model=list[WhatsAppLogOut])
-async def get_whatsapp_log(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+@router.get("/whatsapp/log", response_model=WhatsAppLogPage)
+async def get_whatsapp_log(
+    status: str | None = None, search: str | None = None,
+    date_from: datetime | None = None, date_to: datetime | None = None,
+    page: int = 1, page_size: int = 10,
+    db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user),
+):
     """Who got WhatsApp'd what, and when — this org's own send history
     (certificates, Course Launch / Webinar broadcasts, test sends),
-    newest first."""
-    return await wa_svc.list_log(db, user.org_id)
+    newest first, paginated, with the same Search/Status/From/To filters
+    as the Email log page."""
+    rows, total, sent_count, failed_count, skipped_count = await wa_svc.list_whatsapp_log_page(
+        db, user.org_id, page=page, page_size=page_size, status=status, search=search,
+        date_from=date_from, date_to=date_to,
+    )
+    return WhatsAppLogPage(
+        items=rows, total=total, page=page,
+        page_size=page_size if page_size in wa_svc.WHATSAPP_LOG_PAGE_SIZES else wa_svc.WHATSAPP_LOG_PAGE_SIZES[0],
+        sent_count=sent_count, failed_count=failed_count, skipped_count=skipped_count,
+    )
+
+
+@router.get("/whatsapp/log/export", response_model=list[WhatsAppLogOut])
+async def export_whatsapp_log(
+    status: str | None = None, search: str | None = None,
+    date_from: datetime | None = None, date_to: datetime | None = None,
+    db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user),
+):
+    return await wa_svc.list_whatsapp_log_for_export(db, user.org_id, status=status, search=search, date_from=date_from, date_to=date_to)
+
+
+@router.post("/whatsapp/log/bulk-delete", response_model=WhatsAppLogBulkDeleteResponse)
+async def bulk_delete_whatsapp_log(body: WhatsAppLogBulkDeleteRequest, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    deleted_count = await wa_svc.bulk_delete_whatsapp_log(db, user.org_id, body.ids)
+    return WhatsAppLogBulkDeleteResponse(deleted_count=deleted_count)

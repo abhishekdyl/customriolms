@@ -4,7 +4,7 @@ import { api } from "@/lib/api-client";
 import type {
   BroadcastPreview, BroadcastResult, BroadcastTarget, EmailLogEntry, EmailLogPage, EmailLook, LookSettings,
   NotifTemplate, ReminderRule, SmtpSettings, SmtpStatus, TemplateCategory,
-  WhatsAppLogEntry, WhatsAppSettings, WhatsAppTemplate,
+  WhatsAppLogEntry, WhatsAppLogPage, WhatsAppSettings, WhatsAppTemplate,
 } from "@/lib/notifications";
 
 const base = "/api/v1/notifications";
@@ -187,8 +187,36 @@ export function useSaveWhatsAppTemplate() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notif-whatsapp-templates"] }),
   });
 }
-export function useWhatsAppLog() {
-  return useQuery({ queryKey: ["notif-whatsapp-log"], queryFn: () => api.get<WhatsAppLogEntry[]>(`${base}/whatsapp/log`) });
+export interface WhatsAppLogFilters {
+  status?: string; search?: string; date_from?: string; date_to?: string; page?: number; page_size?: number;
+}
+function buildWhatsAppLogQuery(f: WhatsAppLogFilters): string {
+  const params = new URLSearchParams();
+  if (f.status) params.set("status", f.status);
+  if (f.search) params.set("search", f.search);
+  if (f.date_from) params.set("date_from", f.date_from);
+  if (f.date_to) params.set("date_to", f.date_to);
+  if (f.page) params.set("page", String(f.page));
+  if (f.page_size) params.set("page_size", String(f.page_size));
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+export function useWhatsAppLog(filters: WhatsAppLogFilters) {
+  return useQuery({
+    queryKey: ["notif-whatsapp-log", filters],
+    queryFn: () => api.get<WhatsAppLogPage>(`${base}/whatsapp/log${buildWhatsAppLogQuery(filters)}`),
+    placeholderData: (previous) => previous,
+  });
+}
+export async function fetchWhatsAppLogForExport(filters: Omit<WhatsAppLogFilters, "page" | "page_size">): Promise<WhatsAppLogEntry[]> {
+  return api.get<WhatsAppLogEntry[]>(`${base}/whatsapp/log/export${buildWhatsAppLogQuery(filters)}`);
+}
+export function useBulkDeleteWhatsAppLog() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => api.post<{ deleted_count: number }>(`${base}/whatsapp/log/bulk-delete`, { ids }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["notif-whatsapp-log"] }),
+  });
 }
 
 // ----- WhatsApp broadcast (Course Launch / Webinar "Notify via WhatsApp") -----
