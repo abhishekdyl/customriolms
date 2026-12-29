@@ -1,7 +1,7 @@
 "use client";
 import { use } from "react";
 import { LanguageCustomisationCard } from "@/components/shell/settings/cards";
-import { SettingsBreadcrumb } from "@/components/shell/settings/breadcrumb";
+import { OrgSettingsTabs } from "@/components/shell/settings/org-settings-tabs";
 
 // The "Language" submenu item the user asked for — the Language
 // Customisation editor on its own dedicated page, out of the General
@@ -10,7 +10,7 @@ export default function SettingsLanguagePage({ params }: { params: Promise<{ org
   const { org: orgSlug } = use(params);
   return (
     <div className="max-w-[760px] overflow-auto p-5 md:p-8">
-      <SettingsBreadcrumb org={orgSlug} subLabelKey="nav.settings_language" />
+      <OrgSettingsTabs org={orgSlug} />
       <LanguageCustomisationCard />
     </div>
   );

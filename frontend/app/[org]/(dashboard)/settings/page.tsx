@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useMyOrg, useUpdateMyOrg, useUploadOrgLogo, useDeleteOrgLogo } from "@/lib/hooks/use-orgs";
+import { OrgSettingsTabs } from "@/components/shell/settings/org-settings-tabs";
 import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
 import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import { ApiError } from "@/lib/api-client";
@@ -63,7 +64,8 @@ type Draft = {
 // /settings/*, reached via the sidebar's WordPress-admin-style submenu
 // under "Org Settings" (see components/shell/sidebar.tsx) — see that
 // file's comment for why this was split out.
-export default function OrgSettingsPage() {
+export default function OrgSettingsPage({ params }: { params: Promise<{ org: string }> }) {
+  const { org: orgSlug } = use(params);
   const str = useStr();
   const pageTitle = useUIString("nav.org_settings");
   const { data: org, isLoading } = useMyOrg();
@@ -122,6 +124,7 @@ export default function OrgSettingsPage() {
 
   return (
     <div className="max-w-[640px] overflow-auto p-5 md:p-8">
+      <OrgSettingsTabs org={orgSlug} />
       <h1 className="mb-6 font-head text-xl text-ink">{pageTitle}</h1>
 
       {/* Plan / seats banner */}

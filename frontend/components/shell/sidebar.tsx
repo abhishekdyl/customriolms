@@ -23,6 +23,7 @@ type NavItem = { href: string; label: string; icon: typeof Users; capability?: s
 // gateway/Live Classes/Language/Danger zone each got their own
 // /settings/* route; see app/[org]/(dashboard)/settings/*).
 const SETTINGS_SUBMENU: NavSubItem[] = [
+  { href: "/settings/branding", label: "Branding" },
   { href: "/settings", label: "General" },
   { href: "/settings/billing", label: "Billing" },
   { href: "/settings/payment-gateway", label: "Payment Gateway" },
@@ -131,6 +132,7 @@ const NAV_LABEL_KEYS: Record<string, string> = {
 // own labels (keyed by label text, same reasoning: no href collision risk
 // since these are the only sub-items in this sidebar today).
 const SETTINGS_SUBMENU_LABEL_KEYS: Record<string, string> = {
+  "Branding": "nav.settings_branding",
   "General": "nav.settings_general",
   "Billing": "nav.settings_billing",
   "Payment Gateway": "nav.settings_payment_gateway",
