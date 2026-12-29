@@ -214,6 +214,53 @@ function TemplatesList() {
   );
 }
 
+/** A tiny visual mockup of what each layout style actually looks like —
+ * a few divs standing in for the logo bar / card / lines of an email, in
+ * the org's own brand color, so the picker isn't just four text labels. */
+function LookThumbnail({ look, color }: { look: EmailLook; color: string }) {
+  const lines = (
+    <div className="flex flex-col gap-[3px]">
+      <div className="h-[3px] w-[70%] rounded-full bg-ink-faint/30" />
+      <div className="h-[3px] w-[85%] rounded-full bg-ink-faint/30" />
+      <div className="h-[3px] w-[55%] rounded-full bg-ink-faint/30" />
+    </div>
+  );
+
+  if (look === "banner") {
+    return (
+      <div className="h-[72px] overflow-hidden rounded-[7px] border border-line-soft bg-paper">
+        <div className="h-[18px] w-full" style={{ background: color }} />
+        <div className="flex h-[calc(100%-18px)] flex-col justify-center gap-1.5 bg-white px-2.5">{lines}</div>
+      </div>
+    );
+  }
+  if (look === "card") {
+    return (
+      <div className="flex h-[72px] items-center justify-center rounded-[7px] border border-line-soft bg-paper p-2">
+        <div className="flex h-full w-full flex-col justify-center gap-1.5 rounded-[5px] bg-white px-2.5 shadow-sm">
+          <div className="h-[6px] w-[6px] rounded-full" style={{ background: color }} />
+          {lines}
+        </div>
+      </div>
+    );
+  }
+  if (look === "line") {
+    return (
+      <div className="h-[72px] overflow-hidden rounded-[7px] border border-line-soft bg-white">
+        <div className="h-[3px] w-full" style={{ background: color }} />
+        <div className="flex h-[calc(100%-3px)] flex-col justify-center gap-1.5 px-2.5">{lines}</div>
+      </div>
+    );
+  }
+  // letter
+  return (
+    <div className="flex h-[72px] flex-col justify-center gap-1.5 rounded-[7px] border border-line-soft bg-white px-2.5">
+      {lines}
+      <span className="mt-0.5 text-[9px] underline" style={{ color }}>Button text</span>
+    </div>
+  );
+}
+
 function LookTab() {
   const str = useStr();
   const { data: look } = useLookSettings();
@@ -238,9 +285,10 @@ function LookTab() {
         {LOOKS.map((l) => (
           <button
             key={l.value} type="button" onClick={() => setEmailLook(l.value)}
-            className={`rounded-[10px] border p-3.5 text-left ${emailLook === l.value ? "border-primary bg-primary-soft" : "border-line bg-surface hover:border-line-soft"}`}
+            className={`rounded-[10px] border p-2.5 text-left ${emailLook === l.value ? "border-primary bg-primary-soft" : "border-line bg-surface hover:border-line-soft"}`}
           >
-            <div className="text-[13px] font-medium text-ink">{str(l.nameKey)}</div>
+            <LookThumbnail look={l.value} color={look?.brand_color || "#14142B"} />
+            <div className="mt-2 text-[13px] font-medium text-ink">{str(l.nameKey)}</div>
             <div className="mt-0.5 text-[11px] text-ink-faint">{str(l.descKey)}</div>
           </button>
         ))}
