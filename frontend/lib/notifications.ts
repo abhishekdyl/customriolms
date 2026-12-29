@@ -18,7 +18,7 @@ export type TemplateCategory = "account" | "course" | "certificate";
 
 export interface NotifTemplate {
   id: string; name: string; subject: string; greeting: string; body: string;
-  button_label: string; below_button_text: string; look_override: EmailLook | null;
+  button_label: string; button_url: string; below_button_text: string; look_override: EmailLook | null;
   category: TemplateCategory;
   editable: boolean;
   // True once any field differs from what this template was originally

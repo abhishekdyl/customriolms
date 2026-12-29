@@ -40,7 +40,7 @@ const CATEGORIES: { value: TemplateCategory; labelKey: string }[] = [
 
 type Draft = {
   name: string; subject: string; greeting: string; body: string;
-  button_label: string; below_button_text: string; look_override: EmailLook | null;
+  button_label: string; button_url: string; below_button_text: string; look_override: EmailLook | null;
   category: TemplateCategory;
 };
 
@@ -66,14 +66,14 @@ function TemplateEditor({
       preview.mutate({
         id,
         draft: {
-          greeting: d.greeting, body: d.body, button_label: d.button_label,
+          greeting: d.greeting, body: d.body, button_label: d.button_label, button_url: d.button_url,
           below_button_text: d.below_button_text, look_override: d.look_override,
         },
       });
     }, 350);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, d.greeting, d.body, d.button_label, d.below_button_text, d.look_override]);
+  }, [id, d.greeting, d.body, d.button_label, d.button_url, d.below_button_text, d.look_override]);
 
   const field = "w-full text-[13px] border border-line rounded-md px-2.5 py-2 outline-none focus:border-primary bg-surface";
 
@@ -119,8 +119,15 @@ function TemplateEditor({
           <Field label={str("notifications.template_button_label")}>
             <input value={d.button_label} onChange={(e) => setD({ ...d, button_label: e.target.value })} className={field} placeholder={str("notifications.template_button_placeholder")} />
           </Field>
+          <Field label={str("notifications.template_button_url_label")}>
+            <input value={d.button_url} onChange={(e) => setD({ ...d, button_url: e.target.value })} className={field} placeholder={str("notifications.template_button_url_placeholder")} />
+          </Field>
+        </div>
+        <div className="mb-3 -mt-1.5 text-[10.5px] text-ink-faint">{str("notifications.template_button_url_hint")}</div>
+
+        <div className="mb-3">
           <Field label={str("notifications.template_look_label")}>
-            <select value={d.look_override ?? ""} onChange={(e) => setD({ ...d, look_override: (e.target.value || null) as EmailLook | null })} className={field}>
+            <select value={d.look_override ?? ""} onChange={(e) => setD({ ...d, look_override: (e.target.value || null) as EmailLook | null })} className={`${field} max-w-[260px]`}>
               <option value="">{str("notifications.template_look_same_option")}</option>
               {LOOKS.map((l) => <option key={l.value} value={l.value}>{str(l.nameKey)}</option>)}
             </select>
@@ -168,7 +175,7 @@ function TemplatesList() {
   const visible = templates.filter((t) => t.category === category);
   const blank: Draft = {
     name: "New template", subject: "Subject line", greeting: "Hi {{learner_name}},", body: "",
-    button_label: "", below_button_text: "", look_override: null, category,
+    button_label: "", button_url: "", below_button_text: "", look_override: null, category,
   };
 
   return (
@@ -203,7 +210,7 @@ function TemplatesList() {
               key={t.id} id={t.id}
               initial={{
                 name: t.name, subject: t.subject, greeting: t.greeting, body: t.body,
-                button_label: t.button_label, below_button_text: t.below_button_text, look_override: t.look_override,
+                button_label: t.button_label, button_url: t.button_url, below_button_text: t.below_button_text, look_override: t.look_override,
                 category: t.category,
               }}
               saving={update.isPending}

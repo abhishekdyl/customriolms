@@ -62,8 +62,8 @@ async def preview_template(
     html = await svc.render_template_preview(
         db, user.org_id, t, sample,
         draft_greeting=body.draft_greeting, draft_body=body.draft_body,
-        draft_button_label=body.draft_button_label, draft_below_button_text=body.draft_below_button_text,
-        draft_look_override=body.draft_look_override,
+        draft_button_label=body.draft_button_label, draft_button_url=body.draft_button_url,
+        draft_below_button_text=body.draft_below_button_text, draft_look_override=body.draft_look_override,
     )
     return TemplatePreviewOut(html=html)
 

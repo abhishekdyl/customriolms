@@ -11,7 +11,7 @@ const base = "/api/v1/notifications";
 
 type TemplateBody = {
   name: string; subject: string; greeting: string; body: string;
-  button_label: string; below_button_text: string; look_override: EmailLook | null;
+  button_label: string; button_url: string; below_button_text: string; look_override: EmailLook | null;
   category: TemplateCategory;
 };
 
@@ -48,11 +48,12 @@ export function usePreviewTemplate() {
   return useMutation({
     mutationFn: ({ id, sample, draft }: {
       id: string; sample?: Record<string, string>;
-      draft?: { greeting?: string; body?: string; button_label?: string; below_button_text?: string; look_override?: EmailLook | null };
+      draft?: { greeting?: string; body?: string; button_label?: string; button_url?: string; below_button_text?: string; look_override?: EmailLook | null };
     }) =>
       api.post<{ html: string }>(`${base}/templates/${id}/preview`, {
         sample: sample ?? {},
         draft_greeting: draft?.greeting, draft_body: draft?.body, draft_button_label: draft?.button_label,
+        draft_button_url: draft?.button_url,
         draft_below_button_text: draft?.below_button_text, draft_look_override: draft?.look_override,
       }),
   });

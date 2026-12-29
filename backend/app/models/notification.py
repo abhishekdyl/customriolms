@@ -25,6 +25,12 @@ class NotificationTemplate(Base):
     # "" = no button shown at all (most reminder emails don't need one;
     # "Welcome invite" does — see DEFAULT_TEMPLATES).
     button_label: Mapped[str] = mapped_column(String(100), default="", nullable=False)
+    # Where the button (and, for the "letter" look, its plain text link)
+    # actually points — an admin-entered URL, optionally containing
+    # {{merge_field}} tokens (see render_merge_fields). "" renders a
+    # placeholder "#" link in the preview; a template with a button_label
+    # but no button_url just isn't clickable anywhere it's actually sent.
+    button_url: Mapped[str] = mapped_column(String(500), default="", nullable=False)
     below_button_text: Mapped[str] = mapped_column(String(300), default="", nullable=False)
     # None = "Same as the org's default Look" (org_smtp_settings.email_look);
     # otherwise one of card/banner/line/letter, overriding it for this one

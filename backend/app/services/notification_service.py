@@ -31,25 +31,27 @@ SIGN = "— {{org_name}} Learning"
 # body blob — see this feature's migration docstring. Button fields are
 # "" for every template except Welcome invite, which is the one that
 # actually needs a call-to-action.
-# 8th field is `category` — which Email-templates tab this groups under
-# (account/course/certificate; purely a UI grouping, see NotificationTemplate
-# model's own docstring). Matches TemplateCategory in app.schemas.notification.
+# Fields are (name, subject, greeting, body, button_label, button_url,
+# below_button_text, editable, category). button_url is left blank for
+# every seeded template — these aren't wired into any real send trigger
+# yet (see this module's own notes elsewhere), so there's no real link
+# to default it to; an admin fills it in once they want the button live.
 DEFAULT_TEMPLATES = [
     ("Deadline approaching", "{{course_title}} is due soon", "Hi {{learner_name}},",
      "Just a reminder that \"{{course_title}}\" is due on {{due_date}}. You can pick up right where you left off.",
-     "", "", True, "course"),
+     "", "", "", True, "course"),
     ("Overdue notice", "{{course_title}} is now overdue", "Hi {{learner_name}},",
      "\"{{course_title}}\" was due on {{due_date}} and hasn't been completed yet. Please finish it as soon as possible.",
-     "", "", True, "course"),
+     "", "", "", True, "course"),
     ("Course assigned", "New course assigned: {{course_title}}", "Hi {{learner_name}},",
      "You've been assigned \"{{course_title}}\" by {{manager_name}}. Due by {{due_date}}.",
-     "", "", True, "course"),
+     "", "", "", True, "course"),
     ("Certificate earned", "You earned a certificate!", "Congratulations {{learner_name}},",
      "You've completed \"{{course_title}}\" and earned a certificate. View it in your app.",
-     "", "", True, "certificate"),
+     "", "", "", True, "certificate"),
     ("Welcome invite", "You're invited to {{org_name}} Learning", "Hi {{learner_name}},",
      "{{manager_name}} has invited you to {{org_name}}'s learning platform. Set your password to get started.",
-     "Activate my account", "", False, "account"),
+     "Activate my account", "", "", False, "account"),
 ]
 EMAIL_LOOKS = ("card", "banner", "line", "letter")
 # The Email templates page's category tabs, in display order. "Skill
@@ -69,8 +71,8 @@ SAMPLE_MERGE_VALUES = {
     "due_date": "31 March 2027", "manager_name": "Vikas Yadav", "org_name": "Sonalika Training Portal",
 }
 _DEFAULT_TEMPLATES_BY_NAME = {
-    name: (subject, greeting, body, button_label, below_button_text)
-    for name, subject, greeting, body, button_label, below_button_text, _editable, _category in DEFAULT_TEMPLATES
+    name: (subject, greeting, body, button_label, button_url, below_button_text)
+    for name, subject, greeting, body, button_label, button_url, below_button_text, _editable, _category in DEFAULT_TEMPLATES
 }
 
 
@@ -82,10 +84,11 @@ def template_is_customized(template: NotificationTemplate) -> bool:
     original = _DEFAULT_TEMPLATES_BY_NAME.get(template.name)
     if original is None:
         return True
-    subject, greeting, body, button_label, below_button_text = original
+    subject, greeting, body, button_label, button_url, below_button_text = original
     return (
         template.subject != subject or template.greeting != greeting or template.body != body
-        or template.button_label != button_label or template.below_button_text != below_button_text
+        or template.button_label != button_label or template.button_url != button_url
+        or template.below_button_text != below_button_text
     )
 DEFAULT_RULES = [
     ("before_due", 3, ["email", "inapp"], True),
@@ -223,7 +226,8 @@ async def _org_branding(db: AsyncSession, org_id: uuid.UUID) -> tuple[Org | None
 async def render_template_preview(
     db: AsyncSession, org_id: uuid.UUID, template: NotificationTemplate, sample: dict[str, str],
     *, draft_greeting: str | None = None, draft_body: str | None = None, draft_button_label: str | None = None,
-    draft_below_button_text: str | None = None, draft_look_override: str | None = None,
+    draft_button_url: str | None = None, draft_below_button_text: str | None = None,
+    draft_look_override: str | None = None,
 ) -> str:
     """The template editor's live preview pane — same renderer real sends
     would use (once/if a template is actually wired to a trigger), fed
@@ -236,6 +240,7 @@ async def render_template_preview(
     greeting = draft_greeting if draft_greeting is not None else template.greeting
     body = draft_body if draft_body is not None else template.body
     button_label = draft_button_label if draft_button_label is not None else template.button_label
+    button_url = draft_button_url if draft_button_url is not None else template.button_url
     below_button_text = draft_below_button_text if draft_below_button_text is not None else template.below_button_text
     look_override = draft_look_override if draft_look_override is not None else template.look_override
     look = look_override or smtp_row.email_look
@@ -243,7 +248,9 @@ async def render_template_preview(
         look=look, brand_color=org.brand_color if org else "#14142B", brand_name=org.name if org else "",
         logo_url=logo_url, greeting=render_merge_fields(greeting, sample),
         body_text=render_merge_fields(body, sample), button_label=button_label,
-        button_url="#" if button_label else None,
+        # "#" placeholder when the admin hasn't filled in a URL yet, so
+        # the preview still shows what a button would look like.
+        button_url=render_merge_fields(button_url, sample) if button_url else ("#" if button_label else None),
         below_button_text=render_merge_fields(below_button_text, sample),
         closing_lines=smtp_row.closing_lines,
     )
@@ -253,8 +260,9 @@ def template_out(t: NotificationTemplate) -> "TemplateOut":
     from app.schemas.notification import TemplateOut  # local import avoids a cycle at module load time
     return TemplateOut(
         id=t.id, name=t.name, subject=t.subject, greeting=t.greeting, body=t.body,
-        button_label=t.button_label, below_button_text=t.below_button_text, look_override=t.look_override,
-        category=t.category, editable=t.editable, customized=template_is_customized(t),
+        button_label=t.button_label, button_url=t.button_url, below_button_text=t.below_button_text,
+        look_override=t.look_override, category=t.category, editable=t.editable,
+        customized=template_is_customized(t),
     )
 
 
@@ -263,11 +271,11 @@ async def list_templates(db: AsyncSession, org_id: uuid.UUID) -> list[Notificati
         select(NotificationTemplate).where(NotificationTemplate.org_id == org_id).order_by(NotificationTemplate.created_at, NotificationTemplate.name)
     )).scalars().all()
     if not rows:  # first visit: seed the org with the standard set
-        for name, subject, greeting, body, button_label, below_button_text, editable, category in DEFAULT_TEMPLATES:
+        for name, subject, greeting, body, button_label, button_url, below_button_text, editable, category in DEFAULT_TEMPLATES:
             db.add(NotificationTemplate(
                 org_id=org_id, name=name, subject=subject, greeting=greeting, body=body,
-                button_label=button_label, below_button_text=below_button_text, editable=editable,
-                category=category,
+                button_label=button_label, button_url=button_url, below_button_text=below_button_text,
+                editable=editable, category=category,
             ))
         await db.commit()
         rows = (await db.execute(

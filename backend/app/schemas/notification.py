@@ -25,6 +25,9 @@ class TemplateIn(BaseModel):
     greeting: str = Field(default="Hi {{learner_name}},", max_length=300)
     body: str
     button_label: str = Field(default="", max_length=100)
+    # May contain {{merge_field}} tokens, rendered the same way Subject/
+    # Text are. "" = button_label alone won't actually be clickable.
+    button_url: str = Field(default="", max_length=500)
     below_button_text: str = Field(default="", max_length=300)
     # None = "Same as the org's default Look" — see org_smtp_settings.email_look.
     look_override: EmailLook | None = None
@@ -56,6 +59,7 @@ class TemplatePreviewIn(BaseModel):
     draft_greeting: str | None = None
     draft_body: str | None = None
     draft_button_label: str | None = None
+    draft_button_url: str | None = None
     draft_below_button_text: str | None = None
     draft_look_override: EmailLook | None = None
 
