@@ -78,6 +78,14 @@ _LOGO_TYPES = {"image/png", "image/svg+xml"}
 _LOGO_EXTS = {".png", ".svg"}
 MAX_LOGO_BYTES = 2 * 1024 * 1024      # 2 MB — a logo, not a photo
 
+# A Branding page "Your own font" upload (Font and size tab). Browsers'
+# content-type sniffing for fonts is unreliable (often
+# application/octet-stream), so this leans on the extension more than
+# the others above.
+_FONT_TYPES = {"font/ttf", "font/otf", "font/woff", "font/woff2", "application/font-woff", "application/octet-stream"}
+_FONT_EXTS = {".ttf", ".otf", ".woff", ".woff2"}
+MAX_FONT_BYTES = 5 * 1024 * 1024      # 5 MB — a single font file
+
 
 @dataclass
 class UploadLimits:
@@ -182,6 +190,17 @@ def validate_logo_upload(file: UploadFile, size: int) -> None:
         raise HTTPException(status_code=400, detail=f"Unsupported logo type ({ext or content_type or 'unknown'}) — use PNG or SVG")
     if size > MAX_LOGO_BYTES:
         raise HTTPException(status_code=400, detail=f"Logo is too large — max {MAX_LOGO_BYTES // (1024 * 1024)} MB")
+
+
+def validate_font_upload(file: UploadFile, size: int) -> None:
+    """Branding page's "Your own font" upload — TTF/OTF/WOFF/WOFF2 only,
+    see _FONT_TYPES/_FONT_EXTS's docstring above."""
+    ext = "." + file.filename.rsplit(".", 1)[-1].lower() if file.filename and "." in file.filename else ""
+    content_type = file.content_type or mimetypes.guess_type(file.filename or "")[0] or ""
+    if ext not in _FONT_EXTS and content_type not in _FONT_TYPES:
+        raise HTTPException(status_code=400, detail=f"Unsupported font type ({ext or content_type or 'unknown'}) — use TTF, OTF, WOFF or WOFF2")
+    if size > MAX_FONT_BYTES:
+        raise HTTPException(status_code=400, detail=f"Font file is too large — max {MAX_FONT_BYTES // (1024 * 1024)} MB")
 
 
 def validate_image_bytes(filename: str, size: int) -> None:

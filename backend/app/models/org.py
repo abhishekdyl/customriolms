@@ -337,5 +337,68 @@ class Org(Base):
     # run_in_tenant_schemas loop in its migration.
     ui_string_overrides: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
 
+    # --- Portal branding (Organization Settings → Branding) -------------
+    # An Org Admin's own portal-wide look-and-feel — distinct from
+    # brand_color above (that one only styles this org's OUTBOUND EMAILS)
+    # and from PlatformSettings.brand_* (Super-Admin-only, platform-wide
+    # login/register page styling for the platform itself). Everything
+    # below is settings-UI-only for now (saved here, shown back in the
+    # Branding tabs' own previews) — NOT yet wired into how the sidebar,
+    # learner pages, sign-in/registration screens actually render; see
+    # org_branding_service.py's module docstring for the staged plan.
+    # All nullable-with-default so existing orgs need no backfill.
+    portal_brand_color: Mapped[str] = mapped_column(String(7), default="#4F46E5", nullable=False)
+    portal_button_color: Mapped[str] = mapped_column(String(7), default="#4F46E5", nullable=False)
+    # as_is | white | white_box | custom — how the logo appears on a dark
+    # menu background; "custom" pairs with portal_logo_dark_key below.
+    portal_logo_dark_mode: Mapped[str] = mapped_column(String(20), default="as_is", nullable=False)
+    portal_logo_dark_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # logo | sign_in_pattern | custom — what shows as the browser-tab icon.
+    portal_favicon_source: Mapped[str] = mapped_column(String(20), default="logo", nullable=False)
+    portal_favicon_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # Text size (px) — admin/report pages vs the pages learners see.
+    portal_text_size_admin: Mapped[int] = mapped_column(Integer, default=14, nullable=False)
+    portal_text_size_learner: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
+    # One of PORTAL_FONT_CHOICES (org_branding_service.py) — "custom"
+    # pairs with portal_custom_font_key below.
+    portal_font_choice: Mapped[str] = mapped_column(String(40), default="inter", nullable=False)
+    portal_custom_font_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # logo | text — what the menu/footer shows; menu_logo_size is a 0-200
+    # percent slider over the logo's natural size.
+    portal_menu_footer_display: Mapped[str] = mapped_column(String(10), default="logo", nullable=False)
+    portal_menu_logo_size: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
+    portal_footer_copyright_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # May contain the literal token "{year}", replaced with the current
+    # year wherever this is rendered.
+    portal_footer_copyright_text: Mapped[str] = mapped_column(String(300), default="© {year} — all rights reserved.", nullable=False)
+    # Sign-in page text + banner (computer and phone variants).
+    portal_sign_in_heading: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    portal_sign_in_subtext: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    portal_sign_in_banner_headline: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    portal_sign_in_banner_message: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    portal_sign_in_banner_image_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    portal_sign_in_banner_image_phone_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # Registration page — same shape as sign-in; when
+    # portal_registration_same_as_sign_in is true the frontend shows the
+    # sign-in page's own values as read-only placeholders instead of
+    # these (see the Registration tab's "Same as the sign-in page" note).
+    portal_registration_same_as_sign_in: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    portal_registration_heading: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    portal_registration_subtext: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    portal_registration_banner_headline: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    portal_registration_banner_message: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    portal_registration_banner_image_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    portal_registration_banner_image_phone_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # Pattern tab — an animated/static decorative background choice.
+    # One of PORTAL_PATTERN_CHOICES; style is large_single | small_repeated
+    # | words; movement is still | twinkle | moving.
+    portal_pattern_choice: Mapped[str] = mapped_column(String(20), default="squares", nullable=False)
+    portal_pattern_style: Mapped[str] = mapped_column(String(20), default="large_single", nullable=False)
+    portal_pattern_movement: Mapped[str] = mapped_column(String(10), default="still", nullable=False)
+    # Comma-separated word list, used only when portal_pattern_style == "words".
+    portal_pattern_words: Mapped[str] = mapped_column(String(2000), default="", nullable=False)
+    portal_pattern_text_around_wheels: Mapped[str] = mapped_column(String(100), default="", nullable=False)
+    portal_pattern_text_middle_of_wheels: Mapped[str] = mapped_column(String(100), default="", nullable=False)
+
     teams: Mapped[list["Team"]] = relationship(back_populates="org")
     users: Mapped[list["User"]] = relationship(back_populates="org")

@@ -9,6 +9,7 @@ from app.api.v1.skills import router as skills_router
 from app.api.v1.badges import router as badges_router
 from app.api.v1.certificates import router as certificates_router
 from app.api.v1.orgs import router as orgs_router
+from app.api.v1.org_branding import router as org_branding_router
 from app.api.v1.live_classes import router as live_classes_router
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.platform_smtp import router as platform_smtp_router
@@ -37,6 +38,7 @@ api_router.include_router(skills_router)
 api_router.include_router(badges_router)
 api_router.include_router(certificates_router)
 api_router.include_router(orgs_router)
+api_router.include_router(org_branding_router)
 api_router.include_router(notifications_router)
 api_router.include_router(platform_smtp_router)
 api_router.include_router(learn_router)

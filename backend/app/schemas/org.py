@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
@@ -514,3 +515,92 @@ class SchemaProvisionResultOut(BaseModel):
     org: OrgOut
     tables: list[TableCopyReportOut] = []
     error: str | None = None
+
+
+# --- Organization Settings → Branding --------------------------------
+# See org_branding_service.py's module docstring for scope (settings-UI
+# only for now, nothing here is wired into actual rendering yet).
+
+LogoDarkMode = Literal["as_is", "white", "white_box", "custom"]
+FaviconSource = Literal["logo", "sign_in_pattern", "custom"]
+MenuFooterDisplay = Literal["logo", "text"]
+PatternChoice = Literal["squares", "tractor", "truck", "bus", "car", "healthcare"]
+PatternStyle = Literal["large_single", "small_repeated", "words"]
+PatternMovement = Literal["still", "twinkle", "moving"]
+# Every upload slot this Branding page has — see org_branding_service.
+# BRANDING_UPLOAD_SLOTS for which Org column + validator each maps to.
+BrandingUploadSlot = Literal[
+    "logo_dark", "favicon", "custom_font",
+    "sign_in_banner", "sign_in_banner_phone",
+    "registration_banner", "registration_banner_phone",
+]
+
+
+class OrgBrandingOut(BaseModel):
+    portal_brand_color: str
+    portal_button_color: str
+    portal_logo_dark_mode: LogoDarkMode
+    portal_logo_dark_url: str | None = None
+    portal_favicon_source: FaviconSource
+    portal_favicon_url: str | None = None
+    portal_text_size_admin: int
+    portal_text_size_learner: int
+    portal_font_choice: str
+    portal_custom_font_url: str | None = None
+    portal_menu_footer_display: MenuFooterDisplay
+    portal_menu_logo_size: int
+    portal_footer_copyright_enabled: bool
+    portal_footer_copyright_text: str
+    portal_sign_in_heading: str
+    portal_sign_in_subtext: str
+    portal_sign_in_banner_headline: str
+    portal_sign_in_banner_message: str
+    portal_sign_in_banner_image_url: str | None = None
+    portal_sign_in_banner_image_phone_url: str | None = None
+    portal_registration_same_as_sign_in: bool
+    portal_registration_heading: str
+    portal_registration_subtext: str
+    portal_registration_banner_headline: str
+    portal_registration_banner_message: str
+    portal_registration_banner_image_url: str | None = None
+    portal_registration_banner_image_phone_url: str | None = None
+    portal_pattern_choice: PatternChoice
+    portal_pattern_style: PatternStyle
+    portal_pattern_movement: PatternMovement
+    portal_pattern_words: str
+    portal_pattern_text_around_wheels: str
+    portal_pattern_text_middle_of_wheels: str
+
+    class Config:
+        from_attributes = True
+
+
+class OrgBrandingUpdateRequest(BaseModel):
+    """Every field optional — omitted means "leave as-is", same
+    no-separate-clear-signal convention as OrgProfileUpdateRequest."""
+    portal_brand_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    portal_button_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    portal_logo_dark_mode: LogoDarkMode | None = None
+    portal_favicon_source: FaviconSource | None = None
+    portal_text_size_admin: int | None = Field(default=None, ge=10, le=24)
+    portal_text_size_learner: int | None = Field(default=None, ge=10, le=24)
+    portal_font_choice: str | None = None
+    portal_menu_footer_display: MenuFooterDisplay | None = None
+    portal_menu_logo_size: int | None = Field(default=None, ge=0, le=200)
+    portal_footer_copyright_enabled: bool | None = None
+    portal_footer_copyright_text: str | None = Field(default=None, max_length=300)
+    portal_sign_in_heading: str | None = Field(default=None, max_length=200)
+    portal_sign_in_subtext: str | None = Field(default=None, max_length=500)
+    portal_sign_in_banner_headline: str | None = Field(default=None, max_length=200)
+    portal_sign_in_banner_message: str | None = Field(default=None, max_length=500)
+    portal_registration_same_as_sign_in: bool | None = None
+    portal_registration_heading: str | None = Field(default=None, max_length=200)
+    portal_registration_subtext: str | None = Field(default=None, max_length=500)
+    portal_registration_banner_headline: str | None = Field(default=None, max_length=200)
+    portal_registration_banner_message: str | None = Field(default=None, max_length=500)
+    portal_pattern_choice: PatternChoice | None = None
+    portal_pattern_style: PatternStyle | None = None
+    portal_pattern_movement: PatternMovement | None = None
+    portal_pattern_words: str | None = Field(default=None, max_length=2000)
+    portal_pattern_text_around_wheels: str | None = Field(default=None, max_length=100)
+    portal_pattern_text_middle_of_wheels: str | None = Field(default=None, max_length=100)
