@@ -99,7 +99,7 @@ UI_STRINGS: list[UIString] = [
     UIString(
         "page.audit_log_description", "Page descriptions",
         "Who changed a course, graded an attempt, or edited a user's role — every admin-meaningful write in this "
-        "org, newest first. Written automatically; nothing here can be edited or deleted.",
+        "org, newest first. Written automatically — only an admin with delete access can remove entries.",
     ),
     UIString(
         "page.question_banks_description", "Page descriptions",
@@ -1475,6 +1475,39 @@ UI_STRINGS: list[UIString] = [
     UIString("settings.lang_custom_section_customised_badge", "Org Settings", "{count} customised"),
     UIString("settings.lang_custom_reset_tooltip", "Org Settings", "Reset to default"),
     UIString("settings.lang_custom_saved", "Org Settings", "Saved."),
+
+    # Audit Log page — search/filter bar, table, pagination, export, bulk delete
+    UIString("audit_log.search_label", "Audit Log", "Search"),
+    UIString("audit_log.search_placeholder", "Audit Log", "Name, email, code or course"),
+    UIString("audit_log.cancel", "Audit Log", "Cancel"),
+    UIString("audit_log.what_label", "Audit Log", "What"),
+    UIString("audit_log.what_all", "Audit Log", "Everything"),
+    UIString("audit_log.what_course", "Audit Log", "Courses"),
+    UIString("audit_log.what_module", "Audit Log", "Modules"),
+    UIString("audit_log.what_user", "Audit Log", "Users"),
+    UIString("audit_log.what_role", "Audit Log", "Roles"),
+    UIString("audit_log.from_label", "Audit Log", "From"),
+    UIString("audit_log.to_label", "Audit Log", "To"),
+    UIString("audit_log.search_button", "Audit Log", "Search"),
+    UIString("audit_log.export_button", "Audit Log", "Download Excel"),
+    UIString("audit_log.exporting", "Audit Log", "Exporting…"),
+    UIString("audit_log.export_error", "Audit Log", "Couldn't export right now."),
+    UIString("audit_log.delete_selected", "Audit Log", "Delete selected ({count})"),
+    UIString("audit_log.deleting", "Audit Log", "Deleting…"),
+    UIString("audit_log.delete_confirm", "Audit Log", "Permanently delete {count} audit log entries? This can't be undone."),
+    UIString("audit_log.delete_error", "Audit Log", "Couldn't delete the selected entries."),
+    UIString("audit_log.col_when", "Audit Log", "When"),
+    UIString("audit_log.col_who", "Audit Log", "Who"),
+    UIString("audit_log.col_what", "Audit Log", "What"),
+    UIString("audit_log.col_about", "Audit Log", "About"),
+    UIString("audit_log.loading", "Audit Log", "Loading…"),
+    UIString("audit_log.empty", "Audit Log", "Nothing logged yet."),
+    UIString("audit_log.no_match", "Audit Log", "No entries match these filters."),
+    UIString("audit_log.page_size_label", "Audit Log", "Rows per page"),
+    UIString("audit_log.pagination_summary", "Audit Log", "{from}–{to} of {total}"),
+    UIString("audit_log.page_label", "Audit Log", "Page {page} of {pages}"),
+    UIString("audit_log.prev_page", "Audit Log", "Previous"),
+    UIString("audit_log.next_page", "Audit Log", "Next"),
 ]
 
 UI_STRING_DEFAULTS: dict[str, str] = {s.key: s.default for s in UI_STRINGS}

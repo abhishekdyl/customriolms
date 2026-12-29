@@ -700,6 +700,7 @@ export interface Gradebook {
  * app.models.audit_log.AuditLog on the backend. Org Admin only. */
 export interface AuditLogEntry {
   id: string;
+  actor_id: string | null;
   actor_name: string;
   action: string;
   entity_type: string;
@@ -708,6 +709,15 @@ export interface AuditLogEntry {
   detail: string;
   course_id: string | null;
   created_at: string;
+}
+
+/** Paginated envelope the Audit Log page's GET returns: `items` is just
+ * the current page, `total` is the full filtered count. */
+export interface AuditLogPage {
+  items: AuditLogEntry[];
+  total: number;
+  page: number;
+  page_size: number;
 }
 
 /** Org-wide (or, for a Team Lead, team-scoped) headline numbers for the

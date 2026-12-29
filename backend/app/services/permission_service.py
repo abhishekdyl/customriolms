@@ -60,6 +60,7 @@ CAPABILITY_CATALOG: dict[str, list[tuple[str, str]]] = {
     ],
     "Audit Log": [
         ("audit_log.view", "View the org-wide audit log"),
+        ("audit_log.delete", "Permanently delete audit log entries"),
     ],
     "Certificates": [
         ("certificates.view", "View certificate templates and issued certificates"),
