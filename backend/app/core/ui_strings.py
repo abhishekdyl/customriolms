@@ -115,7 +115,22 @@ UI_STRINGS: list[UIString] = [
     UIString("nav.group_reports_analytics", "Navigation", "Reports & Analytics"),
     UIString("nav.analytics", "Navigation", "Analytics"),
     UIString("nav.all_reports", "Navigation", "All Reports"),
-    UIString("nav.notifications", "Navigation", "Notifications"),
+    # New top-level group replacing the old single "Notifications" item
+    # (see components/shell/sidebar.tsx's COMMUNICATION_SUBMENU) —
+    # nav.notifications' default text updated from "Notifications" to
+    # "Communication & Notifications" to become this group's own label
+    # (no team_lead item reuses this key, unlike nav.reports, so no
+    # collision risk renaming it outright). The 5 former tabs (Email
+    # delivery/templates/log, WhatsApp/WhatsApp log — see
+    # notifications.tab_* below, now unused by the split pages) each
+    # get a new sub-item label key below, same reasoning as
+    # RECOGNITION_SUBMENU_LABEL_KEYS before it.
+    UIString("nav.notifications", "Navigation", "Communication & Notifications"),
+    UIString("nav.email_delivery", "Navigation", "Email Delivery"),
+    UIString("nav.email_templates", "Navigation", "Email Templates"),
+    UIString("nav.email_log", "Navigation", "Email Log"),
+    UIString("nav.whatsapp", "Navigation", "WhatsApp"),
+    UIString("nav.whatsapp_log", "Navigation", "WhatsApp Log"),
     UIString("nav.live_classes", "Navigation", "Live Classes"),
     UIString("nav.audit_log", "Navigation", "Audit Logs"),
     UIString("nav.roles", "Navigation", "Roles & Permissions"),

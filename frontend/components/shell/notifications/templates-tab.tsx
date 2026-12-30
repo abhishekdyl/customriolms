@@ -179,7 +179,7 @@ function TemplatesList() {
   };
 
   return (
-    <div className="max-w-[900px]">
+    <div>
       <p className="text-[12.5px] text-ink-faint mb-4">{str("notifications.templates_desc")}</p>
 
       <div className="mb-4 flex items-center gap-1.5">

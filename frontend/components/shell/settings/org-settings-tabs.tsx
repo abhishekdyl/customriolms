@@ -89,6 +89,18 @@ export const REPORTS_TABS: SectionTab[] = [
   { href: "/reports/all", labelKey: "nav.all_reports" },
 ];
 
+// Communication & Notifications — mirrors sidebar.tsx's
+// COMMUNICATION_SUBMENU 1:1. Each of the 5 former notifications/page.tsx
+// tabs is now its own route (same components, unchanged props);
+// /notifications itself is Email Delivery.
+export const COMMUNICATION_TABS: SectionTab[] = [
+  { href: "/notifications", labelKey: "nav.email_delivery" },
+  { href: "/notifications/templates", labelKey: "nav.email_templates" },
+  { href: "/notifications/log", labelKey: "nav.email_log" },
+  { href: "/notifications/whatsapp", labelKey: "nav.whatsapp" },
+  { href: "/notifications/whatsapp-log", labelKey: "nav.whatsapp_log" },
+];
+
 function TabLabel({ labelKey }: { labelKey: string }) {
   return <>{useUIString(labelKey)}</>;
 }

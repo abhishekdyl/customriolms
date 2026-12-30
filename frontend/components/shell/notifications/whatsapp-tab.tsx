@@ -56,7 +56,7 @@ export function WhatsAppTab() {
   const sendTest = () => { setResult(null); test.mutate(undefined, { onSuccess: (r) => setResult(r) }); };
 
   return (
-    <div className="grid max-w-[1040px] gap-6 lg:grid-cols-2">
+    <div className="grid gap-6 lg:grid-cols-2">
       <div>
         <div className="mb-5 flex items-start gap-3 rounded-md border-l-[3px] border-primary bg-primary-soft px-4 py-3.5">
           <MessageCircle size={16} className="mt-0.5 shrink-0 text-primary" />

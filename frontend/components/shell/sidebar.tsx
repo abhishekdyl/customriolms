@@ -103,6 +103,19 @@ const REPORTS_SUBMENU: NavSubItem[] = [
   { href: "/reports/all", label: "All Reports" },
 ];
 
+// Communication & Notifications — the old notifications/page.tsx's own
+// 5 in-page tabs (Email delivery/templates/log, WhatsApp/WhatsApp log),
+// each now its own route; Email Delivery is the parent /notifications
+// page itself, same "parent IS its first sub-page" pattern as Learning
+// Management/User Management/Reports & Analytics above.
+const COMMUNICATION_SUBMENU: NavSubItem[] = [
+  { href: "/notifications", label: "Email Delivery" },
+  { href: "/notifications/templates", label: "Email Templates" },
+  { href: "/notifications/log", label: "Email Log" },
+  { href: "/notifications/whatsapp", label: "WhatsApp" },
+  { href: "/notifications/whatsapp-log", label: "WhatsApp Log" },
+];
+
 const SETTINGS_SUBMENU: NavSubItem[] = [
   { href: "/settings", label: "General Settings" },
   { href: "/settings/billing", label: "Organization Details" },
@@ -198,7 +211,10 @@ const navByRole: Record<RoleName, NavItem[]> = {
       href: "/reports", label: "Reports & Analytics", icon: BarChart3,
       capability: "reports.view", subItems: REPORTS_SUBMENU,
     },
-    { href: "/notifications", label: "Notifications", icon: Bell, capability: "notifications.manage" },
+    {
+      href: "/notifications", label: "Communication & Notifications", icon: Bell,
+      capability: "notifications.manage", subItems: COMMUNICATION_SUBMENU,
+    },
     // ORG_ADMIN-only, same reasoning as Roles above — Course Coupons
     // folded in as a sub-item (was its own top-level item before).
     { href: "/billing", label: "Billing & Payments", icon: CreditCard, subItems: BILLING_SUBMENU },
@@ -256,7 +272,7 @@ const NAV_LABEL_KEYS: Record<string, string> = {
   // distinct label/key pair so customizing one never touches the other.
   "Reports": "nav.reports",
   "Reports & Analytics": "nav.group_reports_analytics",
-  "Notifications": "nav.notifications",
+  "Communication & Notifications": "nav.notifications",
   "Billing & Payments": "nav.billing",
   "Website & Appearance": "nav.group_website_appearance",
   "Organization Settings": "nav.org_settings",
@@ -337,9 +353,20 @@ const REPORTS_SUBMENU_LABEL_KEYS: Record<string, string> = {
   "Analytics": "nav.analytics",
   "All Reports": "nav.all_reports",
 };
+// Same renameable-label pattern, for COMMUNICATION_SUBMENU's own labels —
+// all 5 are brand new keys, same reasoning as RECOGNITION_SUBMENU_LABEL_
+// KEYS (the old combined page's own notifications.tab_* keys are left
+// orphaned rather than reused, for the same consistency reason).
+const COMMUNICATION_SUBMENU_LABEL_KEYS: Record<string, string> = {
+  "Email Delivery": "nav.email_delivery",
+  "Email Templates": "nav.email_templates",
+  "Email Log": "nav.email_log",
+  "WhatsApp": "nav.whatsapp",
+  "WhatsApp Log": "nav.whatsapp_log",
+};
 const SUBMENU_LABEL_KEYS: Record<string, string> = {
   ...SETTINGS_SUBMENU_LABEL_KEYS, ...BILLING_SUBMENU_LABEL_KEYS, ...USER_MANAGEMENT_SUBMENU_LABEL_KEYS, ...LEARNING_MANAGEMENT_SUBMENU_LABEL_KEYS,
-  ...RECOGNITION_SUBMENU_LABEL_KEYS, ...REPORTS_SUBMENU_LABEL_KEYS,
+  ...RECOGNITION_SUBMENU_LABEL_KEYS, ...REPORTS_SUBMENU_LABEL_KEYS, ...COMMUNICATION_SUBMENU_LABEL_KEYS,
 };
 
 // Never delegatable to anyone but the fixed Org Admin role itself —

@@ -113,7 +113,7 @@ function SendingSubTab() {
   };
 
   return (
-    <div className="grid max-w-[1040px] gap-6 lg:grid-cols-2">
+    <div className="grid gap-6 lg:grid-cols-2">
       <div>
         <div className="flex items-start gap-3 px-4 py-3.5 mb-5 bg-primary-soft border-l-[3px] border-primary rounded-md">
           <Server size={16} className="text-primary mt-0.5 shrink-0" />
@@ -278,7 +278,7 @@ function IsItRunningSubTab() {
   const { data, isLoading, refetch, isFetching } = useSmtpStatus();
 
   return (
-    <div className="max-w-[560px]">
+    <div>
       {isLoading && <p className="text-[12.5px] text-ink-faint">{str("audit_log.loading")}</p>}
       {data && (
         <div className="flex flex-col gap-4">
