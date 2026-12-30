@@ -127,13 +127,13 @@ export function BulkInviteCard() {
   };
 
   return (
-    <div className="max-w-xl">
+    <div>
       {seatLimitMessage && <PlanLimitDialog message={seatLimitMessage} onClose={() => setSeatLimitMessage(null)} />}
       <div
         onDragOver={(e) => { e.preventDefault(); if (!atLimit && !bulkInvite.isPending) setIsDraggingCsv(true); }}
         onDragLeave={() => setIsDraggingCsv(false)}
         onDrop={bulkInvite.isPending ? undefined : handleCsvDrop}
-        className={`flex flex-col items-center justify-center rounded-xl border border-dashed p-6 text-center transition-colors ${
+        className={`flex max-w-xl flex-col items-center justify-center rounded-xl border border-dashed p-6 text-center transition-colors ${
           isDraggingCsv ? "border-primary bg-primary-soft" : "border-line bg-surface"
         }`}
       >

@@ -12,7 +12,7 @@ export default function CustomProfileFieldsPage({ params }: { params: Promise<{ 
   const canManage = hasCapability(me, "profile_fields.manage");
   const pageTitle = useUIString("nav.profile_fields");
   return (
-    <div className="p-8 max-w-2xl">
+    <div className="p-8">
       <h1 className="mb-6 font-head text-xl text-ink">{pageTitle}</h1>
       <SectionTabs org={orgSlug} tabs={USER_MANAGEMENT_TABS} />
       <CustomFieldsCard canManage={canManage} />

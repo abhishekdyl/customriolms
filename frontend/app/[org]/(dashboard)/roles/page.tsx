@@ -255,7 +255,7 @@ export default function RolesPage({ params }: { params: Promise<{ org: string }>
   };
 
   return (
-    <div className="p-8 max-w-3xl">
+    <div className="p-8">
       <div className="mb-2 flex items-center justify-between">
         <h1 className="font-head text-xl text-ink">{pageTitle}</h1>
         <Button onClick={openCreate}>
