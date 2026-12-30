@@ -75,6 +75,21 @@ const LEARNING_MANAGEMENT_SUBMENU: NavSubItem[] = [
   { href: "/assessments", label: "Assessments" },
 ];
 
+// Recognition & Engagement — the old recognition/page.tsx's own 5
+// in-page tabs (Skills/Badges/Certificates/Leaderboard/Gap analysis),
+// each now its own route; Skills & Competencies is the parent /recognition
+// page itself (see nav.recognition's comment in ui_strings.py for why
+// that one key covers both this group's label and nothing else —
+// there's no separate per-tab nav.* reuse the way nav.courses/
+// nav.users had one each).
+const RECOGNITION_SUBMENU: NavSubItem[] = [
+  { href: "/recognition", label: "Skills & Competencies" },
+  { href: "/recognition/gap-analysis", label: "Skills Gap Analysis" },
+  { href: "/recognition/badges", label: "Badges" },
+  { href: "/recognition/certificates", label: "Certificates" },
+  { href: "/recognition/leaderboard", label: "Leaderboards" },
+];
+
 const SETTINGS_SUBMENU: NavSubItem[] = [
   { href: "/settings", label: "General Settings" },
   { href: "/settings/billing", label: "Organization Details" },
@@ -161,7 +176,11 @@ const navByRole: Record<RoleName, NavItem[]> = {
       capability: ["courses.view", "question_banks.manage", "live_classes.manage"],
       subItems: LEARNING_MANAGEMENT_SUBMENU,
     },
-    { href: "/recognition", label: "Recognition", icon: Sparkles, capability: ["badges.view", "skills.view", "certificates.view"] },
+    {
+      href: "/recognition", label: "Recognition & Engagement", icon: Sparkles,
+      capability: ["badges.view", "skills.view", "certificates.view"],
+      subItems: RECOGNITION_SUBMENU,
+    },
     { href: "/reports", label: "Reports", icon: BarChart3, capability: "reports.view" },
     { href: "/notifications", label: "Notifications", icon: Bell, capability: "notifications.manage" },
     // ORG_ADMIN-only, same reasoning as Roles above — Course Coupons
@@ -215,7 +234,7 @@ const NAV_LABEL_KEYS: Record<string, string> = {
   // LEARNING_MANAGEMENT_SUBMENU_LABEL_KEYS.
   "Courses": "nav.courses",
   "Learning Management": "nav.group_learning_management",
-  "Recognition": "nav.recognition",
+  "Recognition & Engagement": "nav.recognition",
   "Reports": "nav.reports",
   "Notifications": "nav.notifications",
   "Billing & Payments": "nav.billing",
@@ -281,8 +300,19 @@ const LEARNING_MANAGEMENT_SUBMENU_LABEL_KEYS: Record<string, string> = {
   "Live Classes": "nav.live_classes",
   "Assessments": "nav.assessments",
 };
+// Same renameable-label pattern, for RECOGNITION_SUBMENU's own labels —
+// all 5 are brand new keys (the old combined page had no top-level nav
+// entries for its tabs to reuse, unlike nav.courses/nav.users above).
+const RECOGNITION_SUBMENU_LABEL_KEYS: Record<string, string> = {
+  "Skills & Competencies": "nav.skills_competencies",
+  "Skills Gap Analysis": "nav.skills_gap_analysis",
+  "Badges": "nav.badges",
+  "Certificates": "nav.certificates",
+  "Leaderboards": "nav.leaderboards",
+};
 const SUBMENU_LABEL_KEYS: Record<string, string> = {
   ...SETTINGS_SUBMENU_LABEL_KEYS, ...BILLING_SUBMENU_LABEL_KEYS, ...USER_MANAGEMENT_SUBMENU_LABEL_KEYS, ...LEARNING_MANAGEMENT_SUBMENU_LABEL_KEYS,
+  ...RECOGNITION_SUBMENU_LABEL_KEYS,
 };
 
 // Never delegatable to anyone but the fixed Org Admin role itself —

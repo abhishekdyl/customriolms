@@ -85,7 +85,22 @@ UI_STRINGS: list[UIString] = [
     UIString("nav.users_bulk_invite", "Navigation", "Bulk Invite Learners"),
     UIString("nav.users_access", "Navigation", "User Access Management"),
     UIString("nav.profile_fields", "Navigation", "Custom Profile Fields"),
-    UIString("nav.recognition", "Navigation", "Recognition"),
+    # New top-level group replacing the old single "Recognition" item
+    # (see components/shell/sidebar.tsx's RECOGNITION_SUBMENU) —
+    # nav.recognition's default text updated from "Recognition" to
+    # "Recognition & Engagement" to become this group's own label, same
+    # key-reuse reasoning as nav.users/nav.courses above (this item is
+    # shared by org_admin and, via the capability-merge extras, Team
+    # Lead too — same href/subItems either way, not a separate page).
+    # recognition.tab_* below is now unused (each former tab is its own
+    # route) — left in place rather than deleted, to avoid a parity
+    # break for any org that already customised that label.
+    UIString("nav.recognition", "Navigation", "Recognition & Engagement"),
+    UIString("nav.skills_competencies", "Navigation", "Skills & Competencies"),
+    UIString("nav.skills_gap_analysis", "Navigation", "Skills Gap Analysis"),
+    UIString("nav.badges", "Navigation", "Badges"),
+    UIString("nav.certificates", "Navigation", "Certificates"),
+    UIString("nav.leaderboards", "Navigation", "Leaderboards"),
     UIString("nav.reports", "Navigation", "Reports"),
     UIString("nav.notifications", "Navigation", "Notifications"),
     UIString("nav.live_classes", "Navigation", "Live Classes"),

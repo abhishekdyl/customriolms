@@ -129,7 +129,7 @@ export function BadgesTab({ query = "" }: { query?: string }) {
   };
 
   return (
-    <div className="max-w-[560px]">
+    <div>
       <p className="text-[12.5px] text-ink-faint mb-4">
         {str("recognition.badges_desc")}
       </p>

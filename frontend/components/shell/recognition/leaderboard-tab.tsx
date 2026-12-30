@@ -107,7 +107,7 @@ export function LeaderboardTab({ query = "" }: { query?: string }) {
     .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
 
   return (
-    <div className="max-w-[640px]">
+    <div>
       <div className="flex items-center justify-between gap-3 mb-3">
         <p className="text-[12.5px] text-ink-faint max-w-[280px]">
           {str("recognition.ranked_by_points")}

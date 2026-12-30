@@ -69,6 +69,18 @@ export const LEARNING_MANAGEMENT_TABS: SectionTab[] = [
   { href: "/assessments", labelKey: "nav.assessments" },
 ];
 
+// Recognition & Engagement — mirrors sidebar.tsx's RECOGNITION_SUBMENU
+// 1:1. Each of the 5 former recognition/page.tsx tabs is now its own
+// route (same components, unchanged props); /recognition itself is
+// Skills & Competencies.
+export const RECOGNITION_TABS: SectionTab[] = [
+  { href: "/recognition", labelKey: "nav.skills_competencies" },
+  { href: "/recognition/gap-analysis", labelKey: "nav.skills_gap_analysis" },
+  { href: "/recognition/badges", labelKey: "nav.badges" },
+  { href: "/recognition/certificates", labelKey: "nav.certificates" },
+  { href: "/recognition/leaderboard", labelKey: "nav.leaderboards" },
+];
+
 function TabLabel({ labelKey }: { labelKey: string }) {
   return <>{useUIString(labelKey)}</>;
 }

@@ -49,7 +49,7 @@ export function GapAnalysisTab() {
     .sort((a, b) => a.score - b.score);
 
   return (
-    <div className="max-w-[640px]">
+    <div>
       <p className="text-[12.5px] text-ink-faint mb-4">
         {str("recognition.gaps_desc")}
       </p>
