@@ -25,3 +25,26 @@ export function PageLoader({ label = "Loading…", className }: { label?: string
 export function Skeleton({ className }: { className?: string }) {
   return <div className={cn("animate-pulse rounded-md bg-line-soft", className)} />;
 }
+
+/** Generic whole-page skeleton for a route's loading.tsx — a title bar
+ * + a handful of content blocks, roughly the shape of any of this
+ * app's admin/learner pages (Topbar title row, then cards/table below).
+ * loading.tsx fully replaces the page while its RSC payload/chunk is
+ * still loading (the moment right after a click, before the page's own
+ * component — and whatever it renders via its own data hooks — has
+ * even mounted), so it can't know the real page's exact layout; this
+ * generic shape is deliberately plain rather than page-specific, same
+ * reasoning as PageLoader above being one shared spinner. */
+export function PageSkeleton() {
+  return (
+    <div className="p-5 md:p-8">
+      <Skeleton className="mb-6 h-7 w-56" />
+      <div className="space-y-4">
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-3/4" />
+      </div>
+    </div>
+  );
+}

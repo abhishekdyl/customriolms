@@ -394,6 +394,18 @@ const FLYOUT_MAX_HEIGHT = 320;
 // of capabilities.
 const TEAM_LEAD_HIDDEN_HREFS = new Set(["/users"]);
 
+/** A parent item (e.g. "/support") must highlight for its own route AND
+ * every sub-route under it ("/support-tickets" is NOT under it — it's
+ * a sibling top-level item that merely starts with the same characters,
+ * same as "/courses" vs "/course-groups" would be if they were ever
+ * compared this way). A naive `pathname.startsWith(href)` gets this
+ * wrong the moment one href is a plain string-prefix of another —
+ * exact match or match-with-a-trailing-slash-boundary is the only safe
+ * check. */
+function isRouteActive(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
 function capabilityUnlocks(item: NavItem, capabilities: string[] | null | undefined): boolean {
   if (!item.capability) return true;
   if (!capabilities) return true; // null = every capability
@@ -596,7 +608,7 @@ export function Sidebar() {
        * (many roles' items) or "Org Settings"' submenu is expanded. */}
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.15)_transparent]">
         {items.map((item) => {
-          const active = pathname.startsWith(item.href);
+          const active = isRouteActive(pathname, item.href);
           // While collapsed there's no room for a submenu, and the
           // chevron has nothing useful to toggle — the parent link
           // still navigates to item.href either way (e.g. "Org

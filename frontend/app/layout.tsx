@@ -5,7 +5,12 @@ import { ImpersonationBanner } from "@/components/shell/impersonation-banner";
 import { DebugBar } from "@/components/shell/debug-bar";
 import { Toaster } from "@/components/shell/toaster";
 import { ChunkErrorReload } from "@/components/shell/chunk-error-reload";
+import { NavigationProgress } from "@/components/shell/navigation-progress";
 import "./globals.css";
+// nprogress ships its own minimal stylesheet (bar + spinner markup);
+// app/globals.css's #nprogress overrides below it recolor/resize it to
+// match the app's own theme instead of nprogress's default dark blue.
+import "nprogress/nprogress.css";
 // Video.js 10's default video skin — used by the learner's WatchPlayer
 // (app/(learner)/learn/courses/[id]/page.tsx). Imported once here, same
 // as globals.css, rather than per-component — Next.js App Router only
@@ -56,6 +61,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
          so an actual bug in our own components still surfaces normally. */}
       <body suppressHydrationWarning>
         <Providers>
+          <NavigationProgress />
           <ChunkErrorReload />
           <DebugBar />
           <ImpersonationBanner />

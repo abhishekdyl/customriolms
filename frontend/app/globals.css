@@ -40,3 +40,20 @@ body {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
 }
+
+/* nprogress's own CSS (imported in app/layout.tsx) draws a dark-blue
+   bar by default — recolored to the app's own primary + stripped of
+   its default spinner (NavigationProgress configures showSpinner:
+   false, but the CSS below is kept in sync in case that ever changes)
+   and layered above everything, including the impersonation banner. */
+#nprogress .bar {
+  background: var(--color-primary);
+  height: 3px;
+  z-index: 9999;
+}
+#nprogress .peg {
+  box-shadow: 0 0 10px var(--color-primary), 0 0 5px var(--color-primary);
+}
+#nprogress .spinner {
+  display: none;
+}
