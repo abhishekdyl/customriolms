@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -394,16 +394,32 @@ const FLYOUT_MAX_HEIGHT = 320;
 // of capabilities.
 const TEAM_LEAD_HIDDEN_HREFS = new Set(["/users"]);
 
-/** A parent item (e.g. "/support") must highlight for its own route AND
- * every sub-route under it ("/support-tickets" is NOT under it — it's
- * a sibling top-level item that merely starts with the same characters,
- * same as "/courses" vs "/course-groups" would be if they were ever
- * compared this way). A naive `pathname.startsWith(href)` gets this
- * wrong the moment one href is a plain string-prefix of another —
- * exact match or match-with-a-trailing-slash-boundary is the only safe
- * check. */
-function isRouteActive(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
+/** Which top-level item's href is the best (longest) boundary-safe
+ * match for the current path. A single per-item `pathname.startsWith
+ * (href)` check isn't enough once two items' routes overlap by
+ * *nesting*, not just by sharing characters — e.g. "Organization
+ * Settings" (href "/settings") and "Integrations" (href
+ * "/settings/payment-gateway", since Integrations has no page of its
+ * own and reuses its first sub-item's route, same "parent IS its first
+ * sub-page" pattern used everywhere else) are not siblings: every one
+ * of Integrations' own routes lives *inside* Organization Settings'
+ * "/settings" tree. Checking each item in isolation, both match
+ * "/settings/payment-gateway" and both light up at once. Picking the
+ * longest matching href (here, Integrations') instead of checking each
+ * item independently is what a router itself would do for overlapping
+ * routes, and is the only way to pick exactly one. A plain prefix check
+ * is still right for an item with no subItems and a dynamic child route
+ * not listed anywhere (e.g. "/courses/[id]" under "Learning
+ * Management"'s "/courses") — there's no more specific sibling href for
+ * the longest-match to prefer instead, so it still wins on its own. */
+function bestMatchingHref(pathname: string, hrefs: string[]): string | null {
+  let best: string | null = null;
+  for (const href of hrefs) {
+    if ((pathname === href || pathname.startsWith(`${href}/`)) && (!best || href.length > best.length)) {
+      best = href;
+    }
+  }
+  return best;
 }
 
 function capabilityUnlocks(item: NavItem, capabilities: string[] | null | undefined): boolean {
@@ -549,6 +565,11 @@ export function Sidebar() {
       }))
     : [];
   const profileHref = `${prefix}/profile`;
+  // See bestMatchingHref's own docstring — this is what picks exactly
+  // one top-level item active even when two items' routes nest inside
+  // each other (Organization Settings "/settings" vs. Integrations
+  // "/settings/payment-gateway").
+  const activeHref = useMemo(() => bestMatchingHref(pathname, items.map((item) => item.href)), [pathname, items]);
 
   return (
     <motion.div
@@ -608,7 +629,7 @@ export function Sidebar() {
        * (many roles' items) or "Org Settings"' submenu is expanded. */}
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.15)_transparent]">
         {items.map((item) => {
-          const active = isRouteActive(pathname, item.href);
+          const active = item.href === activeHref;
           // While collapsed there's no room for a submenu, and the
           // chevron has nothing useful to toggle — the parent link
           // still navigates to item.href either way (e.g. "Org
