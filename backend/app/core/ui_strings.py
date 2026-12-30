@@ -53,16 +53,29 @@ UI_STRINGS: list[UIString] = [
     # comment below for which key it reuses rather than duplicating.
     UIString("nav.dashboard", "Navigation", "Dashboard"),
     UIString("nav.my_team", "Navigation", "My Team"),
+    # New top-level group replacing the old independent Teams/Users &
+    # Access/Roles items (see components/shell/sidebar.tsx's
+    # USER_MANAGEMENT_SUBMENU) — nav.teams/nav.users/nav.roles below are
+    # now this group's own SUB-item labels instead of top-level ones,
+    # with nav.users' default text updated from "Users & Access" to
+    # "All Users" (its page split into several — see nav.users_access
+    # etc.) and nav.roles' from "Roles" to "Roles & Permissions", same
+    # key-reuse reasoning as nav.billing below.
+    UIString("nav.user_management", "Navigation", "User Management"),
     UIString("nav.teams", "Navigation", "Teams"),
     UIString("nav.courses", "Navigation", "Courses"),
     UIString("nav.question_banks", "Navigation", "Question Banks"),
-    UIString("nav.users", "Navigation", "Users & Access"),
+    UIString("nav.users", "Navigation", "All Users"),
+    UIString("nav.users_create", "Navigation", "Create User"),
+    UIString("nav.users_bulk_invite", "Navigation", "Bulk Invite Learners"),
+    UIString("nav.users_access", "Navigation", "User Access Management"),
+    UIString("nav.profile_fields", "Navigation", "Custom Profile Fields"),
     UIString("nav.recognition", "Navigation", "Recognition"),
     UIString("nav.reports", "Navigation", "Reports"),
     UIString("nav.notifications", "Navigation", "Notifications"),
     UIString("nav.live_classes", "Navigation", "Live Classes"),
     UIString("nav.audit_log", "Navigation", "Audit Logs"),
-    UIString("nav.roles", "Navigation", "Roles"),
+    UIString("nav.roles", "Navigation", "Roles & Permissions"),
     UIString("nav.billing", "Navigation", "Billing & Payments"),
     UIString("nav.billing_org", "Navigation", "Organization Billing"),
     UIString("nav.billing_course", "Navigation", "Course Billing"),
@@ -1131,6 +1144,13 @@ UI_STRINGS: list[UIString] = [
     UIString("users_admin.remove_selected", "Users & Access", "Remove selected"),
     UIString("users_admin.clear", "Users & Access", "Clear"),
     UIString("users_admin.loading_users", "Users & Access", "Loading users…"),
+    # All Users is now a plain, searchable roster (see
+    # components/shell/users/users-directory-table.tsx) — these two are
+    # new for that search box, the rest of this table's strings below
+    # are unchanged and shared with User Access Management's own
+    # (editable) copy of the same table.
+    UIString("users_admin.search_users_placeholder", "Users & Access", "Search by name or email"),
+    UIString("users_admin.no_users_match_search", "Users & Access", "No users match your search."),
     UIString("users_admin.col_name", "Users & Access", "Name"),
     UIString("users_admin.col_team", "Users & Access", "Team"),
     UIString("users_admin.col_role", "Users & Access", "Role"),

@@ -40,6 +40,20 @@ export const WEBSITE_APPEARANCE_TABS: SectionTab[] = [
   { href: "/support", labelKey: "nav.support" },
 ];
 
+// User Management — mirrors sidebar.tsx's USER_MANAGEMENT_SUBMENU 1:1.
+// All 7 pages render this bar, same as every other group here, even
+// though Teams/Roles keep their own pre-existing full layouts rather
+// than this card-based shell.
+export const USER_MANAGEMENT_TABS: SectionTab[] = [
+  { href: "/users", labelKey: "nav.users" },
+  { href: "/users/create", labelKey: "nav.users_create" },
+  { href: "/users/bulk-invite", labelKey: "nav.users_bulk_invite" },
+  { href: "/users/access", labelKey: "nav.users_access" },
+  { href: "/teams", labelKey: "nav.teams" },
+  { href: "/roles", labelKey: "nav.roles" },
+  { href: "/users/custom-fields", labelKey: "nav.profile_fields" },
+];
+
 function TabLabel({ labelKey }: { labelKey: string }) {
   return <>{useUIString(labelKey)}</>;
 }
@@ -47,14 +61,20 @@ function TabLabel({ labelKey }: { labelKey: string }) {
 export function SectionTabs({ org, tabs }: { org: string; tabs: SectionTab[] }) {
   const pathname = usePathname();
   const base = `/${org}`;
-  // Exact match only for /settings itself (General Settings) — it's a
-  // prefix of every other /settings/* route, so a startsWith check here
-  // would wrongly also highlight it while on, say, /settings/billing —
-  // same exact-vs-prefix distinction the sidebar's own submenu makes.
-  const isActive = (href: string) => {
-    const full = `${base}${href}`;
-    return href === "/settings" ? pathname === full : pathname === full || pathname.startsWith(`${full}/`);
-  };
+  // Picks the single BEST-matching tab (longest href that's an exact or
+  // path-prefix match) rather than checking each tab independently —
+  // needed wherever one tab's href is itself a prefix of another's in
+  // the same group (/settings vs /settings/billing, or /users vs
+  // /users/create) so only the more specific one highlights while the
+  // shorter one doesn't also light up as a false-positive prefix match.
+  const bestMatch = tabs.reduce<SectionTab | null>((best, t) => {
+    const full = `${base}${t.href}`;
+    const matches = pathname === full || pathname.startsWith(`${full}/`);
+    if (!matches) return best;
+    if (!best || t.href.length > best.href.length) return t;
+    return best;
+  }, null);
+  const isActive = (href: string) => bestMatch?.href === href;
 
   return (
     <div className="mb-5 flex flex-wrap items-center gap-1.5 border-b border-line-soft pb-3">

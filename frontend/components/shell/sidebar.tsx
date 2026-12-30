@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { Users, BookOpen, ShieldCheck, Sparkles, Bell, Building2, LayoutDashboard, Server, LogOut, Library, History, BarChart3, KeyRound, CreditCard, Video, LifeBuoy, Activity, Globe, ChevronDown, PanelLeftClose, PanelLeftOpen, Ticket, Plug } from "lucide-react";
+import { Users, BookOpen, Sparkles, Bell, Building2, LayoutDashboard, Server, LogOut, Library, History, BarChart3, CreditCard, Video, LifeBuoy, Activity, Globe, ChevronDown, PanelLeftClose, PanelLeftOpen, Ticket, Plug } from "lucide-react";
 import { useCurrentUser, useLogout } from "@/lib/hooks/use-auth";
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
@@ -31,6 +31,30 @@ type NavItem = { href: string; label: string; icon: typeof Users; capability?: s
 // relabeled "Organization Details" now that it's grouped here instead
 // of under a "Billing" concept (org-wide payments live under Billing &
 // Payments > Organization/Course Billing instead).
+// User Management — the old single "Users & Access" page (one 1105-line
+// component doing five different jobs at once) split into its own
+// standalone route per leaf the user's hierarchy names, plus Teams and
+// Roles & Permissions (already their own pages, just regrouped in here
+// instead of being separate top-level items). All Users is now a plain
+// read-only roster; the per-row role/team/status editing that used to
+// live inline in that same table moved to User Access Management
+// instead (see components/shell/users/users-directory-table.tsx vs
+// user-access-table.tsx) — Allowed Email Domains came along with it,
+// since restricting who can join is an access-control policy too, not a
+// roster concern. Create User and Bulk Invite Learners split the old
+// page's two other "add a person" tools apart (single form + QR codes
+// vs CSV upload). Roles & Permissions is ORG_ADMIN-only, same as
+// before — see ORG_ADMIN_ONLY_HREFS/stripOrgAdminOnlySubItems below.
+const USER_MANAGEMENT_SUBMENU: NavSubItem[] = [
+  { href: "/users", label: "All Users" },
+  { href: "/users/create", label: "Create User" },
+  { href: "/users/bulk-invite", label: "Bulk Invite Learners" },
+  { href: "/users/access", label: "User Access Management" },
+  { href: "/teams", label: "Teams" },
+  { href: "/roles", label: "Roles & Permissions" },
+  { href: "/users/custom-fields", label: "Custom Profile Fields" },
+];
+
 const SETTINGS_SUBMENU: NavSubItem[] = [
   { href: "/settings", label: "General Settings" },
   { href: "/settings/billing", label: "Organization Details" },
@@ -102,15 +126,19 @@ const navByRole: Record<RoleName, NavItem[]> = {
   ],
   org_admin: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { href: "/teams", label: "Teams", icon: Users, capability: "teams.view" },
+    // Teams/Users & Access/Roles merged into one "User Management" group
+    // (see USER_MANAGEMENT_SUBMENU above) — shows if either of their old
+    // independent capability gates unlocks it; Roles itself stays
+    // ORG_ADMIN-only via ORG_ADMIN_ONLY_HREFS/stripOrgAdminOnlySubItems
+    // same as before, just nested now instead of filtered at this
+    // top level.
+    { href: "/users", label: "User Management", icon: Users, capability: ["teams.view", "users.view"], subItems: USER_MANAGEMENT_SUBMENU },
     { href: "/courses", label: "Courses", icon: BookOpen, capability: "courses.view" },
     { href: "/question-banks", label: "Question Banks", icon: Library, capability: "question_banks.manage" },
-    { href: "/users", label: "Users & Access", icon: ShieldCheck, capability: "users.view" },
     { href: "/recognition", label: "Recognition", icon: Sparkles, capability: ["badges.view", "skills.view", "certificates.view"] },
     { href: "/reports", label: "Reports", icon: BarChart3, capability: "reports.view" },
     { href: "/notifications", label: "Notifications", icon: Bell, capability: "notifications.manage" },
     { href: "/live-classes", label: "Live Classes", icon: Video, capability: "live_classes.manage" },
-    { href: "/roles", label: "Roles", icon: KeyRound }, // ORG_ADMIN-only, never shown to custom roles
     // ORG_ADMIN-only, same reasoning as Roles above — Course Coupons
     // folded in as a sub-item (was its own top-level item before).
     { href: "/billing", label: "Billing & Payments", icon: CreditCard, subItems: BILLING_SUBMENU },
@@ -153,15 +181,13 @@ const navByRole: Record<RoleName, NavItem[]> = {
 const NAV_LABEL_KEYS: Record<string, string> = {
   "Dashboard": "nav.dashboard",
   "My Team": "nav.my_team",
-  "Teams": "nav.teams",
+  "User Management": "nav.user_management",
   "Courses": "nav.courses",
   "Question Banks": "nav.question_banks",
-  "Users & Access": "nav.users",
   "Recognition": "nav.recognition",
   "Reports": "nav.reports",
   "Notifications": "nav.notifications",
   "Live Classes": "nav.live_classes",
-  "Roles": "nav.roles",
   "Billing & Payments": "nav.billing",
   "Website & Appearance": "nav.group_website_appearance",
   "Organization Settings": "nav.org_settings",
@@ -194,7 +220,21 @@ const BILLING_SUBMENU_LABEL_KEYS: Record<string, string> = {
   "Course Billing": "nav.billing_course",
   "Course Coupons": "nav.course_coupons",
 };
-const SUBMENU_LABEL_KEYS: Record<string, string> = { ...SETTINGS_SUBMENU_LABEL_KEYS, ...BILLING_SUBMENU_LABEL_KEYS };
+// Same renameable-label pattern, for USER_MANAGEMENT_SUBMENU's own
+// labels. "All Users" and "Roles & Permissions" deliberately reuse the
+// existing nav.users/nav.roles keys (now updated to these new default
+// texts) rather than adding new ones — same "page heading and nav label
+// must say the same thing" reasoning as nav.billing's reuse above.
+const USER_MANAGEMENT_SUBMENU_LABEL_KEYS: Record<string, string> = {
+  "All Users": "nav.users",
+  "Create User": "nav.users_create",
+  "Bulk Invite Learners": "nav.users_bulk_invite",
+  "User Access Management": "nav.users_access",
+  "Teams": "nav.teams",
+  "Roles & Permissions": "nav.roles",
+  "Custom Profile Fields": "nav.profile_fields",
+};
+const SUBMENU_LABEL_KEYS: Record<string, string> = { ...SETTINGS_SUBMENU_LABEL_KEYS, ...BILLING_SUBMENU_LABEL_KEYS, ...USER_MANAGEMENT_SUBMENU_LABEL_KEYS };
 
 // Never delegatable to anyone but the fixed Org Admin role itself —
 // excluded from both a custom role's filtered nav and a Team Lead's,
@@ -210,14 +250,16 @@ const SIDEBAR_COLLAPSED_KEY = "sidebar_collapsed";
 // rather than growing past this for an org with a lot of sub-items.
 const FLYOUT_MAX_HEIGHT = 320;
 
-// A Team Lead's /teams and /users pages aren't /dashboard's "My Team"
-// — they're the Org Admin's own org-wide team/user management screens.
-// Even if an Org Admin grants a Team Lead the underlying teams.view/
-// users.view capability (so server-side endpoints work for things like
-// the "My Team" page's own add/remove-member controls), their sidebar
-// keeps using "My Team" for that, not a second, org-wide-shaped page —
-// so these two stay off a Team Lead's nav regardless of capabilities.
-const TEAM_LEAD_HIDDEN_HREFS = new Set(["/teams", "/users"]);
+// The whole "User Management" group (Teams, All Users, etc. — now
+// merged under one top-level href, "/users") isn't /dashboard's
+// "My Team" — it's the Org Admin's own org-wide team/user management
+// screens. Even if an Org Admin grants a Team Lead the underlying
+// teams.view/users.view capability (so server-side endpoints work for
+// things like the "My Team" page's own add/remove-member controls),
+// their sidebar keeps using "My Team" for that, not a second,
+// org-wide-shaped group — so it stays off a Team Lead's nav regardless
+// of capabilities.
+const TEAM_LEAD_HIDDEN_HREFS = new Set(["/users"]);
 
 function capabilityUnlocks(item: NavItem, capabilities: string[] | null | undefined): boolean {
   if (!item.capability) return true;

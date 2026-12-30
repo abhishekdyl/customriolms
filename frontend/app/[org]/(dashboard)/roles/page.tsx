@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { use, useState } from "react";
 import { Plus, Pencil, Trash2, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SectionTabs, USER_MANAGEMENT_TABS } from "@/components/shell/settings/org-settings-tabs";
 import { friendlyError, toastErrorMessage } from "@/lib/toast";
 import {
   useCapabilityCatalog,
@@ -166,7 +167,8 @@ function BuiltinRoleCard({ role, catalog }: { role: BuiltinRole; catalog: Capabi
   );
 }
 
-export default function RolesPage() {
+export default function RolesPage({ params }: { params: Promise<{ org: string }> }) {
+  const { org: orgSlug } = use(params);
   const pageTitle = useUIString("nav.roles");
   const pageDescription = useUIString("page.roles_description");
   const { data: roles, isLoading } = useCustomRoles();
@@ -260,6 +262,7 @@ export default function RolesPage() {
           <Plus className="h-4 w-4" /> New role
         </Button>
       </div>
+      <SectionTabs org={orgSlug} tabs={USER_MANAGEMENT_TABS} />
       <p className="mb-6 text-sm text-ink-faint">{pageDescription}</p>
 
       {deleteError && (

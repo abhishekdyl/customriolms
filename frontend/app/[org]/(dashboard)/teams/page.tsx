@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { use, useState } from "react";
 import { Plus, Pencil, Trash2, Users as UsersIcon, ChevronDown, ChevronUp, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { SectionTabs, USER_MANAGEMENT_TABS } from "@/components/shell/settings/org-settings-tabs";
 import { useTeams, useCreateTeam, useRenameTeam, useDeleteTeam } from "@/lib/hooks/use-teams";
 import { useUsers, useUpdateTeamMembership } from "@/lib/hooks/use-users";
 import { PickUsersChecklist } from "@/components/shell/pick-users";
@@ -136,7 +137,8 @@ function TeamMembers({ teamId }: { teamId: string }) {
   );
 }
 
-export default function TeamsPage() {
+export default function TeamsPage({ params }: { params: Promise<{ org: string }> }) {
+  const { org: orgSlug } = use(params);
   const str = useStr();
   const { data: teams, isLoading, isError } = useTeams();
   const pageTitle = useUIString("nav.teams");
@@ -167,6 +169,7 @@ export default function TeamsPage() {
       <div className="mb-6 flex items-center justify-between">
         <h1 className="font-head text-xl text-ink">{pageTitle}</h1>
       </div>
+      <SectionTabs org={orgSlug} tabs={USER_MANAGEMENT_TABS} />
 
       <form onSubmit={submitCreate} className="mb-6 rounded-[10px] border border-line bg-surface p-4">
         <Field label={str("teams.new_team_placeholder")}>
