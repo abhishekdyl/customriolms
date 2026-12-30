@@ -37,6 +37,7 @@ from app.services import course_preview_service as preview_svc
 from app.services import course_rating_service as rating_svc
 from app.services import course_announcement_service as announce_svc
 from app.services import course_announcement_comment_service as comment_svc
+from app.services import course_field_service
 from app.services import whatsapp_service as wa_svc
 from app.schemas.course import (
     AttemptOverrideOut, AttemptOverrideSet, BulkEnrolResult, BulkUnenrolResult, CalendarItemOut, CatalogCourseOut, CourseAssignRequest,
@@ -786,6 +787,8 @@ async def create_course(body: CourseCreate, db: AsyncSession = Depends(get_db), 
                      teacher_user_ids=[current_user.id])
     db.add(course)
     await db.commit()
+    if body.custom_fields:
+        await course_field_service.set_values_for_course(db, current_user.org_id, course.id, body.custom_fields, commit=False)
     # Every course starts with one announcement instead of an empty
     # board — see course_announcement_service.seed_default.
     await announce_svc.seed_default(db, course, current_user.id)

@@ -196,13 +196,24 @@ class Course(Base):
     modules: Mapped[list["Module"]] = relationship(
         back_populates="course", cascade="all, delete-orphan", order_by="Module.position", lazy="selectin"
     )
-    # Groups/cohorts inside this course — see CourseGroup's docstring.
-    # selectin for the same reason as modules above: learn_service reads
-    # a learner's group membership (member_group_ids) directly off this
-    # relationship during response serialization, outside an awaited
-    # query, so it has to already be in memory by then.
+    # Groups/cohorts assigned to this course — see CourseGroup's
+    # docstring. selectin for the same reason as modules above:
+    # learn_service reads a learner's group membership
+    # (member_group_ids) directly off this relationship during response
+    # serialization, outside an awaited query, so it has to already be
+    # in memory by then.
+    #
+    # Deliberately NOT "delete-orphan" (unlike modules above) — a group
+    # can now be unassigned back to independent (course_id set to None)
+    # from the org-wide Course Groups page rather than only ever being
+    # deleted; "delete-orphan" would delete the group the instant it's
+    # removed from this collection, i.e. the moment it's unassigned,
+    # which is exactly the state this feature needs to preserve. Plain
+    # "all" still deletes every group when the COURSE itself is deleted
+    # (cascades the delete the normal way) — it just stops treating
+    # "no longer has a course" as "delete me".
     groups: Mapped[list["CourseGroup"]] = relationship(
-        back_populates="course", cascade="all, delete-orphan", lazy="selectin"
+        back_populates="course", cascade="all", lazy="selectin"
     )
     # Every other table that owns a course_id FK and has no reason to
     # outlive the course it belongs to — added after delete_course

@@ -273,6 +273,11 @@ class CourseCreate(BaseModel):
     # stays optional; when given, it's checked the same way.
     opens_at: datetime
     closes_at: datetime | None = None
+    # Org-defined custom course fields (see app.models.course_field),
+    # keyed by shortname — same convention as Create User's own
+    # custom_fields, and handled the same way: unknown shortnames are
+    # silently ignored (course_field_service.set_values_for_course).
+    custom_fields: dict[str, str | None] = {}
 
     _check_opens = field_validator("opens_at")(_reject_past)
     _check_closes = field_validator("closes_at")(_reject_past)
@@ -503,11 +508,49 @@ class CourseGroupUpdate(BaseModel):
 
 class CourseGroupOut(BaseModel):
     id: uuid.UUID
-    course_id: uuid.UUID
+    # Nullable now — see CourseGroup's own docstring and migration
+    # d3e7a9c2f5b1: a group can exist independent of any course. Always
+    # non-null in practice when returned from the per-course nested
+    # /courses/{course_id}/groups routes above (filtered to that course);
+    # only ever actually None from the org-wide routes below.
+    course_id: uuid.UUID | None
     name: str
     member_user_ids: list[uuid.UUID]
     member_count: int
     due_at: datetime | None = None
+
+
+class CourseGroupAdminOut(CourseGroupOut):
+    """Same shape as CourseGroupOut, for the org-wide Course Groups
+    page — plus the assigned course's own title (or None if
+    independent/unassigned), so the list can show which course each
+    group currently belongs to without a second round-trip per row."""
+    course_title: str | None = None
+
+
+class CourseGroupCreateIn(BaseModel):
+    """Authoring shape for the org-wide Course Groups page's own create
+    action — same fields as CourseGroupIn, plus an optional course_id so
+    a brand new group can be created already assigned to a course, or
+    left independent (course_id omitted/None) to assign to one later."""
+    name: str
+    course_id: uuid.UUID | None = None
+    member_user_ids: list[uuid.UUID] = []
+    due_at: datetime | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _name_not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Group name can't be empty")
+        return v
+
+
+class CourseGroupAssignIn(BaseModel):
+    """Assign this group to a course (course_id set), or unassign it
+    back to independent (course_id explicitly set to null) — the org-wide
+    Course Groups page's own "assign/unassign" action."""
+    course_id: uuid.UUID | None = None
 
 
 class ModuleSummaryOut(BaseModel):

@@ -433,11 +433,24 @@ export interface CourseSuspension {
  * doesn't already have their own personal due-date override. */
 export interface CourseGroup {
   id: string;
-  course_id: string;
+  // Nullable now — a group can exist independent of any course (see
+  // the org-wide Course Groups page / CourseGroupAdmin below) and be
+  // assigned to one later. Always set in practice wherever this plain
+  // CourseGroup shape is used (every existing per-course route already
+  // filters to one course), only CourseGroupAdmin below actually sees it
+  // as null.
+  course_id: string | null;
   name: string;
   member_user_ids: string[];
   member_count: number;
   due_at: string | null;
+}
+
+/** Same shape, for the org-wide Course Groups page — GET/POST/PATCH/
+ * DELETE /api/v1/course-groups — plus the assigned course's own title
+ * (or null if independent/unassigned). */
+export interface CourseGroupAdmin extends CourseGroup {
+  course_title: string | null;
 }
 
 /** A portable course export file — from GET /courses/{id}/export, fed
@@ -1548,6 +1561,20 @@ export interface ProfileField {
  * and an admin's "view this user" screen. */
 export interface ProfileFieldValue extends ProfileField {
   value: string | null;
+}
+
+export type CourseFieldType = ProfileFieldType;
+
+/** Org-admin-defined custom course field — same shape as ProfileField,
+ * for courses instead of users. Mirrors CourseFieldOut. */
+export interface CourseField {
+  id: string;
+  shortname: string;
+  name: string;
+  field_type: CourseFieldType;
+  options: string[];
+  required: boolean;
+  sortorder: number;
 }
 
 // ---- Support tickets (Org Admin <-> Super Admin helpdesk) ----

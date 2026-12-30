@@ -1,21 +1,19 @@
 "use client";
-import { useRef, useState } from "react";
+import { use, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Plus, Trash2, Tag, X, Upload } from "lucide-react";
+import { Plus, Trash2, X, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useCourses, useCreateCourse, useDeleteCourse, useImportCourse } from "@/lib/hooks/use-courses";
+import { SectionTabs, LEARNING_MANAGEMENT_TABS } from "@/components/shell/settings/org-settings-tabs";
+import { useCourses, useDeleteCourse, useImportCourse } from "@/lib/hooks/use-courses";
 import { useCategories } from "@/lib/hooks/use-categories";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
-import { CategoryManager } from "@/components/shell/courses/category-manager";
 import { AssignModal } from "@/components/shell/courses/assign-modal";
 import { CourseCard } from "@/components/shell/courses/course-card";
 import { PlanLimitDialog } from "@/components/shell/plan-limit-dialog";
 import { hasCapability } from "@/lib/capabilities";
 import { ApiError, PLAN_LIMIT_ERROR_CODE } from "@/lib/api-client";
-import { localToIso, nowLocal } from "@/lib/utils";
-import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
+import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
 import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
 import type { CourseExportFile } from "@/lib/types";
 
@@ -124,112 +122,28 @@ function ImportCourseDialog({ open, onOpenChange }: { open: boolean; onOpenChang
   );
 }
 
-function CreateCourseDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
-  const { data: categories } = useCategories();
-  const createCourse = useCreateCourse();
-  const [title, setTitle] = useState("");
-  const [categoryId, setCategoryId] = useState("");
-  // opens_at is mandatory (see useCreateCourse) — pre-filled to right now
-  // so the form starts valid rather than forcing an extra click.
-  const [opensAt, setOpensAt] = useState(() => nowLocal());
-  const [closesAt, setClosesAt] = useState("");
-  const minDate = nowLocal();
-  const str = useStr();
-
-  const dateError = closesAt && closesAt <= opensAt;
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !opensAt || dateError) return;
-    createCourse.mutate(
-      {
-        title: title.trim(), category_id: categoryId || null,
-        opens_at: localToIso(opensAt), closes_at: closesAt ? localToIso(closesAt) : null,
-      },
-      {
-        onSuccess: () => {
-          setTitle(""); setOpensAt(nowLocal()); setClosesAt("");
-          onOpenChange(false);
-        },
-      }
-    );
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{str("admin_courses.new_course")}</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={submit} className="flex flex-col gap-3.5 p-6">
-          {createCourse.isError && (
-            createCourse.error instanceof ApiError && createCourse.error.code === PLAN_LIMIT_ERROR_CODE ? (
-              <PlanLimitDialog message={createCourse.error.message} onClose={() => createCourse.reset()} />
-            ) : (
-              <p className="rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">
-                {createCourse.error instanceof ApiError ? createCourse.error.message : str("admin_courses.create_error")}
-              </p>
-            )
-          )}
-          <p className="text-xs text-ink-faint">
-            {str("admin_courses.create_description")}
-          </p>
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={str("admin_courses.course_title_placeholder")} autoFocus required />
-          <select
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm outline-none focus-visible:border-primary"
-          >
-            <option value="">{str("admin_courses.no_category_option")}</option>
-            {categories?.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <p className="mb-1 text-[11px] text-ink-soft">{str("admin_courses.opens_label")}</p>
-              <input
-                type="datetime-local" value={opensAt} min={minDate} required
-                onChange={(e) => setOpensAt(e.target.value)}
-                className="h-9 w-full rounded-lg border border-line bg-surface px-2.5 text-xs outline-none focus-visible:border-primary"
-              />
-            </div>
-            <div>
-              <p className="mb-1 text-[11px] text-ink-soft">{str("admin_courses.closes_label")}</p>
-              <input
-                type="datetime-local" value={closesAt} min={minDate}
-                onChange={(e) => setClosesAt(e.target.value)}
-                className="h-9 w-full rounded-lg border border-line bg-surface px-2.5 text-xs outline-none focus-visible:border-primary"
-              />
-            </div>
-          </div>
-          {dateError && <p className="text-xs text-danger">{str("admin_courses.close_after_open_error")}</p>}
-          <p className="text-[11px] text-ink-faint">
-            {str("admin_courses.dates_hint")}
-          </p>
-
-          <Button type="submit" disabled={createCourse.isPending || !opensAt || !!dateError}>
-            {createCourse.isPending ? str("admin_courses.creating") : str("admin_courses.create_and_add_modules")}
-          </Button>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export default function CoursesPage() {
+/** All Courses — a plain course grid now (was the old single Courses
+ * page's entire grab-bag: grid + "Add Course" dialog + an inline
+ * Category-manager toggle). "Add Course" moved to its own page
+ * (courses/add/page.tsx — see CreateCourseDialog's old form, now
+ * AddCourseForm there); category management moved to the already-built,
+ * previously-orphaned Course Categories page (categories/page.tsx),
+ * wired into this group's sidebar/tabs instead of toggled inline here.
+ * Course import stays here (no slot of its own in the hierarchy — it's
+ * a course-list-level utility, not a named section). */
+export default function CoursesPage({ params }: { params: Promise<{ org: string }> }) {
+  const { org: orgSlug } = use(params);
+  const router = useRouter();
   const { data: courses, isLoading, isError } = useCourses();
   const { data: categories } = useCategories();
   const { data: currentUser } = useCurrentUser();
   const del = useDeleteCourse();
 
   // Each backed by its own require_capability gate on the server
-  // (courses.manage / categories.manage / courses.assign) — a custom role
-  // granted one of these should see exactly that control, not all-or-
-  // nothing based on being Org Admin/Super Admin.
+  // (courses.manage / courses.assign) — a custom role granted one of
+  // these should see exactly that control, not all-or-nothing based on
+  // being Org Admin/Super Admin.
   const canManageCourses = hasCapability(currentUser, "courses.manage");
-  const canManageCategories = hasCapability(currentUser, "categories.manage");
   const canAssignCourses = hasCapability(currentUser, "courses.assign");
   // "View Course" on a card: an Org Admin can preview any course; anyone
   // else needs courses.manage AND to be that specific course's own
@@ -238,14 +152,13 @@ export default function CoursesPage() {
   const isOrgAdmin = !!currentUser && (currentUser.role === "org_admin" || currentUser.role === "super_admin");
 
   const [filter, setFilter] = useState("All");
-  const [managingCats, setManagingCats] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [assigningCourseId, setAssigningCourseId] = useState<string | null>(null);
   const [bulkAssignIds, setBulkAssignIds] = useState<string[] | null>(null);
   const str = useStr();
+  const pageTitle = useUIString("nav.courses");
 
   const catNames = ["All", ...(categories?.map((c) => c.name) ?? [])];
   const shown = filter === "All" ? courses : courses?.filter((c) => c.category_name === filter);
@@ -261,6 +174,9 @@ export default function CoursesPage() {
 
   return (
     <div className="p-8">
+      <h1 className="mb-6 font-head text-xl text-ink">{pageTitle}</h1>
+      <SectionTabs org={orgSlug} tabs={LEARNING_MANAGEMENT_TABS} />
+
       <div className="mb-4 flex items-center justify-between">
         <div className="flex gap-2 overflow-x-auto pb-0.5">
           {catNames.map((c) => (
@@ -283,18 +199,13 @@ export default function CoursesPage() {
           >
             {selectMode ? str("admin_courses.cancel") : str("admin_courses.select")}
           </Button>
-          {canManageCategories && (
-            <Button variant="secondary" size="sm" onClick={() => setManagingCats(!managingCats)}>
-              <Tag className="h-3.5 w-3.5" /> {managingCats ? str("admin_courses.categories_done") : str("admin_courses.categories")}
-            </Button>
-          )}
           {canManageCourses && (
             <Button variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
               <Upload className="h-3.5 w-3.5" /> {str("admin_courses.import")}
             </Button>
           )}
           {canManageCourses && (
-            <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Button size="sm" onClick={() => router.push(`/${orgSlug}/courses/add`)}>
               <Plus className="h-3.5 w-3.5" /> {str("admin_courses.new_course")}
             </Button>
           )}
@@ -320,8 +231,6 @@ export default function CoursesPage() {
         </div>
       )}
 
-      {managingCats && <CategoryManager categories={categories ?? []} />}
-
       {isLoading && <p className="text-sm text-ink-faint">{str("admin_courses.loading")}</p>}
       {isError && <p className="text-sm text-danger">{str("admin_courses.load_error")}</p>}
 
@@ -342,7 +251,6 @@ export default function CoursesPage() {
         {shown?.length === 0 && <p className="text-sm text-ink-faint">{str("admin_courses.no_courses_in_category")}</p>}
       </div>
 
-      <CreateCourseDialog open={createOpen} onOpenChange={setCreateOpen} />
       <ImportCourseDialog open={importOpen} onOpenChange={setImportOpen} />
       {assigningCourseId && <AssignModal courseId={assigningCourseId} onClose={() => setAssigningCourseId(null)} />}
       {bulkAssignIds && <AssignModal courseIds={bulkAssignIds} onClose={() => { setBulkAssignIds(null); clearSelection(); }} />}

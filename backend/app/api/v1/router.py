@@ -4,6 +4,7 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.teams import router as teams_router
 from app.api.v1.users import router as users_router
 from app.api.v1.categories import router as categories_router
+from app.api.v1.course_groups import router as course_groups_router
 from app.api.v1.courses import router as courses_router
 from app.api.v1.skills import router as skills_router
 from app.api.v1.badges import router as badges_router
@@ -17,6 +18,7 @@ from app.api.v1.learn import router as learn_router
 from app.api.v1.question_banks import router as question_banks_router
 from app.api.v1.files import router as files_router
 from app.api.v1.profile_fields import router as profile_fields_router
+from app.api.v1.course_fields import router as course_fields_router
 from app.api.v1.audit_log import router as audit_log_router
 from app.api.v1.reports import router as reports_router
 from app.api.v1.custom_roles import router as custom_roles_router
@@ -33,6 +35,7 @@ api_router.include_router(auth_router)
 api_router.include_router(teams_router)
 api_router.include_router(users_router)
 api_router.include_router(categories_router)
+api_router.include_router(course_groups_router)
 api_router.include_router(courses_router)
 api_router.include_router(skills_router)
 api_router.include_router(badges_router)
@@ -45,6 +48,7 @@ api_router.include_router(learn_router)
 api_router.include_router(question_banks_router)
 api_router.include_router(files_router)
 api_router.include_router(profile_fields_router)
+api_router.include_router(course_fields_router)
 api_router.include_router(audit_log_router)
 api_router.include_router(reports_router)
 api_router.include_router(custom_roles_router)

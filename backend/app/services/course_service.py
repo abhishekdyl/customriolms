@@ -25,6 +25,7 @@ from app.models.user import RoleName, User
 from app.schemas.course import (
     AttemptOverrideOut, BulkEnrolEnrolledRow, BulkEnrolGroupNotFoundRow, BulkEnrolResult, BulkEnrolSkippedRow, CalendarItemOut, CatalogCourseOut,
     BulkUnenrolRemovedRow, BulkUnenrolResult, BulkUnenrolSkippedRow,
+    CourseGroupAdminOut, CourseGroupAssignIn, CourseGroupCreateIn,
     CourseGroupIn, CourseGroupOut, CourseGroupUpdate, CourseListItem, CourseModuleProgressOut, DueOverrideOut,
     CourseSuspensionOut,
     EnrolledLearnerOut,
@@ -1230,6 +1231,71 @@ async def update_course_group(db: AsyncSession, course: Course, group_id: uuid.U
 
 async def delete_course_group(db: AsyncSession, course: Course, group_id: uuid.UUID) -> None:
     group = await get_course_group_or_404(db, course, group_id)
+    await db.delete(group)
+    await db.commit()
+
+
+# ---------- Org-wide Course Groups (Learning Management section) —
+# everything above this stays course-scoped and untouched (the
+# per-course "Groups" tab still only ever sees/creates groups already
+# tied to that one course); these instead operate across every group in
+# the org regardless of which course (if any) it's currently assigned
+# to, backing the standalone Course Groups page. ----------
+
+async def _group_admin_out(group: CourseGroup, course_title: str | None) -> CourseGroupAdminOut:
+    base = _group_out(group)
+    return CourseGroupAdminOut(**base.model_dump(), course_title=course_title)
+
+
+async def list_all_course_groups(db: AsyncSession, org_id: uuid.UUID) -> list[CourseGroupAdminOut]:
+    rows = (await db.execute(
+        select(CourseGroup, Course.title)
+        .outerjoin(Course, Course.id == CourseGroup.course_id)
+        .where(CourseGroup.org_id == org_id)
+        .order_by(CourseGroup.name)
+    )).all()
+    return [await _group_admin_out(g, title) for g, title in rows]
+
+
+async def create_independent_course_group(db: AsyncSession, org_id: uuid.UUID, body: CourseGroupCreateIn) -> CourseGroupAdminOut:
+    course_title: str | None = None
+    if body.course_id is not None:
+        course = await get_course_or_404(db, body.course_id, org_id)
+        course_title = course.title
+    await _validate_ids_belong_to_org(db, User, body.member_user_ids, org_id, "learner")
+    group = CourseGroup(
+        org_id=org_id, course_id=body.course_id, name=body.name.strip(),
+        member_user_ids=list(dict.fromkeys(body.member_user_ids)), due_at=body.due_at,
+    )
+    db.add(group)
+    await db.commit()
+    await db.refresh(group)
+    return await _group_admin_out(group, course_title)
+
+
+async def get_org_course_group_or_404(db: AsyncSession, org_id: uuid.UUID, group_id: uuid.UUID) -> CourseGroup:
+    group = (await db.execute(
+        select(CourseGroup).where(CourseGroup.id == group_id, CourseGroup.org_id == org_id)
+    )).scalar_one_or_none()
+    if group is None:
+        raise HTTPException(status_code=404, detail="Group not found")
+    return group
+
+
+async def assign_course_group(db: AsyncSession, org_id: uuid.UUID, group_id: uuid.UUID, body: CourseGroupAssignIn) -> CourseGroupAdminOut:
+    group = await get_org_course_group_or_404(db, org_id, group_id)
+    course_title: str | None = None
+    if body.course_id is not None:
+        course = await get_course_or_404(db, body.course_id, org_id)
+        course_title = course.title
+    group.course_id = body.course_id
+    await db.commit()
+    await db.refresh(group)
+    return await _group_admin_out(group, course_title)
+
+
+async def delete_course_group_by_id(db: AsyncSession, org_id: uuid.UUID, group_id: uuid.UUID) -> None:
+    group = await get_org_course_group_or_404(db, org_id, group_id)
     await db.delete(group)
     await db.commit()
 

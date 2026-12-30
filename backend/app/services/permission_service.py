@@ -83,6 +83,9 @@ CAPABILITY_CATALOG: dict[str, list[tuple[str, str]]] = {
     "Org Profile Fields": [
         ("profile_fields.manage", "Define this org's custom profile fields"),
     ],
+    "Course Fields": [
+        ("course_fields.manage", "Define this org's custom course fields"),
+    ],
     "Org Settings": [
         ("org_settings.manage", "Edit org profile settings; deactivate the org"),
     ],

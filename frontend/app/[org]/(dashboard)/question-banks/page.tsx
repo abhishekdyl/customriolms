@@ -1,9 +1,10 @@
 "use client";
-import { useRef, useState } from "react";
+import { use, useRef, useState } from "react";
 import { Plus, Pencil, Trash2, ChevronLeft, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { SectionTabs, LEARNING_MANAGEMENT_TABS } from "@/components/shell/settings/org-settings-tabs";
 import { Field } from "@/components/shell/form-field";
 import { QuestionCard } from "@/components/shell/courses/module-editor";
 import { newQuestion, toQuestionInput } from "@/lib/quiz-utils";
@@ -284,7 +285,8 @@ function BankDetail({ bankId, onBack }: { bankId: string; onBack: () => void }) 
   );
 }
 
-export default function QuestionBanksPage() {
+export default function QuestionBanksPage({ params }: { params: Promise<{ org: string }> }) {
+  const { org: orgSlug } = use(params);
   const { data: banks, isLoading } = useQuestionBanks();
   const create = useCreateQuestionBank();
   const del = useDeleteQuestionBank();
@@ -295,12 +297,21 @@ export default function QuestionBanksPage() {
   const pageDescription = useUIString("page.question_banks_description");
   const str = useStr();
 
-  if (openBankId) return <div className="p-8 max-w-2xl"><BankDetail bankId={openBankId} onBack={() => setOpenBankId(null)} /></div>;
+  if (openBankId) {
+    return (
+      <div className="p-8">
+        <SectionTabs org={orgSlug} tabs={LEARNING_MANAGEMENT_TABS} />
+        <div className="max-w-2xl"><BankDetail bankId={openBankId} onBack={() => setOpenBankId(null)} /></div>
+      </div>
+    );
+  }
 
   return (
-    <div className="p-8 max-w-2xl">
+    <div className="p-8">
       <h1 className="font-head text-xl text-ink mb-2">{pageTitle}</h1>
+      <SectionTabs org={orgSlug} tabs={LEARNING_MANAGEMENT_TABS} />
       <p className="text-sm text-ink-faint mb-6">{pageDescription}</p>
+      <div className="max-w-2xl">
 
       <form
         onSubmit={(e) => {
@@ -344,6 +355,7 @@ export default function QuestionBanksPage() {
           </div>
         ))}
         {banks?.length === 0 && <p className="text-sm text-ink-faint">{str("qbank.no_banks")}</p>}
+      </div>
       </div>
     </div>
   );

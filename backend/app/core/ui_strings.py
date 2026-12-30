@@ -63,8 +63,23 @@ UI_STRINGS: list[UIString] = [
     # key-reuse reasoning as nav.billing below.
     UIString("nav.user_management", "Navigation", "User Management"),
     UIString("nav.teams", "Navigation", "Teams"),
-    UIString("nav.courses", "Navigation", "Courses"),
-    UIString("nav.question_banks", "Navigation", "Question Banks"),
+    # New top-level group replacing the old independent Courses/Question
+    # Banks/Live Classes items (see components/shell/sidebar.tsx's
+    # LEARNING_MANAGEMENT_SUBMENU) — nav.courses/nav.question_banks/
+    # nav.live_classes below are now this group's own SUB-item labels
+    # instead of top-level ones (nav.courses is ALSO still team_lead's
+    # own plain "Courses" label, unaffected by the grouping), with
+    # nav.courses' default text updated from "Courses" to "All Courses"
+    # and nav.question_banks' from "Question Banks" to "Question Bank",
+    # same key-reuse reasoning as nav.users above.
+    UIString("nav.group_learning_management", "Navigation", "Learning Management"),
+    UIString("nav.courses", "Navigation", "All Courses"),
+    UIString("nav.course_categories", "Navigation", "Course Categories"),
+    UIString("nav.courses_add", "Navigation", "Add Course"),
+    UIString("nav.course_fields", "Navigation", "Custom Course Fields"),
+    UIString("nav.course_groups", "Navigation", "Course Groups"),
+    UIString("nav.question_banks", "Navigation", "Question Bank"),
+    UIString("nav.assessments", "Navigation", "Assessments"),
     UIString("nav.users", "Navigation", "All Users"),
     UIString("nav.users_create", "Navigation", "Create User"),
     UIString("nav.users_bulk_invite", "Navigation", "Bulk Invite Learners"),
@@ -931,6 +946,18 @@ UI_STRINGS: list[UIString] = [
     UIString("admin_courses.load_error", "Admin Courses", "Couldn't load courses — is the backend running?"),
     UIString("admin_courses.no_courses_in_category", "Admin Courses", "No courses in this category yet."),
     UIString("admin_courses.uncategorized", "Admin Courses", "Uncategorized"),
+    # Custom Course Fields (components/shell/courses/custom-course-fields-card.tsx)
+    # — same card as Custom Profile Fields, reusing most of its
+    # users_admin.* strings (the type picker, add/cancel/required, etc.)
+    # since the form is identical; just these few course-specific ones.
+    UIString("admin_courses.custom_fields_title", "Admin Courses", "Custom course fields"),
+    UIString(
+        "admin_courses.custom_fields_desc", "Admin Courses",
+        "Extra questions asked on the Add Course form, beyond the built-in fields.",
+    ),
+    UIString("admin_courses.custom_field_label_placeholder", "Admin Courses", "e.g. Vendor"),
+    UIString("admin_courses.custom_field_shortname_placeholder", "Admin Courses", "e.g. vendor"),
+    UIString("admin_courses.no_custom_fields", "Admin Courses", "No custom fields yet."),
     UIString(
         "admin_courses.not_visible_tooltip", "Admin Courses",
         "Not visible to any learner yet, even if already assigned — publish it from the Settings tab",
@@ -989,6 +1016,27 @@ UI_STRINGS: list[UIString] = [
     UIString("admin_courses.import_generic_error", "Admin Courses", "Couldn't import this file."),
     UIString("admin_courses.importing", "Admin Courses", "Importing…"),
     UIString("admin_courses.import_button", "Admin Courses", "Import"),
+
+    # Course Groups — app/[org]/(dashboard)/course-groups/page.tsx, the
+    # new org-wide page. The per-course "Groups" tab's own strings
+    # (inside a single course's page) are untouched and live elsewhere
+    # (users_admin.managed_teams_* etc. nearby share nothing with this).
+    UIString("course_groups.page_description", "Course Groups", "Every learner group across the org, and which course (if any) each one is currently assigned to."),
+    UIString("course_groups.new_group", "Course Groups", "New group"),
+    UIString("course_groups.name_placeholder", "Course Groups", "Group name"),
+    UIString("course_groups.independent_option", "Course Groups", "Not assigned to a course"),
+    UIString("course_groups.create_group", "Course Groups", "Create group"),
+    UIString("course_groups.creating", "Course Groups", "Creating…"),
+    UIString("course_groups.create_error", "Course Groups", "Couldn't create this group — try again."),
+    UIString("course_groups.loading", "Course Groups", "Loading groups…"),
+    UIString("course_groups.member_count", "Course Groups", "{count} members"),
+    UIString("course_groups.delete_confirm", "Course Groups", "Delete this group?"),
+    UIString("course_groups.delete_tooltip", "Course Groups", "Delete group"),
+    UIString("course_groups.no_groups_yet", "Course Groups", "No course groups yet — create one above."),
+
+    # Assessments — app/[org]/(dashboard)/assessments/page.tsx, a
+    # placeholder for now (see that page's own comment).
+    UIString("assessments.coming_soon", "Assessments", "Assessments are coming soon — this page will let you build reusable assessments independent of any one course."),
 
     # Question Banks — app/[org]/(dashboard)/question-banks/page.tsx.
     UIString("qbank.new_bank_name_placeholder", "Question Banks", "New bank name"),

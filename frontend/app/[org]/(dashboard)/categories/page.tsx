@@ -1,9 +1,10 @@
 "use client";
-import { useMemo, useState } from "react";
+import { use, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { SectionTabs, LEARNING_MANAGEMENT_TABS } from "@/components/shell/settings/org-settings-tabs";
 import { useCategories, useCreateCategory, useUpdateCategory, useDeleteCategory } from "@/lib/hooks/use-categories";
 import { toastErrorMessage, friendlyError } from "@/lib/toast";
 import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
@@ -23,7 +24,8 @@ function useStr() {
 
 const colorChoices = ["#3D5AFE", "#8C54FF", "#00B8D9", "#FF8A00", "#00C48C", "#FF3B5C"];
 
-export default function CategoriesPage() {
+export default function CategoriesPage({ params }: { params: Promise<{ org: string }> }) {
+  const { org: orgSlug } = use(params);
   const str = useStr();
   const pageTitle = useUIString("categories.page_title");
   const pageDescription = useUIString("categories.page_description");
@@ -85,11 +87,12 @@ export default function CategoriesPage() {
   };
 
   return (
-    <div className="p-8 max-w-2xl">
+    <div className="p-8">
       <h1 className="font-head text-xl text-ink mb-2">{pageTitle}</h1>
+      <SectionTabs org={orgSlug} tabs={LEARNING_MANAGEMENT_TABS} />
       <p className="text-sm text-ink-faint mb-6">{pageDescription}</p>
 
-      <form onSubmit={submitCreate} className="mb-6 rounded-[10px] border border-line bg-surface p-4">
+      <form onSubmit={submitCreate} className="mb-6 max-w-2xl rounded-[10px] border border-line bg-surface p-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={str("categories.name_placeholder")}>
             <Input value={name} onChange={(e) => setName(e.target.value)} />

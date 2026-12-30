@@ -54,6 +54,21 @@ export const USER_MANAGEMENT_TABS: SectionTab[] = [
   { href: "/users/custom-fields", labelKey: "nav.profile_fields" },
 ];
 
+// Learning Management — mirrors sidebar.tsx's LEARNING_MANAGEMENT_SUBMENU
+// 1:1. Courses/[id] (a single course's own detail page) deliberately
+// has no entry here — it's a drill-down from All Courses, not a
+// sibling section of it.
+export const LEARNING_MANAGEMENT_TABS: SectionTab[] = [
+  { href: "/courses", labelKey: "nav.courses" },
+  { href: "/categories", labelKey: "nav.course_categories" },
+  { href: "/courses/add", labelKey: "nav.courses_add" },
+  { href: "/courses/custom-fields", labelKey: "nav.course_fields" },
+  { href: "/course-groups", labelKey: "nav.course_groups" },
+  { href: "/question-banks", labelKey: "nav.question_bank" },
+  { href: "/live-classes", labelKey: "nav.live_classes" },
+  { href: "/assessments", labelKey: "nav.assessments" },
+];
+
 function TabLabel({ labelKey }: { labelKey: string }) {
   return <>{useUIString(labelKey)}</>;
 }

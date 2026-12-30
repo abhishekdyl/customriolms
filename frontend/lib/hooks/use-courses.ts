@@ -26,7 +26,7 @@ export function useCreateCourse() {
     // opens_at is mandatory (not nullable) — the backend requires a real
     // create/open date, today or later, and rejects a past one. closes_at
     // stays optional; when given, it must also not be in the past.
-    mutationFn: (body: { title: string; category_id?: string | null; opens_at: string; closes_at?: string | null }) =>
+    mutationFn: (body: { title: string; category_id?: string | null; opens_at: string; closes_at?: string | null; custom_fields?: Record<string, string | null> }) =>
       api.post<Course>("/api/v1/courses", body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["courses"] }),
   });

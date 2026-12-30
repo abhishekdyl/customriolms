@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { Users, BookOpen, Sparkles, Bell, Building2, LayoutDashboard, Server, LogOut, Library, History, BarChart3, CreditCard, Video, LifeBuoy, Activity, Globe, ChevronDown, PanelLeftClose, PanelLeftOpen, Ticket, Plug } from "lucide-react";
+import { Users, BookOpen, Sparkles, Bell, Building2, LayoutDashboard, Server, LogOut, History, BarChart3, CreditCard, LifeBuoy, Activity, Globe, ChevronDown, PanelLeftClose, PanelLeftOpen, Ticket, Plug } from "lucide-react";
 import { useCurrentUser, useLogout } from "@/lib/hooks/use-auth";
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
@@ -53,6 +53,26 @@ const USER_MANAGEMENT_SUBMENU: NavSubItem[] = [
   { href: "/teams", label: "Teams" },
   { href: "/roles", label: "Roles & Permissions" },
   { href: "/users/custom-fields", label: "Custom Profile Fields" },
+];
+
+// Learning Management — Courses split into its own leaves (All
+// Courses/Course Categories/Add Course/Custom Course Fields, per the
+// hierarchy's own sub-grouping — flattened to one level here, same as
+// every other 3-level group above), plus Course Groups (now org-wide,
+// see lib/hooks/use-course-groups-admin.ts), Question Bank (renamed
+// from "Question Banks") and Live Classes (both already their own
+// pages, just regrouped in here), and Assessments (a new placeholder
+// page — no backend entity yet, see app/[org]/(dashboard)/assessments/
+// page.tsx's own comment).
+const LEARNING_MANAGEMENT_SUBMENU: NavSubItem[] = [
+  { href: "/courses", label: "All Courses" },
+  { href: "/categories", label: "Course Categories" },
+  { href: "/courses/add", label: "Add Course" },
+  { href: "/courses/custom-fields", label: "Custom Course Fields" },
+  { href: "/course-groups", label: "Course Groups" },
+  { href: "/question-banks", label: "Question Bank" },
+  { href: "/live-classes", label: "Live Classes" },
+  { href: "/assessments", label: "Assessments" },
 ];
 
 const SETTINGS_SUBMENU: NavSubItem[] = [
@@ -133,12 +153,17 @@ const navByRole: Record<RoleName, NavItem[]> = {
     // same as before, just nested now instead of filtered at this
     // top level.
     { href: "/users", label: "User Management", icon: Users, capability: ["teams.view", "users.view"], subItems: USER_MANAGEMENT_SUBMENU },
-    { href: "/courses", label: "Courses", icon: BookOpen, capability: "courses.view" },
-    { href: "/question-banks", label: "Question Banks", icon: Library, capability: "question_banks.manage" },
+    // Courses/Question Banks/Live Classes merged into one "Learning
+    // Management" group (see LEARNING_MANAGEMENT_SUBMENU above) — shows
+    // if any of their old independent capability gates unlocks it.
+    {
+      href: "/courses", label: "Learning Management", icon: BookOpen,
+      capability: ["courses.view", "question_banks.manage", "live_classes.manage"],
+      subItems: LEARNING_MANAGEMENT_SUBMENU,
+    },
     { href: "/recognition", label: "Recognition", icon: Sparkles, capability: ["badges.view", "skills.view", "certificates.view"] },
     { href: "/reports", label: "Reports", icon: BarChart3, capability: "reports.view" },
     { href: "/notifications", label: "Notifications", icon: Bell, capability: "notifications.manage" },
-    { href: "/live-classes", label: "Live Classes", icon: Video, capability: "live_classes.manage" },
     // ORG_ADMIN-only, same reasoning as Roles above — Course Coupons
     // folded in as a sub-item (was its own top-level item before).
     { href: "/billing", label: "Billing & Payments", icon: CreditCard, subItems: BILLING_SUBMENU },
@@ -182,12 +207,17 @@ const NAV_LABEL_KEYS: Record<string, string> = {
   "Dashboard": "nav.dashboard",
   "My Team": "nav.my_team",
   "User Management": "nav.user_management",
+  // "Courses" stays here (unchanged) — it's still team_lead's own
+  // top-level item label ("My Team" nav's plain Courses link); the
+  // ORG_ADMIN side's equivalent item is now "Learning Management"
+  // below, and "All Courses" (same nav.courses key, renamed default
+  // text) is one of ITS sub-items instead — see
+  // LEARNING_MANAGEMENT_SUBMENU_LABEL_KEYS.
   "Courses": "nav.courses",
-  "Question Banks": "nav.question_banks",
+  "Learning Management": "nav.group_learning_management",
   "Recognition": "nav.recognition",
   "Reports": "nav.reports",
   "Notifications": "nav.notifications",
-  "Live Classes": "nav.live_classes",
   "Billing & Payments": "nav.billing",
   "Website & Appearance": "nav.group_website_appearance",
   "Organization Settings": "nav.org_settings",
@@ -234,7 +264,26 @@ const USER_MANAGEMENT_SUBMENU_LABEL_KEYS: Record<string, string> = {
   "Roles & Permissions": "nav.roles",
   "Custom Profile Fields": "nav.profile_fields",
 };
-const SUBMENU_LABEL_KEYS: Record<string, string> = { ...SETTINGS_SUBMENU_LABEL_KEYS, ...BILLING_SUBMENU_LABEL_KEYS, ...USER_MANAGEMENT_SUBMENU_LABEL_KEYS };
+// Same renameable-label pattern, for LEARNING_MANAGEMENT_SUBMENU's own
+// labels. "All Courses"/"Question Bank"/"Live Classes" reuse the
+// existing nav.courses/nav.question_banks/nav.live_classes keys (the
+// first two with updated default text) — same reuse reasoning as
+// nav.users/nav.billing above; nav.courses is ALSO still team_lead's
+// own top-level "Courses" label (see NAV_LABEL_KEYS), so its one
+// default-text change is shared by both.
+const LEARNING_MANAGEMENT_SUBMENU_LABEL_KEYS: Record<string, string> = {
+  "All Courses": "nav.courses",
+  "Course Categories": "nav.course_categories",
+  "Add Course": "nav.courses_add",
+  "Custom Course Fields": "nav.course_fields",
+  "Course Groups": "nav.course_groups",
+  "Question Bank": "nav.question_banks",
+  "Live Classes": "nav.live_classes",
+  "Assessments": "nav.assessments",
+};
+const SUBMENU_LABEL_KEYS: Record<string, string> = {
+  ...SETTINGS_SUBMENU_LABEL_KEYS, ...BILLING_SUBMENU_LABEL_KEYS, ...USER_MANAGEMENT_SUBMENU_LABEL_KEYS, ...LEARNING_MANAGEMENT_SUBMENU_LABEL_KEYS,
+};
 
 // Never delegatable to anyone but the fixed Org Admin role itself —
 // excluded from both a custom role's filtered nav and a Team Lead's,
