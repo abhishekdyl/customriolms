@@ -95,9 +95,9 @@ const RECOGNITION_SUBMENU: NavSubItem[] = [
 // why this didn't just reuse nav.reports) plus a new "All Reports" page
 // (5-report-type switcher: Combine Reports/Course Progress/Certificates
 // Given/Resources Used/Skill Gaps — see app/[org]/(dashboard)/reports/
-// all/page.tsx). Report Builder is deliberately NOT listed yet — the
-// user asked to pause and elaborate its own scope separately before
-// anything gets built for it; add it here once that lands.
+// all/page.tsx). Report Builder was dropped from the user's own
+// hierarchy entirely (not deferred — removed), and Analytics is slated
+// to become AI-based later; neither is reflected here yet.
 const REPORTS_SUBMENU: NavSubItem[] = [
   { href: "/reports", label: "Analytics" },
   { href: "/reports/all", label: "All Reports" },

@@ -75,7 +75,7 @@ export function CourseProgressReportPanel() {
           </select>
         </label>
         {rows.length > 0 && (
-          <ExportButtons filename="course-progress" sheetName="Course progress" headers={headers} rows={rows} />
+          <ExportButtons filename="course-progress" headers={headers} rows={rows} />
         )}
       </div>
 

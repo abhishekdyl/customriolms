@@ -82,8 +82,8 @@ export const RECOGNITION_TABS: SectionTab[] = [
 ];
 
 // Reports & Analytics — mirrors sidebar.tsx's REPORTS_SUBMENU 1:1.
-// Report Builder isn't listed here yet — not built yet, see
-// sidebar.tsx's REPORTS_SUBMENU comment for why.
+// Report Builder was dropped entirely (see sidebar.tsx's REPORTS_SUBMENU
+// comment), so just these 2.
 export const REPORTS_TABS: SectionTab[] = [
   { href: "/reports", labelKey: "nav.analytics" },
   { href: "/reports/all", labelKey: "nav.all_reports" },

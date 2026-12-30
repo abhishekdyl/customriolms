@@ -1396,7 +1396,8 @@ UI_STRINGS: list[UIString] = [
     # All Reports — app/[org]/(dashboard)/reports/all/page.tsx, the new
     # 5-report-type switcher (Combine Reports reuses reports.* above
     # unchanged; the other 4 types get their own sections below).
-    UIString("all_reports.page_description", "All Reports", "Pick a report type below. Each one exports to CSV or Excel."),
+    UIString("all_reports.page_description", "All Reports", "Pick a report type below. Each one exports to CSV."),
+    UIString("all_reports.export_button", "All Reports", "Export report"),
     UIString("all_reports.type_combine", "All Reports", "Combine Reports"),
     UIString("all_reports.type_course_progress", "All Reports", "Course Progress"),
     UIString("all_reports.type_certificates_given", "All Reports", "Certificates Given"),

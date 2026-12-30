@@ -33,7 +33,7 @@ const TYPES: [ReportType, string, ComponentType<{ size?: number; className?: str
  * reports built this session — see backend/app/services/admin_reports_
  * service.py's own module docstring for what each one shows and why,
  * and the conversation that scoped them (5 report types the user
- * described, Active Users dropped, each exporting to CSV + Excel). */
+ * described, Active Users dropped, each exporting to CSV). */
 export default function AllReportsPage({ params }: { params: Promise<{ org: string }> }) {
   const { org: orgSlug } = use(params);
   const str = useStr();

@@ -40,7 +40,7 @@ export function CertificatesGivenReportPanel() {
           </select>
         </label>
         {!!rows?.length && (
-          <ExportButtons filename="certificates-given" sheetName="Certificates given" headers={headers} rows={exportRows} />
+          <ExportButtons filename="certificates-given" headers={headers} rows={exportRows} />
         )}
       </div>
 

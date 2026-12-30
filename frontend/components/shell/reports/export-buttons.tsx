@@ -1,27 +1,21 @@
 "use client";
 import { Download } from "lucide-react";
-import { exportRowsAsCsv, exportRowsAsExcel, type ExportCell } from "@/lib/report-export";
+import { exportRowsAsCsv, type ExportCell } from "@/lib/report-export";
+import { useUIString } from "@/lib/hooks/use-ui-strings";
 
-/** The CSV + Excel export buttons every "All Reports" table gets —
- * pass it the already-flattened table (same headers/rows you're
- * rendering) and a filename stem; it builds both files client-side. */
-export function ExportButtons({
-  filename, sheetName, headers, rows,
-}: { filename: string; sheetName: string; headers: string[]; rows: ExportCell[][] }) {
+/** The single CSV export button every "All Reports" table (and the
+ * Analytics page's own course-performance table) gets — pass it the
+ * already-flattened table (same headers/rows you're rendering) and a
+ * filename stem. Excel export was dropped per the user's own
+ * simplification — just CSV, labeled "Export report" everywhere. */
+export function ExportButtons({ filename, headers, rows }: { filename: string; headers: string[]; rows: ExportCell[][] }) {
+  const label = useUIString("all_reports.export_button");
   return (
-    <div className="flex items-center gap-2">
-      <button
-        type="button" onClick={() => exportRowsAsCsv(filename, headers, rows)}
-        className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-[12px] font-medium text-ink-soft"
-      >
-        <Download className="h-3.5 w-3.5" /> CSV
-      </button>
-      <button
-        type="button" onClick={() => exportRowsAsExcel(filename, sheetName, headers, rows)}
-        className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-[12px] font-medium text-ink-soft"
-      >
-        <Download className="h-3.5 w-3.5" /> Excel
-      </button>
-    </div>
+    <button
+      type="button" onClick={() => exportRowsAsCsv(filename, headers, rows)}
+      className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-[12px] font-medium text-ink-soft"
+    >
+      <Download className="h-3.5 w-3.5" /> {label}
+    </button>
   );
 }

@@ -65,7 +65,7 @@ function TrendChart({ trend, str }: { trend: { date: string; modules_completed: 
 }
 
 /** The whole Analytics page's body — headline stat cards, activity
- * trend, per-course performance table with CSV+Excel export — pulled
+ * trend, per-course performance table with CSV export — pulled
  * out into its own component so it can render both as the standalone
  * Analytics page's content (app/[org]/(dashboard)/reports/page.tsx)
  * AND as the "Combine Reports" tab inside the new All Reports page,
@@ -133,7 +133,7 @@ export function CombineReportsPanel({ teamId, teamName, onClearTeam }: {
         <p className="text-xs font-medium text-ink-faint">{str("reports.course_performance")}</p>
         {courses.length > 0 && (
           <ExportButtons
-            filename="course-performance" sheetName="Course performance"
+            filename="course-performance"
             headers={[
               str("reports.col_course"), "Published",
               str("reports.col_enrolled"), str("reports.col_completed"), "Completion %",

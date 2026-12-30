@@ -65,7 +65,7 @@ export function SkillAchievementReportPanel() {
           </select>
         </label>
         {!!rows?.length && (
-          <ExportButtons filename="skill-gaps" sheetName="Skill achievement" headers={headers} rows={exportRows} />
+          <ExportButtons filename="skill-gaps" headers={headers} rows={exportRows} />
         )}
       </div>
 

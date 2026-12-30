@@ -997,7 +997,8 @@ STRINGS: dict[str, str] = {
     "reports.no_courses": "No courses to report on yet.",
     "reports.draft_badge": "Draft",
     # All Reports
-    "all_reports.page_description": "Pick a report type below. Each one exports to CSV or Excel.",
+    "all_reports.page_description": "Pick a report type below. Each one exports to CSV.",
+    "all_reports.export_button": "Export report",
     "all_reports.type_combine": "Combine Reports",
     "all_reports.type_course_progress": "Course Progress",
     "all_reports.type_certificates_given": "Certificates Given",

@@ -41,7 +41,7 @@ export function ResourcesUsedReportPanel() {
           </select>
         </label>
         {!!rows?.length && (
-          <ExportButtons filename="resources-used" sheetName="Resources used" headers={headers} rows={exportRows} />
+          <ExportButtons filename="resources-used" headers={headers} rows={exportRows} />
         )}
       </div>
 
