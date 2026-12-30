@@ -61,14 +61,25 @@ UI_STRINGS: list[UIString] = [
     UIString("nav.reports", "Navigation", "Reports"),
     UIString("nav.notifications", "Navigation", "Notifications"),
     UIString("nav.live_classes", "Navigation", "Live Classes"),
-    UIString("nav.audit_log", "Navigation", "Audit Log"),
+    UIString("nav.audit_log", "Navigation", "Audit Logs"),
     UIString("nav.roles", "Navigation", "Roles"),
-    UIString("nav.billing", "Navigation", "Billing/Plan"),
-    UIString("nav.billing_org", "Navigation", "Org Billing"),
+    UIString("nav.billing", "Navigation", "Billing & Payments"),
+    UIString("nav.billing_org", "Navigation", "Organization Billing"),
     UIString("nav.billing_course", "Navigation", "Course Billing"),
-    UIString("nav.support", "Navigation", "Support"),
+    UIString("nav.course_coupons", "Navigation", "Course Coupons"),
+    UIString("nav.support", "Navigation", "Help & Support"),
     UIString("nav.landing_page", "Navigation", "Landing Page"),
-    UIString("nav.org_settings", "Navigation", "Org Settings"),
+    UIString("nav.org_settings", "Navigation", "Organization Settings"),
+    # New top-level sidebar GROUP labels — the org-admin hierarchy
+    # restructuring (11 sections) that started with the Branding page;
+    # see components/shell/sidebar.tsx's navByRole.org_admin. (Billing &
+    # Payments reuses nav.billing above instead of a new key here — that
+    # key is also /billing/page.tsx's own heading, so one key keeps both
+    # in sync; the other 3 groups don't correspond to any single
+    # existing page's own heading, so each gets its own new key.)
+    UIString("nav.group_website_appearance", "Navigation", "Website & Appearance"),
+    UIString("nav.group_integrations", "Navigation", "Integrations"),
+    UIString("nav.group_security_audit", "Navigation", "Security & Audit"),
     # Learner's own left-rail/bottom-tab navigation
     # (components/learner/learner-nav.tsx) — a separate component from
     # the admin-side sidebar above, so its own keys even where the text
@@ -523,7 +534,7 @@ UI_STRINGS: list[UIString] = [
     UIString("recognition.tab_gaps", "Recognition tabs", "Gap analysis"),
     # Org Settings page's own card headings
     # (app/[org]/(dashboard)/settings/page.tsx)
-    UIString("settings.billing_details", "Org Settings", "Billing details"),
+    UIString("settings.billing_details", "Org Settings", "Organization details"),
     UIString("settings.razorpay_gateway", "Org Settings", "Payment gateway (Razorpay)"),
     UIString("settings.language_customisation", "Org Settings", "Language customisation"),
     UIString("settings.live_classes_heading", "Org Settings", "Live Classes (BigBlueButton / Zoom)"),
@@ -533,11 +544,19 @@ UI_STRINGS: list[UIString] = [
     # Org Settings sidebar submenu (WordPress-admin-style sub-items under
     # the "Org Settings" nav item) — short labels, separate from the
     # longer in-page section headings above.
-    UIString("nav.settings_general", "Org Settings", "General"),
-    UIString("nav.settings_billing", "Org Settings", "Billing"),
-    UIString("nav.settings_payment_gateway", "Org Settings", "Payment Gateway"),
-    UIString("nav.settings_live_classes", "Org Settings", "Live Classes"),
-    UIString("nav.settings_language", "Org Settings", "Language"),
+    UIString("nav.settings_general", "Org Settings", "General Settings"),
+    # Replaces nav.settings_billing (same /settings/billing route, now
+    # under the "Organization Settings" sidebar group instead of its own
+    # Billing concept — org-wide subscription/course payments live under
+    # "Billing & Payments" > Organization/Course Billing instead, see
+    # nav.billing_org/nav.billing_course above).
+    UIString("nav.settings_org_details", "Org Settings", "Organization Details"),
+    UIString("nav.settings_payment_gateway", "Org Settings", "Payment Gateway Configuration"),
+    # This is the Zoom/BBB API-credentials settings page, not the actual
+    # Live Classes feature (nav.live_classes) — relabeled to disambiguate
+    # since both used to say plain "Live Classes".
+    UIString("nav.settings_live_classes", "Org Settings", "Live Class Integration"),
+    UIString("nav.settings_language", "Org Settings", "Language & Localization"),
     UIString("nav.settings_danger_zone", "Org Settings", "Danger Zone"),
     UIString("nav.settings_branding", "Org Settings", "Branding"),
     # Branding page (app/[org]/(dashboard)/settings/branding/page.tsx) —

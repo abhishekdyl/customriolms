@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { Users, BookOpen, ShieldCheck, Sparkles, Bell, Building2, LayoutDashboard, Server, LogOut, Library, History, BarChart3, KeyRound, CreditCard, Video, LifeBuoy, Activity, Globe, ChevronDown, PanelLeftClose, PanelLeftOpen, Ticket } from "lucide-react";
+import { Users, BookOpen, ShieldCheck, Sparkles, Bell, Building2, LayoutDashboard, Server, LogOut, Library, History, BarChart3, KeyRound, CreditCard, Video, LifeBuoy, Activity, Globe, ChevronDown, PanelLeftClose, PanelLeftOpen, Ticket, Plug } from "lucide-react";
 import { useCurrentUser, useLogout } from "@/lib/hooks/use-auth";
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
@@ -15,36 +15,72 @@ import type { RoleName } from "@/lib/types";
 type NavSubItem = { href: string; label: string };
 type NavItem = { href: string; label: string; icon: typeof Users; capability?: string | string[]; subItems?: NavSubItem[] };
 
-// WordPress-admin-style submenu for "Org Settings": by default only the
-// parent item shows; once you're anywhere under /settings it expands to
-// list these right below it in the sidebar, and the current sub-page
-// highlights within that list — this is what replaced the old single,
-// very-long-scrolling Settings page (General/Billing/Payment
-// gateway/Live Classes/Language/Danger zone each got their own
-// /settings/* route; see app/[org]/(dashboard)/settings/*).
+// WordPress-admin-style submenu: by default only the parent item shows;
+// once you're anywhere under its route it expands to list these right
+// below it in the sidebar, and the current sub-page highlights within
+// that list — this is what replaced the old single, very-long-scrolling
+// Settings page (each item below got its own /settings/* route; see
+// app/[org]/(dashboard)/settings/*). Same pattern reused for every
+// group below, not just Organization Settings.
+//
+// Organization Settings — trimmed to just the 4 items the user's
+// 11-section hierarchy puts here; Branding moved to Website & Appearance
+// and Payment Gateway/Live Class Integration moved to Integrations (see
+// those submenus below). /settings/billing's route is unchanged — it's
+// the same BillingDetailsCard (legal name/GSTIN/address/etc.), just
+// relabeled "Organization Details" now that it's grouped here instead
+// of under a "Billing" concept (org-wide payments live under Billing &
+// Payments > Organization/Course Billing instead).
 const SETTINGS_SUBMENU: NavSubItem[] = [
-  { href: "/settings/branding", label: "Branding" },
-  { href: "/settings", label: "General" },
-  { href: "/settings/billing", label: "Billing" },
-  { href: "/settings/payment-gateway", label: "Payment Gateway" },
-  { href: "/settings/live-classes", label: "Live Classes" },
-  { href: "/settings/language", label: "Language" },
+  { href: "/settings", label: "General Settings" },
+  { href: "/settings/billing", label: "Organization Details" },
+  { href: "/settings/language", label: "Language & Localization" },
   { href: "/settings/danger-zone", label: "Danger Zone" },
 ];
 
+// Integrations — carved out of the old Org Settings submenu (same two
+// routes, unchanged) since these are 3rd-party API credentials, not
+// org-profile settings.
+const INTEGRATIONS_SUBMENU: NavSubItem[] = [
+  { href: "/settings/payment-gateway", label: "Payment Gateway Configuration" },
+  { href: "/settings/live-classes", label: "Live Class Integration" },
+];
+
+// Website & Appearance — Landing Page + Branding (both previously
+// top-level/under-Settings) plus Support, relabeled "Help & Support
+// Page" here per the user's hierarchy (same ticketing feature/route —
+// see components/shell/sidebar.tsx's ORG_ADMIN_ONLY_HREFS/
+// stripOrgAdminOnlySubItems for why it still needs to stay hidden from
+// a custom role even nested here).
+const WEBSITE_APPEARANCE_SUBMENU: NavSubItem[] = [
+  { href: "/landing-page", label: "Landing Page" },
+  { href: "/settings/branding", label: "Branding" },
+  { href: "/support", label: "Help & Support Page" },
+];
+
+// Security & Audit — just Audit Logs for now (the only item the user's
+// hierarchy puts in this section today).
+const SECURITY_AUDIT_SUBMENU: NavSubItem[] = [
+  { href: "/audit-log", label: "Audit Logs" },
+];
+
 // Same pattern as SETTINGS_SUBMENU above, for the Org Admin's
-// "Billing/Plan" item. Unlike Org Settings (whose parent /settings IS
-// its first sub-page, "General"), the parent /billing here is its OWN
-// third page — just the plan status + change-plan section, nothing
-// money-history-shaped — so clicking the "Billing/Plan" heading itself
-// shows only that, while these two sub-items are where the actual
-// payment lists live: Org Billing (the org's own subscription
-// payments, moved to /billing/org) and Course Billing (every paid
-// course enrolment across the org, at /billing/course — see
-// app/[org]/(dashboard)/billing/{org,course}/page.tsx).
+// "Billing & Payments" item (was "Billing/Plan" — Course Coupons folded
+// in here too, out of its old standalone top-level slot). Unlike
+// Organization Settings (whose parent /settings IS its first sub-page,
+// "General Settings"), the parent /billing here is its OWN fourth page —
+// just the plan status + change-plan section, nothing money-history-
+// shaped — so clicking the "Billing & Payments" heading itself shows
+// only that, while these three sub-items are where the actual money
+// stuff lives: Organization Billing (the org's own subscription
+// payments, at /billing/org), Course Billing (every paid course
+// enrolment across the org, at /billing/course — see
+// app/[org]/(dashboard)/billing/{org,course}/page.tsx) and Course
+// Coupons (/coupons, unchanged route).
 const BILLING_SUBMENU: NavSubItem[] = [
-  { href: "/billing/org", label: "Org Billing" },
+  { href: "/billing/org", label: "Organization Billing" },
   { href: "/billing/course", label: "Course Billing" },
+  { href: "/coupons", label: "Course Coupons" },
 ];
 
 // Mirrors navByRole in the approved lms_screens.jsx prototype exactly:
@@ -74,13 +110,18 @@ const navByRole: Record<RoleName, NavItem[]> = {
     { href: "/reports", label: "Reports", icon: BarChart3, capability: "reports.view" },
     { href: "/notifications", label: "Notifications", icon: Bell, capability: "notifications.manage" },
     { href: "/live-classes", label: "Live Classes", icon: Video, capability: "live_classes.manage" },
-    { href: "/audit-log", label: "Audit Log", icon: History, capability: "audit_log.view" },
     { href: "/roles", label: "Roles", icon: KeyRound }, // ORG_ADMIN-only, never shown to custom roles
-    { href: "/billing", label: "Billing/Plan", icon: CreditCard, subItems: BILLING_SUBMENU }, // ORG_ADMIN-only, same reasoning as Roles above
-    { href: "/coupons", label: "Course Coupons", icon: Ticket, capability: "courses.manage" },
-    { href: "/support", label: "Support", icon: LifeBuoy }, // ORG_ADMIN-only — raising a platform ticket is not delegatable
-    { href: "/landing-page", label: "Landing Page", icon: Globe, capability: "org_settings.manage" },
-    { href: "/settings", label: "Org Settings", icon: Building2, capability: "org_settings.manage", subItems: SETTINGS_SUBMENU },
+    // ORG_ADMIN-only, same reasoning as Roles above — Course Coupons
+    // folded in as a sub-item (was its own top-level item before).
+    { href: "/billing", label: "Billing & Payments", icon: CreditCard, subItems: BILLING_SUBMENU },
+    // Help & Support Page (the old standalone "Support" item) is
+    // ORG_ADMIN-only even though the group itself isn't — see
+    // stripOrgAdminOnlySubItems above for how that's enforced now that
+    // it's nested instead of its own top-level item.
+    { href: "/landing-page", label: "Website & Appearance", icon: Globe, capability: "org_settings.manage", subItems: WEBSITE_APPEARANCE_SUBMENU },
+    { href: "/settings", label: "Organization Settings", icon: Building2, capability: "org_settings.manage", subItems: SETTINGS_SUBMENU },
+    { href: "/settings/payment-gateway", label: "Integrations", icon: Plug, capability: "org_settings.manage", subItems: INTEGRATIONS_SUBMENU },
+    { href: "/audit-log", label: "Security & Audit", icon: History, capability: "audit_log.view", subItems: SECURITY_AUDIT_SUBMENU },
   ],
   team_lead: [
     { href: "/dashboard", label: "My Team", icon: Users },
@@ -120,25 +161,28 @@ const NAV_LABEL_KEYS: Record<string, string> = {
   "Reports": "nav.reports",
   "Notifications": "nav.notifications",
   "Live Classes": "nav.live_classes",
-  "Audit Log": "nav.audit_log",
   "Roles": "nav.roles",
-  "Billing/Plan": "nav.billing",
-  "Support": "nav.support",
-  "Landing Page": "nav.landing_page",
-  "Org Settings": "nav.org_settings",
+  "Billing & Payments": "nav.billing",
+  "Website & Appearance": "nav.group_website_appearance",
+  "Organization Settings": "nav.org_settings",
+  "Integrations": "nav.group_integrations",
+  "Security & Audit": "nav.group_security_audit",
 };
 
-// Same renameable-label pattern as NAV_LABEL_KEYS, for SETTINGS_SUBMENU's
-// own labels (keyed by label text, same reasoning: no href collision risk
-// since these are the only sub-items in this sidebar today).
+// Same renameable-label pattern as NAV_LABEL_KEYS, for every group's own
+// sub-item labels (keyed by label text — no href collision risk since
+// each sub-item's label text is unique across all the groups below).
 const SETTINGS_SUBMENU_LABEL_KEYS: Record<string, string> = {
   "Branding": "nav.settings_branding",
-  "General": "nav.settings_general",
-  "Billing": "nav.settings_billing",
-  "Payment Gateway": "nav.settings_payment_gateway",
-  "Live Classes": "nav.settings_live_classes",
-  "Language": "nav.settings_language",
+  "General Settings": "nav.settings_general",
+  "Organization Details": "nav.settings_org_details",
+  "Payment Gateway Configuration": "nav.settings_payment_gateway",
+  "Live Class Integration": "nav.settings_live_classes",
+  "Language & Localization": "nav.settings_language",
   "Danger Zone": "nav.settings_danger_zone",
+  "Landing Page": "nav.landing_page",
+  "Help & Support Page": "nav.support",
+  "Audit Logs": "nav.audit_log",
 };
 
 // Same renameable-label pattern, for BILLING_SUBMENU's own labels.
@@ -146,8 +190,9 @@ const SETTINGS_SUBMENU_LABEL_KEYS: Record<string, string> = {
 // up a sub-item's label by text across all subItems generically, not
 // per-parent — see the merged SUBMENU_LABEL_KEYS use further down.
 const BILLING_SUBMENU_LABEL_KEYS: Record<string, string> = {
-  "Org Billing": "nav.billing_org",
+  "Organization Billing": "nav.billing_org",
   "Course Billing": "nav.billing_course",
+  "Course Coupons": "nav.course_coupons",
 };
 const SUBMENU_LABEL_KEYS: Record<string, string> = { ...SETTINGS_SUBMENU_LABEL_KEYS, ...BILLING_SUBMENU_LABEL_KEYS };
 
@@ -181,6 +226,19 @@ function capabilityUnlocks(item: NavItem, capabilities: string[] | null | undefi
   return required.some((cap) => capabilities.includes(cap));
 }
 
+/** Now that some ORG_ADMIN_ONLY_HREFS (like "/support") live nested
+ * inside a group item's subItems rather than as their own top-level
+ * item (e.g. Support is now a subItem of "Website & Appearance"), the
+ * org-admin-only check has to also strip matching subItems out of a
+ * group that otherwise stays visible — not just drop whole top-level
+ * items — or a custom role with org_settings.manage would see "Help &
+ * Support" leak through under Website & Appearance even though raising
+ * a platform ticket is still meant to be non-delegatable. */
+function stripOrgAdminOnlySubItems(item: NavItem): NavItem {
+  if (!item.subItems) return item;
+  return { ...item, subItems: item.subItems.filter((sub) => !ORG_ADMIN_ONLY_HREFS.has(sub.href)) };
+}
+
 /** org_admin's nav, filtered to what `capabilities` actually grants —
  * used for both a custom role and (since the built-in-role capability
  * overrides feature) a Team Lead, whose underlying capabilities can
@@ -190,7 +248,9 @@ function capabilityUnlocks(item: NavItem, capabilities: string[] | null | undefi
  * whole sidebar). */
 function navItemsFor(role: RoleName, capabilities: string[] | null | undefined): NavItem[] {
   if (role === "custom") {
-    return navByRole.org_admin.filter((item) => !ORG_ADMIN_ONLY_HREFS.has(item.href) && capabilityUnlocks(item, capabilities));
+    return navByRole.org_admin
+      .filter((item) => !ORG_ADMIN_ONLY_HREFS.has(item.href) && capabilityUnlocks(item, capabilities))
+      .map(stripOrgAdminOnlySubItems);
   }
   if (role === "team_lead") {
     // Dashboard/Courses/Reports always show (team_lead's own base
@@ -199,11 +259,13 @@ function navItemsFor(role: RoleName, capabilities: string[] | null | undefined):
     // live_classes.manage via Roles now actually surfaces Live Classes
     // here, instead of the capability working server-side with no way
     // to reach it in the UI at all.
-    const extras = navByRole.org_admin.filter(
-      (item) => !ORG_ADMIN_ONLY_HREFS.has(item.href) && !TEAM_LEAD_HIDDEN_HREFS.has(item.href)
-        && !navByRole.team_lead.some((base) => base.href === item.href)
-        && capabilityUnlocks(item, capabilities),
-    );
+    const extras = navByRole.org_admin
+      .filter(
+        (item) => !ORG_ADMIN_ONLY_HREFS.has(item.href) && !TEAM_LEAD_HIDDEN_HREFS.has(item.href)
+          && !navByRole.team_lead.some((base) => base.href === item.href)
+          && capabilityUnlocks(item, capabilities),
+      )
+      .map(stripOrgAdminOnlySubItems);
     return [...navByRole.team_lead, ...extras];
   }
   return navByRole[role];
