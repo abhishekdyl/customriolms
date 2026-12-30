@@ -81,6 +81,14 @@ export const RECOGNITION_TABS: SectionTab[] = [
   { href: "/recognition/leaderboard", labelKey: "nav.leaderboards" },
 ];
 
+// Reports & Analytics — mirrors sidebar.tsx's REPORTS_SUBMENU 1:1.
+// Report Builder isn't listed here yet — not built yet, see
+// sidebar.tsx's REPORTS_SUBMENU comment for why.
+export const REPORTS_TABS: SectionTab[] = [
+  { href: "/reports", labelKey: "nav.analytics" },
+  { href: "/reports/all", labelKey: "nav.all_reports" },
+];
+
 function TabLabel({ labelKey }: { labelKey: string }) {
   return <>{useUIString(labelKey)}</>;
 }

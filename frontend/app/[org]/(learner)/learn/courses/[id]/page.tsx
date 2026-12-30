@@ -11,8 +11,8 @@ import { CourseReviewsPanel } from "@/components/learner/course-rating";
 import { CourseAnnouncementsPanel } from "@/components/learner/course-announcements";
 import { Video, VideoPlayer, VideoSkin } from "@videojs/react/video";
 import {
-  useCheckpointScormProgress, useCheckpointWatchProgress, useCompleteModule, useMyCourse, useRetakeScormModule,
-  useRetakeWatchModule, useSubmitQuiz,
+  useCheckpointScormProgress, useCheckpointWatchProgress, useCompleteModule, useLogResourceDownload, useMyCourse,
+  useRetakeScormModule, useRetakeWatchModule, useSubmitQuiz,
 } from "@/lib/hooks/use-my-courses";
 import { MODULE_TYPE_LABEL } from "@/lib/learner-courses";
 import { cn } from "@/lib/utils";
@@ -188,6 +188,7 @@ function WatchPlayer({ module: m, courseId }: { module: LearnerModule; courseId:
   const complete = useCompleteModule(courseId);
   const checkpoint = useCheckpointWatchProgress(courseId);
   const retake = useRetakeWatchModule(courseId);
+  const logDownload = useLogResourceDownload(courseId);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [watchedPct, setWatchedPct] = useState(Math.max(m.score ?? 0, m.watch_furthest_pct));
 
@@ -226,6 +227,11 @@ function WatchPlayer({ module: m, courseId }: { module: LearnerModule; courseId:
   // known (see onLoadedMetadata) — until then it just holds 0.
   const maxReachedRef = useRef(0);
   const seekedOnLoadRef = useRef(false);
+  // Fires the Resources Used audit-trail hit once per mount, the first
+  // time playback actually starts — not on mount alone, since a learner
+  // who opens the module but never presses play hasn't "used" the
+  // resource. Mirrors viewFired in ScormModuleRow below.
+  const downloadLoggedRef = useRef(false);
   // Throttles how often a pure pct ping is checkpointed — no point
   // hitting the server on every single timeupdate tick.
   const lastCheckpointedPctRef = useRef(m.watch_furthest_pct);
@@ -283,7 +289,11 @@ function WatchPlayer({ module: m, courseId }: { module: LearnerModule; courseId:
   // timer ho ya na ho" rather than relying on the overlay's click-capture
   // alone.
   const onPlay = () => {
-    if (activeQuestion) videoRef.current?.pause();
+    if (activeQuestion) { videoRef.current?.pause(); return; }
+    if (!downloadLoggedRef.current) {
+      downloadLoggedRef.current = true;
+      logDownload.mutate(m.id);
+    }
   };
 
   const resolveActiveQuestion = (answer: InVideoAnswer | null) => {
@@ -499,6 +509,7 @@ function ScormModuleRow({
 }: { module: LearnerModule; courseId: string; complete: ReturnType<typeof useCompleteModule> }) {
   const checkpoint = useCheckpointScormProgress(courseId);
   const retake = useRetakeScormModule(courseId);
+  const logDownload = useLogResourceDownload(courseId);
   // retake.mutate clears scorm_cmi server-side and invalidates the course
   // query, but the player should remount with a BLANK cmi the instant the
   // learner clicks Retake, not only once the refetch lands — this local
@@ -529,6 +540,17 @@ function ScormModuleRow({
       complete.mutate({ moduleId: m.id });
     }
   }, [m.scorm_completion_view, m.completed, m.scorm_launch_path, m.id, complete]);
+
+  // Resources Used audit-trail hit — fires once per mount, as soon as the
+  // package is actually on screen (same "the package is open" signal
+  // scorm_completion_view uses above), not on every render.
+  const downloadLoggedRef = useRef(false);
+  useEffect(() => {
+    if (m.scorm_launch_path && !downloadLoggedRef.current) {
+      downloadLoggedRef.current = true;
+      logDownload.mutate(m.id);
+    }
+  }, [m.scorm_launch_path, m.id, logDownload]);
 
   return (
     <div className="border-b border-line-soft py-3">

@@ -101,7 +101,20 @@ UI_STRINGS: list[UIString] = [
     UIString("nav.badges", "Navigation", "Badges"),
     UIString("nav.certificates", "Navigation", "Certificates"),
     UIString("nav.leaderboards", "Navigation", "Leaderboards"),
+    # nav.reports stays unchanged ("Reports") — it's still team_lead's
+    # own separate, simpler top-level Reports item (no subItems), same
+    # "leave the other role's own item alone" reasoning as nav.courses'
+    # comment above. The org_admin side's equivalent item is now
+    # "Reports & Analytics" (nav.group_reports_analytics below), with
+    # its own 2 NEW sub-item keys — unlike nav.courses/nav.users, there
+    # was no existing single-page nav key here to reuse/rename, since
+    # the old /reports page had no nav label of its own distinct from
+    # team_lead's "Reports" (see page.reports_analytics above, which
+    # was only ever this page's heading, never a nav.* key).
     UIString("nav.reports", "Navigation", "Reports"),
+    UIString("nav.group_reports_analytics", "Navigation", "Reports & Analytics"),
+    UIString("nav.analytics", "Navigation", "Analytics"),
+    UIString("nav.all_reports", "Navigation", "All Reports"),
     UIString("nav.notifications", "Navigation", "Notifications"),
     UIString("nav.live_classes", "Navigation", "Live Classes"),
     UIString("nav.audit_log", "Navigation", "Audit Logs"),
@@ -1379,6 +1392,55 @@ UI_STRINGS: list[UIString] = [
     UIString("reports.col_certificates", "Reports", "Certificates"),
     UIString("reports.no_courses", "Reports", "No courses to report on yet."),
     UIString("reports.draft_badge", "Reports", "Draft"),
+
+    # All Reports — app/[org]/(dashboard)/reports/all/page.tsx, the new
+    # 5-report-type switcher (Combine Reports reuses reports.* above
+    # unchanged; the other 4 types get their own sections below).
+    UIString("all_reports.page_description", "All Reports", "Pick a report type below. Each one exports to CSV or Excel."),
+    UIString("all_reports.type_combine", "All Reports", "Combine Reports"),
+    UIString("all_reports.type_course_progress", "All Reports", "Course Progress"),
+    UIString("all_reports.type_certificates_given", "All Reports", "Certificates Given"),
+    UIString("all_reports.type_resources_used", "All Reports", "Resources Used"),
+    UIString("all_reports.type_skill_gaps", "All Reports", "Skill Gaps"),
+    UIString("all_reports.course_filter_label", "All Reports", "Course"),
+    UIString("all_reports.course_filter_placeholder", "All Reports", "Select a course…"),
+    UIString("all_reports.all_courses_option", "All Reports", "All courses"),
+    UIString("all_reports.team_filter_label", "All Reports", "Team"),
+    UIString("all_reports.all_teams_option", "All Reports", "All teams"),
+    UIString("all_reports.group_filter_label", "All Reports", "Group"),
+    UIString("all_reports.all_groups_option", "All Reports", "All groups"),
+    UIString("all_reports.user_filter_label", "All Reports", "Learner"),
+    UIString("all_reports.all_users_option", "All Reports", "All learners"),
+    UIString("all_reports.loading", "All Reports", "Loading…"),
+    UIString("all_reports.select_course_prompt", "All Reports", "Select a course above to see its report."),
+
+    UIString("course_progress.col_learner", "Course Progress report", "Learner"),
+    UIString("course_progress.col_status", "Course Progress report", "Status"),
+    UIString("course_progress.status_not_started", "Course Progress report", "Not started"),
+    UIString("course_progress.status_in_progress", "Course Progress report", "In progress"),
+    UIString("course_progress.status_completed", "Course Progress report", "Completed"),
+    UIString("course_progress.col_avg_score", "Course Progress report", "Avg score"),
+    UIString("course_progress.no_rows", "Course Progress report", "No learners enrolled on this course yet."),
+
+    UIString("certificates_given.col_learner", "Certificates Given report", "Learner"),
+    UIString("certificates_given.col_course", "Certificates Given report", "Course"),
+    UIString("certificates_given.col_issued_at", "Certificates Given report", "Issued"),
+    UIString("certificates_given.col_code", "Certificates Given report", "Certificate code"),
+    UIString("certificates_given.no_rows", "Certificates Given report", "No certificates issued yet."),
+
+    UIString("resources_used.col_resource", "Resources Used report", "Resource"),
+    UIString("resources_used.col_course", "Resources Used report", "Course"),
+    UIString("resources_used.col_enrolled", "Resources Used report", "Enrolled"),
+    UIString("resources_used.col_downloaded", "Resources Used report", "Downloaded"),
+    UIString("resources_used.col_download_pct", "Resources Used report", "Download %"),
+    UIString("resources_used.col_last_downloaded", "Resources Used report", "Last downloaded"),
+    UIString("resources_used.no_rows", "Resources Used report", "No WATCH/READ/SCORM resources to report on yet."),
+
+    UIString("skill_achievement.col_learner", "Skill Gaps report", "Learner"),
+    UIString("skill_achievement.col_course", "Skill Gaps report", "Course"),
+    UIString("skill_achievement.col_skills_achieved", "Skill Gaps report", "Skills achieved"),
+    UIString("skill_achievement.no_skills_yet", "Skill Gaps report", "None yet"),
+    UIString("skill_achievement.no_rows", "Skill Gaps report", "No skill-tagged courses to report on yet."),
 
     # Teams page
     UIString("teams.new_team_placeholder", "Teams", "New team name"),

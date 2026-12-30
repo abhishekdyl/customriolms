@@ -18,6 +18,7 @@ from app.models.org import Org
 from app.models.point_level import PointLevel
 from app.models.point_rule import PointRule, RuleEvent, RuleScope
 from app.models.quiz_attempt import QuizAttempt
+from app.models.resource_download import ResourceDownload
 from app.models.scorm_progress import ScormProgress
 from app.models.skill import Skill
 from app.models.team import Team
@@ -569,6 +570,27 @@ class _CollectedAnswer:
         self.question_id = question_id
         self.option_id = option_id
         self.text = text
+
+
+async def log_resource_download(
+    db: AsyncSession, user: User, module_id: uuid.UUID, course_override: Course | None = None,
+) -> None:
+    """Records one hit of the learner opening/downloading a module's own
+    file — called right as the course viewer opens a WATCH/READ/SCORM
+    module's file_url (or SCORM entry point). Purely an audit trail for
+    the admin-side "Resources Used" report (see
+    app.models.resource_download.ResourceDownload's own docstring) —
+    never gated beyond "this module is really assigned to this learner"
+    (same check every other /mine/ progress endpoint already does), and
+    deliberately not deduped: every open is its own row. A QUIZ or MANUAL
+    module has no file to open, so the caller never reaches here for one,
+    but a defensive no-op (not an error) covers it anyway, in case a
+    future module type adds a file without a matching caller update."""
+    module, course = await _module_in_assigned_course(db, user, module_id, course_override)
+    if module.type not in (ModuleType.WATCH, ModuleType.READ, ModuleType.SCORM):
+        return
+    db.add(ResourceDownload(org_id=user.org_id, user_id=user.id, course_id=course.id, module_id=module.id))
+    await db.commit()
 
 
 async def checkpoint_watch_progress(

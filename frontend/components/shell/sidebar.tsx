@@ -90,6 +90,19 @@ const RECOGNITION_SUBMENU: NavSubItem[] = [
   { href: "/recognition/leaderboard", label: "Leaderboards" },
 ];
 
+// Reports & Analytics — the old standalone /reports page (now "Analytics",
+// text updated via nav.analytics — see ui_strings.py's own comment on
+// why this didn't just reuse nav.reports) plus a new "All Reports" page
+// (5-report-type switcher: Combine Reports/Course Progress/Certificates
+// Given/Resources Used/Skill Gaps — see app/[org]/(dashboard)/reports/
+// all/page.tsx). Report Builder is deliberately NOT listed yet — the
+// user asked to pause and elaborate its own scope separately before
+// anything gets built for it; add it here once that lands.
+const REPORTS_SUBMENU: NavSubItem[] = [
+  { href: "/reports", label: "Analytics" },
+  { href: "/reports/all", label: "All Reports" },
+];
+
 const SETTINGS_SUBMENU: NavSubItem[] = [
   { href: "/settings", label: "General Settings" },
   { href: "/settings/billing", label: "Organization Details" },
@@ -181,7 +194,10 @@ const navByRole: Record<RoleName, NavItem[]> = {
       capability: ["badges.view", "skills.view", "certificates.view"],
       subItems: RECOGNITION_SUBMENU,
     },
-    { href: "/reports", label: "Reports", icon: BarChart3, capability: "reports.view" },
+    {
+      href: "/reports", label: "Reports & Analytics", icon: BarChart3,
+      capability: "reports.view", subItems: REPORTS_SUBMENU,
+    },
     { href: "/notifications", label: "Notifications", icon: Bell, capability: "notifications.manage" },
     // ORG_ADMIN-only, same reasoning as Roles above — Course Coupons
     // folded in as a sub-item (was its own top-level item before).
@@ -235,7 +251,11 @@ const NAV_LABEL_KEYS: Record<string, string> = {
   "Courses": "nav.courses",
   "Learning Management": "nav.group_learning_management",
   "Recognition & Engagement": "nav.recognition",
+  // team_lead's own separate, simpler top-level item (no subItems) —
+  // org_admin's equivalent is "Reports & Analytics" just below, a
+  // distinct label/key pair so customizing one never touches the other.
   "Reports": "nav.reports",
+  "Reports & Analytics": "nav.group_reports_analytics",
   "Notifications": "nav.notifications",
   "Billing & Payments": "nav.billing",
   "Website & Appearance": "nav.group_website_appearance",
@@ -310,9 +330,16 @@ const RECOGNITION_SUBMENU_LABEL_KEYS: Record<string, string> = {
   "Certificates": "nav.certificates",
   "Leaderboards": "nav.leaderboards",
 };
+// Same renameable-label pattern, for REPORTS_SUBMENU's own labels.
+// "Analytics" is a NEW key (nav.analytics), not a reuse of nav.reports —
+// see nav.reports' own comment in ui_strings.py for why.
+const REPORTS_SUBMENU_LABEL_KEYS: Record<string, string> = {
+  "Analytics": "nav.analytics",
+  "All Reports": "nav.all_reports",
+};
 const SUBMENU_LABEL_KEYS: Record<string, string> = {
   ...SETTINGS_SUBMENU_LABEL_KEYS, ...BILLING_SUBMENU_LABEL_KEYS, ...USER_MANAGEMENT_SUBMENU_LABEL_KEYS, ...LEARNING_MANAGEMENT_SUBMENU_LABEL_KEYS,
-  ...RECOGNITION_SUBMENU_LABEL_KEYS,
+  ...RECOGNITION_SUBMENU_LABEL_KEYS, ...REPORTS_SUBMENU_LABEL_KEYS,
 };
 
 // Never delegatable to anyone but the fixed Org Admin role itself —

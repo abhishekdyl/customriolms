@@ -772,6 +772,59 @@ export interface Reports {
   trend: ActivityPoint[];
 }
 
+// The 4 new "All Reports" report types — see
+// backend/app/schemas/admin_report.py's own module docstring. "Combine
+// Reports" (the page's 5th tab) reuses Reports above unchanged.
+export interface CourseProgressModule {
+  id: string;
+  title: string;
+}
+export type CourseProgressStatus = "not_started" | "in_progress" | "completed";
+export interface CourseProgressRow {
+  user_id: string;
+  name: string;
+  email: string;
+  status: CourseProgressStatus;
+  module_complete: Record<string, boolean>;
+  avg_score: number | null;
+}
+export interface CourseProgressReport {
+  course_id: string;
+  course_title: string;
+  modules: CourseProgressModule[];
+  rows: CourseProgressRow[];
+}
+
+export interface CertificateGivenRow {
+  user_id: string;
+  name: string;
+  email: string;
+  course_id: string;
+  course_title: string;
+  issued_at: string;
+  code: string;
+}
+
+export interface ResourceUsedRow {
+  course_id: string;
+  course_title: string;
+  module_id: string;
+  resource_name: string;
+  enrolled_count: number;
+  downloaded_count: number;
+  download_pct: number | null;
+  last_downloaded_at: string | null;
+}
+
+export interface SkillAchievementRow {
+  course_id: string;
+  course_title: string;
+  user_id: string;
+  name: string;
+  email: string;
+  skill_names: string[];
+}
+
 // "free" is what a self-registered org's plan reads as while it's on its
 // trial (set at registration — see auth.py) — not purchasable, never
 // shown on the pricing/checkout screen (PlanPrice below only ever lists

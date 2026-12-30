@@ -51,6 +51,19 @@ export function useCompleteModule(courseId: string) {
   });
 }
 
+/** Logs one hit of the learner opening a WATCH/READ/SCORM module's own
+ * file — a fire-and-forget audit-trail call for the admin-side Resources
+ * Used report (see learn_service.log_resource_download's docstring).
+ * Never gated and never invalidates the course query, same reasoning as
+ * useCheckpointWatchProgress: this isn't an attempt and shouldn't fight
+ * the player's own local state. */
+export function useLogResourceDownload(courseId: string) {
+  return useMutation({
+    mutationFn: (moduleId: string) =>
+      api.post<void>(`/api/v1/courses/mine/${courseId}/modules/${moduleId}/resource-download`),
+  });
+}
+
 /** Checkpoints a WATCH module's in-progress state — called on an interval
  * for watched_pct, and immediately whenever an in-video question is
  * submitted — so a reload / new tab / fresh login resumes exactly where

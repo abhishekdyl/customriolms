@@ -593,6 +593,19 @@ async def complete_my_module(
                            attempts_used=attempts_used, attempts_remaining=attempts_remaining, retake_allowed=retake_allowed)
 
 
+@router.post("/mine/{course_id}/modules/{module_id}/resource-download", status_code=204)
+async def log_my_resource_download(
+    course_id: uuid.UUID, module_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user),
+):
+    """Called by the course viewer right as it opens a WATCH/READ/SCORM
+    module's own file — a fire-and-forget audit-trail hit for the
+    admin-side Resources Used report (see learn_service.log_resource_
+    download's docstring). Never blocks playback/reading on its result."""
+    await _module_belongs_to_course(module_id, course_id, db)
+    await progress_svc.log_resource_download(db, current_user, module_id)
+
+
 @router.patch("/mine/{course_id}/modules/{module_id}/watch-progress", response_model=WatchProgressOut)
 async def checkpoint_my_watch_progress(
     course_id: uuid.UUID, module_id: uuid.UUID, body: WatchCheckpointIn,
