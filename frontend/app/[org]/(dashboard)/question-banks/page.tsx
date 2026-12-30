@@ -301,7 +301,7 @@ export default function QuestionBanksPage({ params }: { params: Promise<{ org: s
     return (
       <div className="p-8">
         <SectionTabs org={orgSlug} tabs={LEARNING_MANAGEMENT_TABS} />
-        <div className="max-w-2xl"><BankDetail bankId={openBankId} onBack={() => setOpenBankId(null)} /></div>
+        <BankDetail bankId={openBankId} onBack={() => setOpenBankId(null)} />
       </div>
     );
   }
@@ -311,7 +311,6 @@ export default function QuestionBanksPage({ params }: { params: Promise<{ org: s
       <h1 className="font-head text-xl text-ink mb-2">{pageTitle}</h1>
       <SectionTabs org={orgSlug} tabs={LEARNING_MANAGEMENT_TABS} />
       <p className="text-sm text-ink-faint mb-6">{pageDescription}</p>
-      <div className="max-w-2xl">
 
       <form
         onSubmit={(e) => {
@@ -322,7 +321,7 @@ export default function QuestionBanksPage({ params }: { params: Promise<{ org: s
             { onSuccess: () => { setName(""); setDescription(""); } },
           );
         }}
-        className="mb-6 rounded-[10px] border border-line bg-surface p-4"
+        className="mb-6 max-w-xl rounded-[10px] border border-line bg-surface p-4"
       >
         <Field label={str("qbank.new_bank_name_placeholder")}>
           <Input value={name} onChange={(e) => setName(e.target.value)} className="max-w-sm" />
@@ -355,7 +354,6 @@ export default function QuestionBanksPage({ params }: { params: Promise<{ org: s
           </div>
         ))}
         {banks?.length === 0 && <p className="text-sm text-ink-faint">{str("qbank.no_banks")}</p>}
-      </div>
       </div>
     </div>
   );

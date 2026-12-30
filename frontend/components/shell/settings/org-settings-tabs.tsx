@@ -64,7 +64,7 @@ export const LEARNING_MANAGEMENT_TABS: SectionTab[] = [
   { href: "/courses/add", labelKey: "nav.courses_add" },
   { href: "/courses/custom-fields", labelKey: "nav.course_fields" },
   { href: "/course-groups", labelKey: "nav.course_groups" },
-  { href: "/question-banks", labelKey: "nav.question_bank" },
+  { href: "/question-banks", labelKey: "nav.question_banks" },
   { href: "/live-classes", labelKey: "nav.live_classes" },
   { href: "/assessments", labelKey: "nav.assessments" },
 ];

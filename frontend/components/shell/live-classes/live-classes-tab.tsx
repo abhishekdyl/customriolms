@@ -135,7 +135,7 @@ export function LiveClassesTab() {
   const sorted = [...classes].sort((a, b) => +new Date(a.scheduled_start) - +new Date(b.scheduled_start));
 
   return (
-    <div className="max-w-[720px]">
+    <div>
       <p className="text-[12.5px] text-ink-faint mb-4">{str("live_classes.description")}</p>
       <div className="flex flex-col gap-2.5">
         {isLoading && <div className="text-[12.5px] text-ink-faint">Loading…</div>}

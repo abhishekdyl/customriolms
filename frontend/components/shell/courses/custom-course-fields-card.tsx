@@ -80,7 +80,7 @@ export function CustomCourseFieldsCard({ canManage }: { canManage: boolean }) {
   };
 
   return (
-    <section className="max-w-2xl rounded-lg border border-line bg-surface p-4">
+    <section className="rounded-lg border border-line bg-surface p-4">
       <div className="mb-1 flex items-center justify-between">
         <span className="text-[12.5px] font-medium text-ink">{str("admin_courses.custom_fields_title")}</span>
         {canManage && !adding && (
