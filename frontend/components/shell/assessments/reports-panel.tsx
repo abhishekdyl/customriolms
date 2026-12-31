@@ -26,6 +26,26 @@ function selectClass() {
   return "h-9 rounded-lg border border-line bg-surface px-2.5 text-xs outline-none focus-visible:border-primary";
 }
 
+/** Question Analysis's own "Progress" column — a filled bar for how
+ * well learners are doing on that one question, read directly off its
+ * own correct %: a question almost everyone gets right reads as ~100%
+ * full (green), one most people miss reads as low/red, and anything
+ * in between sits at its own correct % in amber. This is literally the
+ * same number as the "Correct %" column next to it — not a separate
+ * average — just given a bar so a skim of the whole table shows which
+ * questions are weak at a glance, instead of reading every percentage. */
+function QuestionProgressBar({ correctPct }: { correctPct: number }) {
+  const color = correctPct >= 70 ? "bg-success" : correctPct >= 40 ? "bg-amber" : "bg-danger";
+  return (
+    <div className="flex items-center gap-2">
+      <div className="h-1.5 w-20 overflow-hidden rounded-full bg-line-soft">
+        <div className={`h-full rounded-full ${color}`} style={{ width: `${correctPct}%` }} />
+      </div>
+      <span className="text-ink-faint">{correctPct}%</span>
+    </div>
+  );
+}
+
 const FINALIZED: AttemptStatus[] = ["passed", "failed", "pending_evaluation"];
 
 type ReportTab = "summary" | "participant" | "question";
@@ -170,8 +190,11 @@ export function ReportsPanel({
   );
   const exportQuestions = () => exportRowsAsCsv(
     "assessment-question-analysis",
-    [str("admin_assessments.question_analysis_col_question"), str("admin_assessments.question_analysis_col_correct_pct"), str("admin_assessments.question_analysis_col_wrong_pct"), str("admin_assessments.question_analysis_col_skip_pct")],
-    questionRows.map((r) => [r.text, Math.round((r.correct / r.total) * 100), Math.round((r.wrong / r.total) * 100), Math.round((r.skipped / r.total) * 100)]),
+    [str("admin_assessments.question_analysis_col_question"), str("admin_assessments.question_analysis_col_correct_pct"), str("admin_assessments.question_analysis_col_wrong_pct"), str("admin_assessments.question_analysis_col_skip_pct"), str("admin_assessments.question_analysis_col_progress")],
+    questionRows.map((r) => {
+      const correctPct = Math.round((r.correct / r.total) * 100);
+      return [r.text, correctPct, Math.round((r.wrong / r.total) * 100), Math.round((r.skipped / r.total) * 100), `${correctPct}%`];
+    }),
   );
 
   return (
@@ -264,17 +287,22 @@ export function ReportsPanel({
                     <th className="px-3 py-2 font-medium">{str("admin_assessments.question_analysis_col_correct_pct")}</th>
                     <th className="px-3 py-2 font-medium">{str("admin_assessments.question_analysis_col_wrong_pct")}</th>
                     <th className="px-3 py-2 font-medium">{str("admin_assessments.question_analysis_col_skip_pct")}</th>
+                    <th className="px-3 py-2 font-medium">{str("admin_assessments.question_analysis_col_progress")}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {questionRows.map((r, i) => (
-                    <tr key={i} className="border-t border-line-soft">
-                      <td className="px-3 py-2.5 text-ink">{r.text}</td>
-                      <td className="px-3 py-2.5 text-ink-faint">{Math.round((r.correct / r.total) * 100)}%</td>
-                      <td className="px-3 py-2.5 text-ink-faint">{Math.round((r.wrong / r.total) * 100)}%</td>
-                      <td className="px-3 py-2.5 text-ink-faint">{Math.round((r.skipped / r.total) * 100)}%</td>
-                    </tr>
-                  ))}
+                  {questionRows.map((r, i) => {
+                    const correctPct = Math.round((r.correct / r.total) * 100);
+                    return (
+                      <tr key={i} className="border-t border-line-soft">
+                        <td className="px-3 py-2.5 text-ink">{r.text}</td>
+                        <td className="px-3 py-2.5 text-ink-faint">{correctPct}%</td>
+                        <td className="px-3 py-2.5 text-ink-faint">{Math.round((r.wrong / r.total) * 100)}%</td>
+                        <td className="px-3 py-2.5 text-ink-faint">{Math.round((r.skipped / r.total) * 100)}%</td>
+                        <td className="px-3 py-2.5"><QuestionProgressBar correctPct={correctPct} /></td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

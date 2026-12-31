@@ -904,6 +904,7 @@ export const UI_STRINGS: UIStringDef[] = [
   { key: "admin_assessments.question_analysis_col_correct_pct", section: "Assessments", default: "Correct %" },
   { key: "admin_assessments.question_analysis_col_wrong_pct", section: "Assessments", default: "Wrong %" },
   { key: "admin_assessments.question_analysis_col_skip_pct", section: "Assessments", default: "Skipped %" },
+  { key: "admin_assessments.question_analysis_col_progress", section: "Assessments", default: "Progress" },
   { key: "admin_assessments.no_attempts_for_report", section: "Assessments", default: "No attempts yet — nothing to report." },
   { key: "learner_assessments.page_description", section: "Learner Assessments", default: "Tests assigned to you — take them here, independent of any one course." },
   { key: "learner_assessments.tab_available", section: "Learner Assessments", default: "Available" },

@@ -924,6 +924,7 @@ STRINGS: dict[str, str] = {
     "admin_assessments.question_analysis_col_correct_pct": "Correct %",
     "admin_assessments.question_analysis_col_wrong_pct": "Wrong %",
     "admin_assessments.question_analysis_col_skip_pct": "Skipped %",
+    "admin_assessments.question_analysis_col_progress": "Progress",
     "admin_assessments.no_attempts_for_report": "No attempts yet — nothing to report.",
     # Learner Assessments
     "learner_assessments.page_description": "Tests assigned to you — take them here, independent of any one course.",

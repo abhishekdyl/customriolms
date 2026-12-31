@@ -1261,6 +1261,7 @@ UI_STRINGS: list[UIString] = [
     UIString("admin_assessments.question_analysis_col_correct_pct", "Assessments", "Correct %"),
     UIString("admin_assessments.question_analysis_col_wrong_pct", "Assessments", "Wrong %"),
     UIString("admin_assessments.question_analysis_col_skip_pct", "Assessments", "Skipped %"),
+    UIString("admin_assessments.question_analysis_col_progress", "Assessments", "Progress"),
     UIString("admin_assessments.no_attempts_for_report", "Assessments", "No attempts yet — nothing to report."),
 
     # Phase 5 — learner-facing "My Assessments" + course-embedded
