@@ -67,6 +67,7 @@ export const LEARNING_MANAGEMENT_TABS: SectionTab[] = [
   { href: "/question-banks", labelKey: "nav.question_banks" },
   { href: "/live-classes", labelKey: "nav.live_classes" },
   { href: "/assessments", labelKey: "nav.assessments" },
+  { href: "/assessments/add", labelKey: "nav.assessments_add" },
 ];
 
 // Recognition & Engagement — mirrors sidebar.tsx's RECOGNITION_SUBMENU

@@ -1,0 +1,168 @@
+"use client";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useAssignments, useAttemptsForAssignment, useAttempt, useGradePendingAnswers } from "@/lib/hooks/use-assessments";
+import type { AttemptStatus } from "@/lib/types";
+
+function selectClass() {
+  return "h-9 rounded-lg border border-line bg-surface px-2.5 text-xs outline-none focus-visible:border-primary";
+}
+
+const STATUS_KEY: Record<AttemptStatus, string> = {
+  in_progress: "admin_assessments.attempt_status_in_progress",
+  submitted: "admin_assessments.attempt_status_submitted",
+  passed: "admin_assessments.attempt_status_passed",
+  failed: "admin_assessments.attempt_status_failed",
+  pending_evaluation: "admin_assessments.attempt_status_pending_evaluation",
+  abandoned: "admin_assessments.attempt_status_abandoned",
+  expired: "admin_assessments.attempt_status_expired",
+};
+
+const STATUS_COLOR: Record<AttemptStatus, string> = {
+  in_progress: "bg-line-soft text-ink-soft", submitted: "bg-line-soft text-ink-soft",
+  passed: "bg-success-soft text-success", failed: "bg-danger-soft text-danger",
+  pending_evaluation: "bg-amber-soft text-amber", abandoned: "bg-line-soft text-ink-faint",
+  expired: "bg-line-soft text-ink-faint",
+};
+
+/** Manual grading modal for one attempt's FILE_UPLOAD (and any other
+ * still-needs_manual_review) answers — the only answers submit_attempt
+ * never auto-scores (see assessment_attempt_service.submit_attempt).
+ * Finalizes to Passed/Failed once every flagged answer here is graded. */
+function GradeDialog({
+  attemptId, onClose, str,
+}: {
+  attemptId: string; onClose: () => void; str: (key: string, vars?: Record<string, string | number>) => string;
+}) {
+  const { data: attempt } = useAttempt(attemptId);
+  const grade = useGradePendingAnswers();
+  const [draft, setDraft] = useState<Record<string, { is_correct: boolean; awarded_points: number }>>({});
+
+  const pending = attempt?.answers.filter((a) => a.needs_manual_review) ?? [];
+
+  const setAnswer = (id: string, is_correct: boolean, points: number, awarded_points: number) =>
+    setDraft((prev) => ({ ...prev, [id]: { is_correct, awarded_points: is_correct ? (prev[id]?.awarded_points ?? points) : 0 } }));
+
+  const submit = () => {
+    const grades = pending.map((a) => ({
+      answer_id: a.id,
+      is_correct: draft[a.id]?.is_correct ?? false,
+      awarded_points: draft[a.id]?.awarded_points ?? 0,
+    }));
+    grade.mutate({ attemptId, grades }, { onSuccess: onClose });
+  };
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader><DialogTitle>{str("admin_assessments.grade_pending_heading")}</DialogTitle></DialogHeader>
+        <div className="flex flex-col gap-3 p-6">
+          {pending.length === 0 && <p className="text-xs text-ink-faint">{str("admin_assessments.no_pending_answers")}</p>}
+          {pending.map((a) => (
+            <div key={a.id} className="flex flex-col gap-2 rounded-lg border border-line p-3">
+              <p className="text-xs font-medium text-ink">{a.question_text}</p>
+              {a.file_key && <p className="text-[11px] text-ink-faint">{a.file_key}</p>}
+              {a.text_answer && <p className="text-[11px] text-ink-soft">{a.text_answer}</p>}
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button" size="sm" variant={draft[a.id]?.is_correct ? "default" : "secondary"}
+                  onClick={() => setAnswer(a.id, true, a.points, a.points)}
+                >
+                  {str("admin_assessments.mark_correct")}
+                </Button>
+                <Button
+                  type="button" size="sm" variant={draft[a.id] && !draft[a.id].is_correct ? "destructive" : "secondary"}
+                  onClick={() => setAnswer(a.id, false, a.points, 0)}
+                >
+                  {str("admin_assessments.mark_incorrect")}
+                </Button>
+                <input
+                  type="number" min={0} max={a.points}
+                  value={draft[a.id]?.awarded_points ?? ""}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, [a.id]: { is_correct: prev[a.id]?.is_correct ?? false, awarded_points: Number(e.target.value) || 0 } }))}
+                  placeholder={str("admin_assessments.awarded_points_label")}
+                  className="h-8 w-24 rounded-md border border-line bg-surface px-2 text-xs outline-none focus-visible:border-primary"
+                />
+                <span className="text-[11px] text-ink-faint">/ {a.points}</span>
+              </div>
+            </div>
+          ))}
+          {grade.isError && <p className="text-xs text-danger">{str("admin_assessments.grade_error")}</p>}
+          {pending.length > 0 && (
+            <Button type="button" onClick={submit} disabled={grade.isPending}>
+              {grade.isPending ? str("admin_assessments.saving_grades") : str("admin_assessments.save_grades")}
+            </Button>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function AttemptsPanel({
+  assessmentId, str,
+}: {
+  assessmentId: string; str: (key: string, vars?: Record<string, string | number>) => string;
+}) {
+  const { data: assignments } = useAssignments(assessmentId);
+  const [assignmentId, setAssignmentId] = useState<string>("");
+  const { data: attempts, isLoading } = useAttemptsForAssignment(assignmentId || null);
+  const [gradingId, setGradingId] = useState<string | null>(null);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <h3 className="text-sm font-medium text-ink">{str("admin_assessments.attempts_heading")}</h3>
+      <div>
+        <p className="mb-1 text-[11px] text-ink-soft">{str("admin_assessments.select_assignment_label")}</p>
+        <select value={assignmentId} onChange={(e) => setAssignmentId(e.target.value)} className={selectClass()}>
+          <option value="">{str("admin_assessments.target_pick_placeholder")}</option>
+          {assignments?.map((a) => (
+            <option key={a.id} value={a.id}>{a.id.slice(0, 8)} — {a.status} ({a.eligible_user_count})</option>
+          ))}
+        </select>
+      </div>
+
+      {!assignmentId && <p className="text-xs text-ink-faint">{str("admin_assessments.no_assignment_selected")}</p>}
+      {assignmentId && isLoading && <p className="text-xs text-ink-faint">{str("assessments.loading")}</p>}
+      {assignmentId && !isLoading && attempts?.length === 0 && <p className="text-xs text-ink-faint">{str("admin_assessments.no_attempts_yet")}</p>}
+
+      {assignmentId && !!attempts?.length && (
+        <div className="overflow-hidden rounded-[10px] border border-line">
+          <table className="w-full text-left text-[12.5px]">
+            <thead>
+              <tr className="bg-line-soft text-[11px] text-ink-faint">
+                <th className="px-3 py-2 font-medium">{str("admin_assessments.col_attempt_number")}</th>
+                <th className="px-3 py-2 font-medium">{str("admin_assessments.col_status")}</th>
+                <th className="px-3 py-2 font-medium">{str("admin_assessments.col_score")}</th>
+                <th className="px-3 py-2 font-medium">{str("admin_assessments.col_started")}</th>
+                <th className="px-3 py-2 font-medium">{str("admin_assessments.col_submitted")}</th>
+                <th className="px-3 py-2 font-medium" />
+              </tr>
+            </thead>
+            <tbody>
+              {attempts.map((a) => (
+                <tr key={a.id} className="border-t border-line-soft">
+                  <td className="px-3 py-2.5 text-ink-faint">{a.attempt_number}</td>
+                  <td className="px-3 py-2.5">
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_COLOR[a.status]}`}>{str(STATUS_KEY[a.status])}</span>
+                  </td>
+                  <td className="px-3 py-2.5 text-ink">{a.score_percent !== null ? `${a.score_percent}%` : "—"}</td>
+                  <td className="px-3 py-2.5 text-ink-faint">{new Date(a.started_at).toLocaleString()}</td>
+                  <td className="px-3 py-2.5 text-ink-faint">{a.submitted_at ? new Date(a.submitted_at).toLocaleString() : "—"}</td>
+                  <td className="px-3 py-2.5 text-right">
+                    {a.status === "pending_evaluation" && (
+                      <Button size="sm" variant="secondary" onClick={() => setGradingId(a.id)}>{str("admin_assessments.grade_button")}</Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {gradingId && <GradeDialog attemptId={gradingId} onClose={() => setGradingId(null)} str={str} />}
+    </div>
+  );
+}

@@ -61,9 +61,11 @@ const USER_MANAGEMENT_SUBMENU: NavSubItem[] = [
 // every other 3-level group above), plus Course Groups (now org-wide,
 // see lib/hooks/use-course-groups-admin.ts), Question Bank (renamed
 // from "Question Banks") and Live Classes (both already their own
-// pages, just regrouped in here), and Assessments (a new placeholder
-// page — no backend entity yet, see app/[org]/(dashboard)/assessments/
-// page.tsx's own comment).
+// pages, just regrouped in here), and Assessments — the Independent
+// Assessment Management System's own All Assessments list (Create
+// Assessment is reached from there, or via "/assessments/add" below —
+// see app/[org]/(dashboard)/assessments/{page,add,[id]}.tsx; backend
+// built across Phases 1-3, admin UI is Phase 4).
 const LEARNING_MANAGEMENT_SUBMENU: NavSubItem[] = [
   { href: "/courses", label: "All Courses" },
   { href: "/categories", label: "Course Categories" },

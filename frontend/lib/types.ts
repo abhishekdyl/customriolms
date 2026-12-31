@@ -1720,3 +1720,190 @@ export interface OrgUsageDetail {
   live_class_minutes: number;
   whatsapp_messages: number;
 }
+
+// ---------- Independent Assessment Management System (Phase 4: admin UI) ----------
+// Mirrors backend/app/schemas/assessment.py, assessment_assignment.py and
+// assessment_attempt.py field-for-field. QuestionType is shared with
+// Module quizzes (lib/types.ts's own QuestionType above) plus the new
+// "file_upload" member (assessment-only, never auto-evaluated).
+export type AssessmentQuestionType = QuestionType | "file_upload";
+
+export type AssessmentStatus = "draft" | "published" | "archived";
+export type ResultVisibility = "immediate" | "later";
+export type MultiAttemptRule = "highest" | "latest" | "first";
+
+export interface AssessmentQuestionOption {
+  id: string;
+  text: string | null;
+  image_key?: string | null;
+}
+
+export interface AssessmentQuestion {
+  id: string;
+  position: number;
+  type: AssessmentQuestionType;
+  text: string | null;
+  image_key: string | null;
+  options: AssessmentQuestionOption[];
+  correct_option_id: string | null;
+  accepted_answers: string[];
+  points: number;
+  negative_marks: number | null;
+}
+
+/** What the builder sends on create/update — a question has no stable
+ * `id` here (full delete-and-recreate on every save, same as a Module
+ * quiz — see assessment_service.update_assessment's own docstring). */
+export interface AssessmentQuestionInput {
+  type: AssessmentQuestionType;
+  text: string | null;
+  image_key: string | null;
+  options: { id: string; text: string | null; image_key: string | null }[];
+  correct_option_id: string | null;
+  accepted_answers: string[];
+  points: number;
+  negative_marks: number | null;
+}
+
+export interface AssessmentSettings {
+  passing_marks: number;
+  duration_minutes: number | null;
+  max_attempts: number;
+  negative_marking: boolean;
+  negative_marks_per_wrong: number;
+  shuffle_questions: boolean;
+  result_visibility: ResultVisibility;
+  allow_answer_review: boolean;
+  multi_attempt_rule: MultiAttemptRule;
+}
+
+export interface AssessmentInput extends AssessmentSettings {
+  name: string;
+  description: string | null;
+  instructions: string | null;
+  category_id: string | null;
+  skill_ids: string[];
+  cert_template_id: string | null;
+  questions: AssessmentQuestionInput[];
+}
+
+export interface Assessment extends AssessmentSettings {
+  id: string;
+  name: string;
+  description: string | null;
+  instructions: string | null;
+  category_id: string | null;
+  status: AssessmentStatus;
+  version: number;
+  skill_ids: string[];
+  cert_template_id: string | null;
+  total_marks: number;
+  questions: AssessmentQuestion[];
+}
+
+export interface AssessmentSummary {
+  id: string;
+  name: string;
+  status: AssessmentStatus;
+  version: number;
+  passing_marks: number;
+  total_marks: number;
+  question_count: number;
+  category_id: string | null;
+}
+
+export type AssignmentStatus = "draft" | "published";
+export type AssignmentTargetType = "all_users" | "team" | "group" | "course" | "user";
+
+export interface AssignmentTarget {
+  id: string;
+  target_type: AssignmentTargetType;
+  target_id: string | null;
+}
+
+export interface AssignmentTargetInput {
+  target_type: AssignmentTargetType;
+  target_id: string | null;
+}
+
+export interface AssessmentAssignmentInput {
+  start_at: string | null;
+  due_at: string | null;
+  end_at: string | null;
+  late_submission_allowed: boolean;
+  max_attempts_override: number | null;
+  targets: AssignmentTargetInput[];
+}
+
+export interface AssessmentAssignment {
+  id: string;
+  assessment_id: string;
+  status: AssignmentStatus;
+  // Derived server-side from status+dates — "draft"/"closed"/"scheduled"/"active".
+  availability_state: string;
+  start_at: string | null;
+  due_at: string | null;
+  end_at: string | null;
+  late_submission_allowed: boolean;
+  max_attempts_override: number | null;
+  targets: AssignmentTarget[];
+  eligible_user_count: number;
+  created_at: string;
+}
+
+export type AttemptStatus =
+  | "in_progress" | "submitted" | "passed" | "failed" | "pending_evaluation" | "abandoned" | "expired";
+
+export interface AttemptAnswer {
+  id: string;
+  question_id: string | null;
+  position: number;
+  question_type: string;
+  question_text: string | null;
+  question_image_key: string | null;
+  options: AssessmentQuestionOption[];
+  points: number;
+  selected_option_id: string | null;
+  text_answer: string | null;
+  file_key: string | null;
+  is_correct: boolean | null;
+  awarded_points: number | null;
+  needs_manual_review: boolean;
+  correct_option_id?: string | null;
+  accepted_answers?: string[] | null;
+}
+
+export interface Attempt {
+  id: string;
+  assessment_id: string;
+  assignment_id: string;
+  attempt_number: number;
+  assessment_version: number;
+  status: AttemptStatus;
+  started_at: string;
+  submitted_at: string | null;
+  score_percent: number | null;
+  earned_points: number | null;
+  total_points: number | null;
+  passed: boolean | null;
+  answers: AttemptAnswer[];
+}
+
+export interface AttemptSummary {
+  id: string;
+  assessment_id: string;
+  assessment_name: string;
+  assignment_id: string;
+  attempt_number: number;
+  status: AttemptStatus;
+  started_at: string;
+  submitted_at: string | null;
+  score_percent: number | null;
+  passed: boolean | null;
+}
+
+export interface GradeAnswerInput {
+  answer_id: string;
+  is_correct: boolean;
+  awarded_points: number;
+}
