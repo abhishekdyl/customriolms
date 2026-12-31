@@ -40,6 +40,12 @@ CAPABILITY_CATALOG: dict[str, list[tuple[str, str]]] = {
         ("categories.view", "View course categories"),
         ("categories.manage", "Create, rename, delete course categories"),
     ],
+    "Assessments": [
+        ("assessments.view", "View assessments, assignments, and attempt results"),
+        ("assessments.manage", "Create, edit, publish, delete assessments and their questions"),
+        ("assessments.assign", "Assign assessments to teams, groups, courses, or individual learners"),
+        ("assessments.grade", "Grade Pending Evaluation attempts (short-answer/file-upload), override attempt limits"),
+    ],
     "Users": [
         ("users.view", "View the user list and individual profiles"),
         ("users.invite", "Invite individual users"),

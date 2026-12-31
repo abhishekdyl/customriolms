@@ -16,6 +16,14 @@ class QuestionType(str, enum.Enum):
     # any of its options) can carry an image instead of, or alongside,
     # text; at least one of text/image is required on each. See
     # schemas/question.py's validators for the actual rule.
+    # Assessment-only for now (see app.models.assessment.AssessmentQuestion)
+    # — never auto-evaluated, always goes to Pending Evaluation for a
+    # human to grade. Added here rather than a separate enum so a bank
+    # question or assessment question can share the one type column;
+    # schemas/question.py's validator (Module/Question Bank authoring)
+    # has no branch for it, so a FILE_UPLOAD question simply isn't
+    # offered there — it has no meaning outside an Assessment today.
+    FILE_UPLOAD = "file_upload"
 
 
 class ModuleType(str, enum.Enum):
