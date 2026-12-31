@@ -1217,6 +1217,7 @@ UI_STRINGS: list[UIString] = [
     UIString("admin_assessments.grade_pending_heading", "Assessments", "Needs manual grading"),
     UIString("admin_assessments.awarded_points_label", "Assessments", "Awarded points"),
     UIString("admin_assessments.mark_correct", "Assessments", "Mark correct"),
+    UIString("admin_assessments.view_submitted_file", "Assessments", "View submitted file"),
     UIString("admin_assessments.mark_incorrect", "Assessments", "Mark incorrect"),
     UIString("admin_assessments.save_grades", "Assessments", "Save grades"),
     UIString("admin_assessments.saving_grades", "Assessments", "Saving…"),
@@ -1299,7 +1300,11 @@ UI_STRINGS: list[UIString] = [
     UIString("learner_assessments.result_expired", "Learner Assessments", "This attempt's window closed before you submitted."),
     UIString("learner_assessments.your_score_label", "Learner Assessments", "Your score"),
     UIString("learner_assessments.correct_answer_label", "Learner Assessments", "Correct answer"),
-    UIString("learner_assessments.file_upload_placeholder", "Learner Assessments", "Type your answer or a reference to what you're submitting"),
+    UIString("learner_assessments.file_upload_placeholder", "Learner Assessments", "Choose a file to upload as your answer"),
+    UIString("learner_assessments.uploading", "Learner Assessments", "Uploading…"),
+    UIString("learner_assessments.file_uploaded_label", "Learner Assessments", "Uploaded:"),
+    UIString("learner_assessments.view_file_link", "Learner Assessments", "View file"),
+    UIString("learner_assessments.upload_error", "Learner Assessments", "Couldn't upload that file — try again."),
 
     # Question Banks — app/[org]/(dashboard)/question-banks/page.tsx.
     UIString("qbank.new_bank_name_placeholder", "Question Banks", "New bank name"),

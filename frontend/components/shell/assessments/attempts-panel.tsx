@@ -62,7 +62,15 @@ function GradeDialog({
           {pending.map((a) => (
             <div key={a.id} className="flex flex-col gap-2 rounded-lg border border-line p-3">
               <p className="text-xs font-medium text-ink">{a.question_text}</p>
-              {a.file_key && <p className="text-[11px] text-ink-faint">{a.file_key}</p>}
+              {a.file_key && (
+                a.file_url ? (
+                  <a href={a.file_url} target="_blank" rel="noreferrer" className="text-[11px] text-primary underline">
+                    {str("admin_assessments.view_submitted_file")}
+                  </a>
+                ) : (
+                  <p className="text-[11px] text-ink-faint">{a.file_key}</p>
+                )
+              )}
               {a.text_answer && <p className="text-[11px] text-ink-soft">{a.text_answer}</p>}
               <div className="flex items-center gap-2">
                 <Button

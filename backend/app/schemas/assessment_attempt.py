@@ -37,6 +37,11 @@ class AttemptAnswerOut(BaseModel):
     selected_option_id: str | None
     text_answer: str | None
     file_key: str | None
+    # Fresh presigned (or local-storage) GET url for file_key, rebuilt on
+    # every read the same way a Module's own file_url is (see
+    # storage_service's docstring) — never stored, so a grader/learner
+    # always gets a link that still works even if the backend is on R2.
+    file_url: str | None
     is_correct: bool | None
     awarded_points: int | None
     needs_manual_review: bool
@@ -104,3 +109,14 @@ class GradeAnswerIn(BaseModel):
     answer_id: uuid.UUID
     is_correct: bool
     awarded_points: int
+
+
+class AttemptFileUploadOut(BaseModel):
+    """Response for POST .../answers/{question_id}/upload — the learner-
+    side counterpart of question_banks.py's ImageUploadOut. The frontend
+    puts file_key straight into its next autosave/submit payload (see
+    AttemptAnswerIn.file_key) and uses file_url just to show/confirm
+    what was uploaded."""
+    file_key: str
+    file_name: str
+    file_url: str | None

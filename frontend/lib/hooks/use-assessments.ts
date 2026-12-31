@@ -3,7 +3,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { api } from "@/lib/api-client";
 import type {
   Assessment, AssessmentAssignment, AssessmentAssignmentInput, AssessmentInput, AssessmentSummary,
-  Attempt, AttemptAnswerAutosaveInput, AttemptSummary, EligibilityOut, GradeAnswerInput, MyAssignment,
+  Attempt, AttemptAnswerAutosaveInput, AttemptFileUpload, AttemptSummary, EligibilityOut, GradeAnswerInput, MyAssignment,
 } from "@/lib/types";
 
 // ---------- Assessment (Phase 1) ----------
@@ -184,6 +184,21 @@ export function useAutosaveAttempt() {
   return useMutation({
     mutationFn: ({ attemptId, answers }: { attemptId: string; answers: AttemptAnswerAutosaveInput[] }) =>
       api.patch<Attempt>(`/api/v1/assessment-attempts/${attemptId}/autosave`, { answers }),
+  });
+}
+
+/** A FILE_UPLOAD question's real file upload — the learner picks a
+ * file, this returns a file_key, and the caller puts that key straight
+ * into its next autosave/submit payload (AttemptAnswerAutosaveInput.file_key).
+ * Re-uploading for the same question on the same attempt replaces the
+ * previous file in place (see the backend endpoint's own docstring). */
+export function useUploadAttemptAnswerFile(attemptId: string) {
+  return useMutation({
+    mutationFn: ({ questionId, file }: { questionId: string; file: File }) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      return api.upload<AttemptFileUpload>(`/api/v1/assessment-attempts/${attemptId}/answers/${questionId}/upload`, formData);
+    },
   });
 }
 

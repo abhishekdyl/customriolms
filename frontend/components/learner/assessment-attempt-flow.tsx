@@ -1,12 +1,41 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Circle, Clock, Loader2 } from "lucide-react";
+import { CheckCircle2, Circle, Clock, Languages, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   useMyAssignments, useEligibility, useStartOrResumeAttempt, useAutosaveAttempt, useSubmitAttempt, useAttempt,
+  useUploadAttemptAnswerFile,
 } from "@/lib/hooks/use-assessments";
 import type { Attempt, AttemptAnswerAutosaveInput } from "@/lib/types";
+import { DEFAULT_LANGUAGE_CODE, languageLabel } from "@/lib/languages";
+import { collectAvailableLanguages, resolveMlang } from "@/lib/mlang";
+
+/** Same small language dropdown as the course quiz-taking screen (see
+ * app/[org]/(learner)/learn/courses/[id]/page.tsx's own LanguagePicker) —
+ * duplicated locally rather than shared/exported since that one isn't a
+ * module of its own, and this is the only other place an assessment
+ * question's {mlang xx} tags need resolving for a learner. Renders
+ * nothing when the question set has nothing mlang-tagged at all. */
+function LanguagePicker({
+  value, onChange, available,
+}: { value: string; onChange: (code: string) => void; available: string[] }) {
+  if (available.length === 0) return null;
+  return (
+    <label className="flex items-center gap-1 text-[11.5px] text-ink-soft">
+      <Languages size={13} />
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="rounded-md border border-line bg-paper px-1.5 py-1 text-[11.5px] text-ink outline-none"
+      >
+        {available.map((code) => (
+          <option key={code} value={code}>{languageLabel(code)}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 function fmtClock(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -43,10 +72,24 @@ export function AssessmentAttemptFlow({
 
   const [liveAttempt, setLiveAttempt] = useState<Attempt | null>(null);
   const [index, setIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, { selected_option_id: string | null; text_answer: string | null }>>({});
+  const [answers, setAnswers] = useState<Record<string, {
+    selected_option_id: string | null; text_answer: string | null; file_key?: string | null; file_url?: string | null;
+  }>>({});
   const [now, setNow] = useState(() => Date.now());
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const submittedOnTimeout = useRef(false);
+  const uploadFile = useUploadAttemptAnswerFile(liveAttempt?.id ?? "");
+
+  // {mlang xx}...{mlang} support (see lib/mlang.ts) — same convention as
+  // the course quiz-taking screen: [] (nothing mlang-tagged) hides the
+  // picker and resolveMlang below just passes plain/legacy text through
+  // unchanged. Works off whichever attempt (in-progress or finalized)
+  // is actually on screen.
+  const mlangAnswers = (liveAttempt ?? finalizedAttempt)?.answers ?? [];
+  const availableLanguages = collectAvailableLanguages(
+    mlangAnswers.map((a) => ({ text: a.question_text, options: a.options })),
+  );
+  const [lang, setLang] = useState(DEFAULT_LANGUAGE_CODE);
 
   // Resuming an already-in-progress attempt — start_or_resume is the
   // one endpoint that both creates AND resumes, so this fires once on
@@ -61,7 +104,9 @@ export function AssessmentAttemptFlow({
 
   useEffect(() => {
     if (liveAttempt) {
-      setAnswers(Object.fromEntries(liveAttempt.answers.map((a) => [a.id, { selected_option_id: a.selected_option_id, text_answer: a.text_answer }])));
+      setAnswers(Object.fromEntries(liveAttempt.answers.map((a) => [a.id, {
+        selected_option_id: a.selected_option_id, text_answer: a.text_answer, file_key: a.file_key, file_url: a.file_url,
+      }])));
     }
   }, [liveAttempt?.id]);
 
@@ -99,13 +144,13 @@ export function AssessmentAttemptFlow({
           question_id: a.question_id as string,
           selected_option_id: nextAnswers[a.id]?.selected_option_id ?? null,
           text_answer: nextAnswers[a.id]?.text_answer ?? null,
-          file_key: null,
+          file_key: nextAnswers[a.id]?.file_key ?? null,
         }));
       autosave.mutate({ attemptId: liveAttempt.id, answers: payload });
     }, 1200);
   };
 
-  const setAnswer = (answerId: string, value: { selected_option_id: string | null; text_answer: string | null }) => {
+  const setAnswer = (answerId: string, value: { selected_option_id: string | null; text_answer: string | null; file_key?: string | null; file_url?: string | null }) => {
     setAnswers((prev) => {
       const next = { ...prev, [answerId]: value };
       queueAutosave(next);
@@ -124,7 +169,10 @@ export function AssessmentAttemptFlow({
     } as Partial<Record<typeof resultAttempt.status, string>>)[resultAttempt.status] ?? resultAttempt.status;
     return (
       <div className="mx-auto w-full max-w-[640px] flex-1 px-4 pb-6 pt-3 md:px-8 md:pt-6">
-        <button onClick={() => router.push(backHref)} className="mb-4 text-xs text-ink-soft hover:text-ink">{str("learner_assessments.back_to_my_assessments")}</button>
+        <div className="mb-4 flex items-center justify-between">
+          <button onClick={() => router.push(backHref)} className="text-xs text-ink-soft hover:text-ink">{str("learner_assessments.back_to_my_assessments")}</button>
+          <LanguagePicker value={lang} onChange={setLang} available={availableLanguages} />
+        </div>
         <div className="rounded-xl border border-line bg-surface p-6 text-center">
           <h2 className="mb-2 font-head text-lg text-ink">{str("learner_assessments.result_heading")}</h2>
           {resultAttempt.score_percent !== null && (
@@ -138,7 +186,7 @@ export function AssessmentAttemptFlow({
           <div className="mt-4 flex flex-col gap-3">
             {resultAttempt.answers.map((a) => (
               <div key={a.id} className="rounded-lg border border-line p-3 text-xs">
-                <p className="mb-1 font-medium text-ink">{a.question_text}</p>
+                <p className="mb-1 font-medium text-ink">{resolveMlang(a.question_text, lang)}</p>
                 <p className="text-ink-soft">{str("learner_assessments.your_score_label")}: {a.awarded_points ?? 0} / {a.points}</p>
               </div>
             ))}
@@ -155,16 +203,19 @@ export function AssessmentAttemptFlow({
       <div className="mx-auto w-full max-w-[720px] flex-1 px-4 pb-6 pt-3 md:px-8 md:pt-6">
         <div className="mb-4 flex items-center justify-between">
           <span className="text-xs text-ink-faint">{str("learner_assessments.question_nav_label", { current: index + 1, total: liveAttempt.answers.length })}</span>
-          {msLeft !== null && (
-            <span className="flex items-center gap-1.5 text-xs font-medium text-ink">
-              <Clock className="h-3.5 w-3.5" /> {fmtClock(msLeft)}
-            </span>
-          )}
+          <div className="flex items-center gap-3">
+            <LanguagePicker value={lang} onChange={setLang} available={availableLanguages} />
+            {msLeft !== null && (
+              <span className="flex items-center gap-1.5 text-xs font-medium text-ink">
+                <Clock className="h-3.5 w-3.5" /> {fmtClock(msLeft)}
+              </span>
+            )}
+          </div>
         </div>
 
         {q && (
           <div className="rounded-xl border border-line bg-surface p-5">
-            <p className="mb-4 text-sm font-medium text-ink">{q.question_text}</p>
+            <p className="mb-4 text-sm font-medium text-ink">{resolveMlang(q.question_text, lang)}</p>
 
             {(q.question_type === "mcq" || q.question_type === "true_false") && (
               <div className="flex flex-col gap-2">
@@ -175,20 +226,53 @@ export function AssessmentAttemptFlow({
                     className="flex items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-left text-xs hover:bg-line-soft"
                   >
                     {answers[q.id]?.selected_option_id === opt.id ? <CheckCircle2 className="h-4 w-4 text-primary" /> : <Circle className="h-4 w-4 text-ink-faint" />}
-                    {opt.text}
+                    {resolveMlang(opt.text, lang)}
                   </button>
                 ))}
               </div>
             )}
 
-            {(q.question_type === "short_answer" || q.question_type === "file_upload") && (
+            {q.question_type === "short_answer" && (
               <textarea
                 value={answers[q.id]?.text_answer ?? ""}
                 onChange={(e) => setAnswer(q.id, { selected_option_id: null, text_answer: e.target.value })}
-                placeholder={q.question_type === "file_upload" ? str("learner_assessments.file_upload_placeholder") : undefined}
                 rows={4}
                 className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs outline-none focus-visible:border-primary"
               />
+            )}
+
+            {q.question_type === "file_upload" && (
+              <div className="flex flex-col gap-2">
+                <p className="text-[11px] text-ink-faint">{str("learner_assessments.file_upload_placeholder")}</p>
+                <input
+                  type="file"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file || !q.question_id) return;
+                    uploadFile.mutate(
+                      { questionId: q.question_id, file },
+                      {
+                        onSuccess: (res) => setAnswer(q.id, {
+                          selected_option_id: null, text_answer: null, file_key: res.file_key, file_url: res.file_url,
+                        }),
+                      },
+                    );
+                  }}
+                  className="text-xs text-ink"
+                />
+                {uploadFile.isPending && <span className="text-[11px] text-ink-faint">{str("learner_assessments.uploading")}</span>}
+                {uploadFile.isError && <span className="text-[11px] text-danger">{str("learner_assessments.upload_error")}</span>}
+                {answers[q.id]?.file_key && !uploadFile.isPending && (
+                  <p className="text-[11px] text-success">
+                    {str("learner_assessments.file_uploaded_label")}{" "}
+                    {answers[q.id]?.file_url && (
+                      <a href={answers[q.id]!.file_url!} target="_blank" rel="noreferrer" className="underline">
+                        {str("learner_assessments.view_file_link")}
+                      </a>
+                    )}
+                  </p>
+                )}
+              </div>
             )}
           </div>
         )}

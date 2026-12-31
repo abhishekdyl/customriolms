@@ -13,7 +13,7 @@ from app.models.assessment_attempt import AssessmentAttempt, AssessmentAttemptAn
 from app.models.module import QuestionType
 from app.models.user import User
 from app.schemas.assessment_attempt import AttemptAnswerIn, AttemptAnswerOut, EligibilityOut, GradeAnswerIn
-from app.services import assessment_assignment_service, certificate_service
+from app.services import assessment_assignment_service, certificate_service, storage_service
 
 logger = logging.getLogger(__name__)
 
@@ -309,6 +309,7 @@ def to_answer_out(assessment: Assessment, attempt: AssessmentAttempt, answer: As
         question_type=answer.question_type.value, question_text=answer.question_text,
         question_image_key=answer.question_image_key, options=answer.options_json, points=answer.points,
         selected_option_id=answer.selected_option_id, text_answer=answer.text_answer, file_key=answer.file_key,
+        file_url=storage_service.presigned_get_url(answer.file_key) if answer.file_key else None,
         is_correct=answer.is_correct, awarded_points=answer.awarded_points, needs_manual_review=answer.needs_manual_review,
         correct_option_id=answer.correct_option_id if reviewable else None,
         accepted_answers=answer.accepted_answers if reviewable else None,

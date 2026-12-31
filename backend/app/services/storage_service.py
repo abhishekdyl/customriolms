@@ -86,6 +86,17 @@ _FONT_TYPES = {"font/ttf", "font/otf", "font/woff", "font/woff2", "application/f
 _FONT_EXTS = {".ttf", ".otf", ".woff", ".woff2"}
 MAX_FONT_BYTES = 5 * 1024 * 1024      # 5 MB — a single font file
 
+# A learner's own upload for a FILE_UPLOAD assessment question answer
+# (assessment_attempts.py's upload endpoint) — a scanned photo/screenshot
+# of handwritten work, or a PDF/Word/PowerPoint file, same as what's
+# already allowed for a "read" module's own document upload, combined
+# with the image types a quiz question/option image accepts. Kept
+# deliberately generous rather than a new narrow allow-list, since a
+# learner's "proof of work" could reasonably be either.
+_ATTEMPT_ANSWER_TYPES = _IMAGE_TYPES | _DOC_TYPES
+_ATTEMPT_ANSWER_EXTS = _IMAGE_EXTS | _DOC_EXTS
+MAX_ATTEMPT_ANSWER_FILE_BYTES = 20 * 1024 * 1024  # 20 MB — a document/photo, not a video
+
 
 @dataclass
 class UploadLimits:
@@ -201,6 +212,18 @@ def validate_font_upload(file: UploadFile, size: int) -> None:
         raise HTTPException(status_code=400, detail=f"Unsupported font type ({ext or content_type or 'unknown'}) — use TTF, OTF, WOFF or WOFF2")
     if size > MAX_FONT_BYTES:
         raise HTTPException(status_code=400, detail=f"Font file is too large — max {MAX_FONT_BYTES // (1024 * 1024)} MB")
+
+
+def validate_attempt_answer_upload(file: UploadFile, size: int) -> None:
+    """A learner's uploaded file for a FILE_UPLOAD assessment question
+    answer — see _ATTEMPT_ANSWER_TYPES/_ATTEMPT_ANSWER_EXTS's docstring
+    above."""
+    ext = "." + file.filename.rsplit(".", 1)[-1].lower() if file.filename and "." in file.filename else ""
+    content_type = file.content_type or mimetypes.guess_type(file.filename or "")[0] or ""
+    if ext not in _ATTEMPT_ANSWER_EXTS and content_type not in _ATTEMPT_ANSWER_TYPES:
+        raise HTTPException(status_code=400, detail=f"Unsupported file type ({ext or content_type or 'unknown'}) — use an image, PDF, Word or PowerPoint file")
+    if size > MAX_ATTEMPT_ANSWER_FILE_BYTES:
+        raise HTTPException(status_code=400, detail=f"File is too large — max {MAX_ATTEMPT_ANSWER_FILE_BYTES // (1024 * 1024)} MB")
 
 
 def validate_image_bytes(filename: str, size: int) -> None:

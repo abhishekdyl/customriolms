@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,11 +8,12 @@ from app.api.deps import get_current_user, require_capability
 from app.core.database import get_db
 from app.models.user import User
 from app.models.assessment_assignment import AssignmentTargetType
+from app.models.assessment_attempt import AttemptStatus
 from app.schemas.assessment_assignment import MyAssignmentOut
 from app.schemas.assessment_attempt import (
-    AttemptAutosaveIn, AttemptOut, AttemptSummaryOut, EligibilityOut, GradeAnswerIn,
+    AttemptAutosaveIn, AttemptFileUploadOut, AttemptOut, AttemptSummaryOut, EligibilityOut, GradeAnswerIn,
 )
-from app.services import assessment_assignment_service, assessment_attempt_service, assessment_service
+from app.services import assessment_assignment_service, assessment_attempt_service, assessment_service, storage_service
 
 router = APIRouter(prefix="/api/v1/assessment-attempts", tags=["assessments"])
 # Eligibility-check + start/resume both address one *assignment*, not
@@ -159,6 +160,38 @@ async def autosave_attempt(
     assignment = attempt.assignment
     attempt = await assessment_attempt_service.autosave(db, assessment, assignment, attempt, body.answers)
     return _to_out(assessment, attempt)
+
+
+@router.post("/{attempt_id}/answers/{question_id}/upload", response_model=AttemptFileUploadOut, status_code=201)
+async def upload_attempt_answer_file(
+    attempt_id: uuid.UUID, question_id: uuid.UUID, file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user),
+):
+    """The learner's own upload for a FILE_UPLOAD question — mirrors
+    question_banks.py's /images upload (same store_file + content-
+    addressed dedup underneath), scoped to this one attempt+question
+    slot so re-uploading (the learner picks a different file before
+    submitting) replaces it in place rather than orphaning the old one.
+    Returns a file_key the caller then puts straight into its next
+    autosave/submit payload — this endpoint itself never touches the
+    AssessmentAttemptAnswer row."""
+    attempt = await assessment_attempt_service.get_attempt_or_404(db, attempt_id, current_user.org_id)
+    _require_owner(attempt, current_user)
+    if attempt.status != AttemptStatus.IN_PROGRESS:
+        raise HTTPException(status_code=400, detail="This attempt is no longer in progress")
+    file.file.seek(0, 2)
+    size = file.file.tell()
+    file.file.seek(0)
+    storage_service.validate_attempt_answer_upload(file, size)
+    record = await storage_service.store_file(
+        db, file, org_id=current_user.org_id, component="assessment_attempt_answer", filearea="file",
+        itemid=question_id, filepath=str(attempt_id), user=current_user,
+    )
+    # store_file only flushes — see question_banks.py's own upload_question_image
+    # for why the caller must commit.
+    await db.commit()
+    key = storage_service.file_key(record)
+    return AttemptFileUploadOut(file_key=key, file_name=file.filename or "file", file_url=storage_service.presigned_get_url(key))
 
 
 @router.post("/{attempt_id}/submit", response_model=AttemptOut)

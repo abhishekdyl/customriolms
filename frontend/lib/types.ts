@@ -1866,6 +1866,7 @@ export interface AttemptAnswer {
   selected_option_id: string | null;
   text_answer: string | null;
   file_key: string | null;
+  file_url: string | null;
   is_correct: boolean | null;
   awarded_points: number | null;
   needs_manual_review: boolean;
@@ -1929,6 +1930,12 @@ export interface AttemptAnswerAutosaveInput {
   selected_option_id: string | null;
   text_answer: string | null;
   file_key: string | null;
+}
+
+export interface AttemptFileUpload {
+  file_key: string;
+  file_name: string;
+  file_url: string | null;
 }
 
 export interface EligibilityOut {
