@@ -6,7 +6,7 @@ from sqlalchemy import ARRAY, Boolean, DateTime, ForeignKey, Integer, String, Te
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database import Base
+from app.core.database import Base, str_enum_column
 from app.models.module import QuestionType
 
 
@@ -59,7 +59,7 @@ class AssessmentAttempt(Base):
     # answer below is its own frozen snapshot regardless).
     assessment_version: Mapped[int] = mapped_column(Integer, nullable=False)
 
-    status: Mapped[AttemptStatus] = mapped_column(default=AttemptStatus.IN_PROGRESS)
+    status: Mapped[AttemptStatus] = mapped_column(str_enum_column(AttemptStatus), default=AttemptStatus.IN_PROGRESS)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Bumped on every autosave — the one thing _recompute_status needs
@@ -107,7 +107,7 @@ class AssessmentAttemptAnswer(Base):
     position: Mapped[int] = mapped_column(Integer, default=0)
 
     # Frozen question content:
-    question_type: Mapped[QuestionType] = mapped_column(nullable=False)
+    question_type: Mapped[QuestionType] = mapped_column(str_enum_column(QuestionType), nullable=False)
     question_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     question_image_key: Mapped[str | None] = mapped_column(String(500), nullable=True)
     options_json: Mapped[list[dict]] = mapped_column(JSONB, default=list)

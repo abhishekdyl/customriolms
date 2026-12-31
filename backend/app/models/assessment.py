@@ -6,7 +6,7 @@ from sqlalchemy import ARRAY, Boolean, DateTime, ForeignKey, Integer, String, Te
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database import Base
+from app.core.database import Base, str_enum_column
 from app.models.module import QuestionType
 
 
@@ -70,7 +70,7 @@ class Assessment(Base):
     # tagging either way, and one fewer admin screen to maintain.
     category_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("categories.id"), nullable=True)
 
-    status: Mapped[AssessmentStatus] = mapped_column(default=AssessmentStatus.DRAFT)
+    status: Mapped[AssessmentStatus] = mapped_column(str_enum_column(AssessmentStatus), default=AssessmentStatus.DRAFT)
     version: Mapped[int] = mapped_column(Integer, default=1)
 
     passing_marks: Mapped[int] = mapped_column(Integer, default=0)
@@ -83,9 +83,9 @@ class Assessment(Base):
     negative_marking: Mapped[bool] = mapped_column(Boolean, default=False)
     negative_marks_per_wrong: Mapped[int] = mapped_column(Integer, default=0)
     shuffle_questions: Mapped[bool] = mapped_column(Boolean, default=False)
-    result_visibility: Mapped[ResultVisibility] = mapped_column(default=ResultVisibility.IMMEDIATE)
+    result_visibility: Mapped[ResultVisibility] = mapped_column(str_enum_column(ResultVisibility), default=ResultVisibility.IMMEDIATE)
     allow_answer_review: Mapped[bool] = mapped_column(Boolean, default=True)
-    multi_attempt_rule: Mapped[MultiAttemptRule] = mapped_column(default=MultiAttemptRule.HIGHEST)
+    multi_attempt_rule: Mapped[MultiAttemptRule] = mapped_column(str_enum_column(MultiAttemptRule), default=MultiAttemptRule.HIGHEST)
 
     # Recognition hooks, both confirmed in scope — same soft-reference
     # array convention as Module.skill_ids (see that column's own note
@@ -124,7 +124,7 @@ class AssessmentQuestion(Base):
     assessment_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("assessments.id"), nullable=False, index=True)
     position: Mapped[int] = mapped_column(Integer, default=0)
 
-    type: Mapped[QuestionType] = mapped_column(default=QuestionType.MCQ)
+    type: Mapped[QuestionType] = mapped_column(str_enum_column(QuestionType), default=QuestionType.MCQ)
     text: Mapped[str | None] = mapped_column(Text, nullable=True)
     image_key: Mapped[str | None] = mapped_column(String(500), nullable=True)
     options_json: Mapped[list[dict]] = mapped_column(JSONB, default=list)

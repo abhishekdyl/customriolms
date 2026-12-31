@@ -6,7 +6,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database import Base
+from app.core.database import Base, str_enum_column
 
 
 class AssignmentStatus(str, enum.Enum):
@@ -50,7 +50,7 @@ class AssessmentAssignment(Base):
     )
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
 
-    status: Mapped[AssignmentStatus] = mapped_column(default=AssignmentStatus.DRAFT)
+    status: Mapped[AssignmentStatus] = mapped_column(str_enum_column(AssignmentStatus), default=AssignmentStatus.DRAFT)
 
     start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # null = available the moment it's published
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # soft deadline — see late_submission_allowed
@@ -95,7 +95,7 @@ class AssessmentAssignmentTarget(Base):
     assignment_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("assessment_assignments.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    target_type: Mapped[AssignmentTargetType] = mapped_column(nullable=False)
+    target_type: Mapped[AssignmentTargetType] = mapped_column(str_enum_column(AssignmentTargetType), nullable=False)
     target_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
     assignment: Mapped["AssessmentAssignment"] = relationship(back_populates="targets")

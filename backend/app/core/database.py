@@ -1,3 +1,4 @@
+from sqlalchemy import Enum as _SAEnum
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -30,6 +31,34 @@ class Base(DeclarativeBase):
     """Every model inherits this. Row-Level Security policies for org_id
     are applied via migrations, not here — see alembic/versions."""
     pass
+
+
+def str_enum_column(enum_cls, *, length: int = 20):
+    """A `str, enum.Enum` column stored as plain VARCHAR of the member's
+    *value* (e.g. "draft"), not a native Postgres ENUM type.
+
+    Plain `Mapped[SomeEnum] = mapped_column(...)` (no explicit type) is
+    what most of this codebase uses, and SQLAlchemy infers a native
+    Postgres ENUM for that, keyed by the member's *name* in UPPERCASE
+    (e.g. "DRAFT") — see QuestionType/`questiontype`
+    (4b7e9a2f1c83_question_banks_and_rich_questions.py, which
+    explicitly runs `CREATE TYPE questiontype AS ENUM ('MCQ', ...)` to
+    match). The assessment-feature tables (b3c7d1e9f4a6 onward) were
+    instead migrated as plain `VARCHAR(20) DEFAULT 'draft'` raw SQL,
+    with no matching Postgres ENUM type ever created — so the bare
+    `Mapped[SomeEnum]` form 500s the moment a row is actually inserted,
+    with `asyncpg.exceptions.UndefinedObjectError: type "..." does not
+    exist`. Every enum column in app/models/assessment*.py must use
+    this helper instead, so the column is rendered/bound as a plain
+    VARCHAR of the member's lowercase value, matching what those
+    migrations already created.
+    """
+    return _SAEnum(
+        enum_cls,
+        values_callable=lambda obj: [e.value for e in obj],
+        native_enum=False,
+        length=length,
+    )
 
 
 async def get_db():
