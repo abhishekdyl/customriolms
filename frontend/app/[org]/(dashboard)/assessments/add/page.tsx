@@ -60,6 +60,7 @@ export default function AddAssessmentPage({ params }: { params: Promise<{ org: s
           error={create.isError ? (create.error instanceof ApiError ? create.error.message : str("admin_assessments.create_error")) : null}
           str={str}
           onSave={(body) => create.mutate(body, { onSuccess: (a) => router.push(`/${orgSlug}/assessments/${a.id}`) })}
+          onCancel={() => router.push(`/${orgSlug}/assessments`)}
         />
       </div>
     </div>

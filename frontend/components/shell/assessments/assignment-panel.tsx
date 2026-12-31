@@ -94,14 +94,24 @@ function UserTargetPicker({
 }: {
   allUsers: boolean; onAllUsersChange: (v: boolean) => void;
   selectedUserIds: Set<string>; onSelectedUserIdsChange: (next: Set<string>) => void;
-  str: (key: string) => string;
+  str: (key: string, vars?: Record<string, string | number>) => string;
 }) {
   const { data: users } = useUsers();
+  const [search, setSearch] = useState("");
   const toggleUser = (id: string) => {
     const next = new Set(selectedUserIds);
     if (next.has(id)) next.delete(id); else next.add(id);
     onSelectedUserIdsChange(next);
   };
+
+  // A plain scrollable list doesn't hold up once an org has hundreds/
+  // thousands of users — filter client-side by name or email so
+  // picking a handful of people out of a big org doesn't mean
+  // scrolling through all of them first.
+  const q = search.trim().toLowerCase();
+  const filteredUsers = q
+    ? users?.filter((u) => u.full_name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q))
+    : users;
 
   return (
     <div className="flex flex-col gap-2">
@@ -110,13 +120,23 @@ function UserTargetPicker({
         {str("admin_assessments.target_all_users")}
       </label>
       {!allUsers && (
-        <div className="flex max-h-40 flex-col gap-1 overflow-auto rounded-lg border border-line bg-surface p-2">
-          {users?.length ? users.map((u) => (
-            <label key={u.id} className="flex items-center gap-2 text-xs text-ink-soft">
-              <input type="checkbox" checked={selectedUserIds.has(u.id)} onChange={() => toggleUser(u.id)} className="h-3.5 w-3.5" />
-              {u.full_name}
-            </label>
-          )) : <p className="text-[11px] text-ink-faint">{str("users_admin.no_users_match_search")}</p>}
+        <div className="flex flex-col gap-1.5">
+          <Input
+            value={search} onChange={(e) => setSearch(e.target.value)}
+            placeholder={str("admin_assessments.search_users_placeholder")}
+            className="h-8 text-xs"
+          />
+          {selectedUserIds.size > 0 && (
+            <p className="text-[11px] text-ink-faint">{str("admin_assessments.selected_users_count_label", { count: selectedUserIds.size })}</p>
+          )}
+          <div className="flex max-h-40 flex-col gap-1 overflow-auto rounded-lg border border-line bg-surface p-2">
+            {filteredUsers?.length ? filteredUsers.map((u) => (
+              <label key={u.id} className="flex items-center gap-2 text-xs text-ink-soft">
+                <input type="checkbox" checked={selectedUserIds.has(u.id)} onChange={() => toggleUser(u.id)} className="h-3.5 w-3.5" />
+                <span>{u.full_name} <span className="text-ink-faint">({u.email})</span></span>
+              </label>
+            )) : <p className="text-[11px] text-ink-faint">{str("users_admin.no_users_match_search")}</p>}
+          </div>
         </div>
       )}
     </div>

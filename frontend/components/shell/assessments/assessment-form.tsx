@@ -126,11 +126,15 @@ export function assessmentToInput(a: {
  * (full-replace, no PATCH) — see schemas/assessment.py — so one form
  * component covers both. */
 export function AssessmentForm({
-  initial, assessmentId, onSave, saving, error, saveLabel, savingLabel, str,
+  initial, assessmentId, onSave, onCancel, saving, error, saveLabel, savingLabel, str,
 }: {
   initial: AssessmentInput;
   assessmentId: string | null;
   onSave: (value: AssessmentInput) => void;
+  // Only passed on the standalone Create page (see assessments/add/
+  // page.tsx) — the detail page's own Builder tab edits this same form
+  // inline, with nowhere else for "Cancel" to sensibly navigate to.
+  onCancel?: () => void;
   saving: boolean;
   error: string | null;
   saveLabel: string;
@@ -291,9 +295,16 @@ export function AssessmentForm({
         ))}
       </div>
 
-      <Button type="submit" disabled={saving || !name.trim()} className="self-start">
-        {saving ? savingLabel : saveLabel}
-      </Button>
+      <div className="flex items-center gap-2">
+        <Button type="submit" disabled={saving || !name.trim()} className="self-start">
+          {saving ? savingLabel : saveLabel}
+        </Button>
+        {onCancel && (
+          <Button type="button" variant="secondary" onClick={onCancel} disabled={saving} className="self-start">
+            {str("admin_assessments.cancel_button")}
+          </Button>
+        )}
+      </div>
 
       <ImportFromBankDialog
         open={importOpen} onOpenChange={setImportOpen} str={str}
