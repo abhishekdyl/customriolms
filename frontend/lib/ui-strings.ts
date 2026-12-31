@@ -848,6 +848,8 @@ export const UI_STRINGS: UIStringDef[] = [
   { key: "admin_assessments.select_assignment_label", section: "Assessments", default: "Assignment" },
   { key: "admin_assessments.no_assignment_selected", section: "Assessments", default: "Create an assignment first to see its attempts here." },
   { key: "admin_assessments.col_user", section: "Assessments", default: "Attempt" },
+  { key: "admin_assessments.col_username", section: "Assessments", default: "Username" },
+  { key: "admin_assessments.col_email", section: "Assessments", default: "Email" },
   { key: "admin_assessments.col_attempt_number", section: "Assessments", default: "#" },
   { key: "admin_assessments.col_status", section: "Assessments", default: "Status" },
   { key: "admin_assessments.col_score", section: "Assessments", default: "Score" },

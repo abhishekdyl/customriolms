@@ -120,6 +120,14 @@ class AssessmentAttemptAnswer(Base):
     selected_option_id: Mapped[str | None] = mapped_column(String(50), nullable=True)  # MCQ/TRUE_FALSE
     text_answer: Mapped[str | None] = mapped_column(Text, nullable=True)  # SHORT_ANSWER, or a FILE_UPLOAD caption/note
     file_key: Mapped[str | None] = mapped_column(String(500), nullable=True)  # FILE_UPLOAD
+    # The original upload's name/content-type — file_key alone is a bare
+    # filedir/xx/yy/<sha256> path with no extension, so without these
+    # app/api/v1/files.py has nothing to serve the file back out as but
+    # application/octet-stream (which browsers download rather than
+    # render inline, breaking "Open"). Null for any answer uploaded
+    # before this column existed; those fall back to the old guess.
+    file_name: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    file_mimetype: Mapped[str | None] = mapped_column(String(150), nullable=True)
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Evaluation:

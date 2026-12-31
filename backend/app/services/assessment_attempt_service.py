@@ -186,6 +186,8 @@ async def autosave(
         row.selected_option_id = ans_in.selected_option_id
         row.text_answer = ans_in.text_answer
         row.file_key = ans_in.file_key
+        row.file_name = ans_in.file_name
+        row.file_mimetype = ans_in.file_mimetype
         row.answered_at = now
     attempt.last_activity_at = now
     await db.commit()
@@ -309,8 +311,13 @@ def to_answer_out(assessment: Assessment, attempt: AssessmentAttempt, answer: As
         question_type=answer.question_type.value, question_text=answer.question_text,
         question_image_key=answer.question_image_key, options=answer.options_json, points=answer.points,
         selected_option_id=answer.selected_option_id, text_answer=answer.text_answer, file_key=answer.file_key,
-        file_url=storage_service.presigned_get_url(answer.file_key) if answer.file_key else None,
-        file_download_url=storage_service.presigned_get_url(answer.file_key, force_download=True) if answer.file_key else None,
+        file_name=answer.file_name, file_mimetype=answer.file_mimetype,
+        file_url=storage_service.presigned_get_url(
+            answer.file_key, content_type=answer.file_mimetype, filename=answer.file_name,
+        ) if answer.file_key else None,
+        file_download_url=storage_service.presigned_get_url(
+            answer.file_key, force_download=True, content_type=answer.file_mimetype, filename=answer.file_name,
+        ) if answer.file_key else None,
         is_correct=answer.is_correct, awarded_points=answer.awarded_points, needs_manual_review=answer.needs_manual_review,
         correct_option_id=answer.correct_option_id if reviewable else None,
         accepted_answers=answer.accepted_answers if reviewable else None,

@@ -1200,6 +1200,8 @@ UI_STRINGS: list[UIString] = [
     UIString("admin_assessments.select_assignment_label", "Assessments", "Assignment"),
     UIString("admin_assessments.no_assignment_selected", "Assessments", "Create an assignment first to see its attempts here."),
     UIString("admin_assessments.col_user", "Assessments", "Attempt"),
+    UIString("admin_assessments.col_username", "Assessments", "Username"),
+    UIString("admin_assessments.col_email", "Assessments", "Email"),
     UIString("admin_assessments.col_attempt_number", "Assessments", "#"),
     UIString("admin_assessments.col_status", "Assessments", "Status"),
     UIString("admin_assessments.col_score", "Assessments", "Score"),

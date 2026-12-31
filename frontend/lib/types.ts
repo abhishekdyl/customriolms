@@ -1866,6 +1866,8 @@ export interface AttemptAnswer {
   selected_option_id: string | null;
   text_answer: string | null;
   file_key: string | null;
+  file_name: string | null;
+  file_mimetype: string | null;
   file_url: string | null;
   file_download_url: string | null;
   is_correct: boolean | null;
@@ -1898,6 +1900,8 @@ export interface AttemptSummary {
   assignment_id: string;
   user_id: string;
   user_name: string;
+  username: string | null;
+  user_email: string | null;
   attempt_number: number;
   status: AttemptStatus;
   started_at: string;
@@ -1931,6 +1935,8 @@ export interface AttemptAnswerAutosaveInput {
   selected_option_id: string | null;
   text_answer: string | null;
   file_key: string | null;
+  file_name: string | null;
+  file_mimetype: string | null;
 }
 
 export interface AttemptFileUpload {

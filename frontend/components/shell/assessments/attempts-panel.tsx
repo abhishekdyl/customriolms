@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAssignments, useAttemptsForAssignment, useAttempt, useGradePendingAnswers } from "@/lib/hooks/use-assessments";
+import { resolveMlang } from "@/lib/mlang";
 import type { AttemptStatus } from "@/lib/types";
 
 function selectClass() {
@@ -95,12 +96,15 @@ function AttemptDialog({
         <div className="flex max-h-[70vh] flex-col gap-3 overflow-auto p-6">
           {answers.map((a) => (
             <div key={a.id} className="flex flex-col gap-2 rounded-lg border border-line p-3">
-              <p className="text-xs font-medium text-ink">{a.question_text}</p>
-              {a.selected_option_id && (
-                <p className="text-[11px] text-ink-soft">
-                  {a.options.find((o) => o.id === a.selected_option_id)?.text ?? a.selected_option_id}
-                </p>
-              )}
+              {/* Resolved to English by default, same override as the
+                  Question Analysis report — an admin reviewing a
+                  submission shouldn't see the raw {mlang xx}...{mlang}
+                  source, just the readable question. */}
+              <p className="text-xs font-medium text-ink">{a.question_text ? resolveMlang(a.question_text, "en") ?? a.question_text : "—"}</p>
+              {a.selected_option_id && (() => {
+                const optText = a.options.find((o) => o.id === a.selected_option_id)?.text ?? a.selected_option_id;
+                return <p className="text-[11px] text-ink-soft">{resolveMlang(optText, "en") ?? optText}</p>;
+              })()}
               {a.text_answer && <p className="text-[11px] text-ink-soft">{a.text_answer}</p>}
               {a.file_key && (
                 <AttemptFileLinks fileKey={a.file_key} fileUrl={a.file_url} fileDownloadUrl={a.file_download_url} str={str} />
@@ -182,6 +186,9 @@ export function AttemptsPanel({
           <table className="w-full text-left text-[12.5px]">
             <thead>
               <tr className="bg-line-soft text-[11px] text-ink-faint">
+                <th className="px-3 py-2 font-medium">{str("admin_assessments.col_participant")}</th>
+                <th className="px-3 py-2 font-medium">{str("admin_assessments.col_username")}</th>
+                <th className="px-3 py-2 font-medium">{str("admin_assessments.col_email")}</th>
                 <th className="px-3 py-2 font-medium">{str("admin_assessments.col_attempt_number")}</th>
                 <th className="px-3 py-2 font-medium">{str("admin_assessments.col_status")}</th>
                 <th className="px-3 py-2 font-medium">{str("admin_assessments.col_score")}</th>
@@ -193,6 +200,9 @@ export function AttemptsPanel({
             <tbody>
               {attempts.map((a) => (
                 <tr key={a.id} className="border-t border-line-soft">
+                  <td className="px-3 py-2.5 font-medium text-ink">{a.user_name}</td>
+                  <td className="px-3 py-2.5 text-ink-faint">{a.username ?? "—"}</td>
+                  <td className="px-3 py-2.5 text-ink-faint">{a.user_email ?? "—"}</td>
                   <td className="px-3 py-2.5 text-ink-faint">{a.attempt_number}</td>
                   <td className="px-3 py-2.5">
                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_COLOR[a.status]}`}>{str(STATUS_KEY[a.status])}</span>

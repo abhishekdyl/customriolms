@@ -19,7 +19,14 @@ function selectClass() {
   return "h-9 w-full rounded-lg border border-line bg-surface px-2.5 text-xs outline-none focus-visible:border-primary";
 }
 
-const TARGET_TYPES: AssignmentTargetType[] = ["all_users", "team", "group", "course", "user"];
+// "all_users" and "user" are no longer rows in this list — they're the
+// dedicated All-Users-checkbox/individual-user-checklist UI below
+// (TargetRow only ever builds team/group/course rows now). Both labels
+// stay in targetLabelKey, since AssignmentsPanel's own read-only list
+// still needs to render an EXISTING all_users/user target the old way
+// (an assignment created before this change, or one just saved by the
+// new UI, still comes back from the API as plain target rows).
+const TARGET_TYPES: AssignmentTargetType[] = ["team", "group", "course"];
 
 function targetLabelKey(t: AssignmentTargetType) {
   return {
@@ -32,11 +39,12 @@ function blankAssignment(): AssessmentAssignmentInput {
   return { start_at: null, due_at: null, end_at: null, late_submission_allowed: false, max_attempts_override: null, targets: [] };
 }
 
-/** One target row — a select for the type plus, for every type except
- * ALL_USERS, a second select to pick which team/group/course/user (the
- * same dedup-by-set-union resolution happens server-side regardless of
- * how many targets/types overlap — see assessment_assignment_service.
- * resolve_eligible_user_ids). */
+/** One Team/Group/Course target row — a select for the type plus a
+ * second select to pick which one (the same dedup-by-set-union
+ * resolution happens server-side regardless of how many targets/types
+ * overlap — see assessment_assignment_service.resolve_eligible_user_ids).
+ * ALL_USERS/USER targets are handled by the dedicated checkbox/checklist
+ * above this list instead — see AssignmentDialog. */
 function TargetRow({
   target, onChange, onRemove, str,
 }: {
@@ -46,13 +54,11 @@ function TargetRow({
   const { data: teams } = useTeams();
   const { data: groups } = useCourseGroupsAdmin();
   const { data: courses } = useCourses();
-  const { data: users } = useUsers();
 
   const options =
     target.target_type === "team" ? teams?.map((t) => ({ id: t.id, label: t.name })) :
     target.target_type === "group" ? groups?.map((g) => ({ id: g.id, label: g.name })) :
     target.target_type === "course" ? courses?.map((c) => ({ id: c.id, label: c.title })) :
-    target.target_type === "user" ? users?.map((u) => ({ id: u.id, label: u.full_name })) :
     undefined;
 
   return (
@@ -75,6 +81,48 @@ function TargetRow({
   );
 }
 
+/** All Users checkbox + (when unchecked) a multi-select checklist of
+ * individual users — replaces the old "pick target type → User → pick
+ * one user → Add Target again for the next one" flow with the one the
+ * org admin asked for: check "All Users" and everyone gets access, or
+ * leave it unchecked and tick exactly the users who should. Team/Group/
+ * Course targeting is untouched (still the row-based list above/below
+ * this), so an admin can still combine e.g. "all users in Team X" with
+ * a hand-picked user list if they want both. */
+function UserTargetPicker({
+  allUsers, onAllUsersChange, selectedUserIds, onSelectedUserIdsChange, str,
+}: {
+  allUsers: boolean; onAllUsersChange: (v: boolean) => void;
+  selectedUserIds: Set<string>; onSelectedUserIdsChange: (next: Set<string>) => void;
+  str: (key: string) => string;
+}) {
+  const { data: users } = useUsers();
+  const toggleUser = (id: string) => {
+    const next = new Set(selectedUserIds);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    onSelectedUserIdsChange(next);
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <label className="flex items-center gap-2 text-xs font-medium text-ink">
+        <input type="checkbox" checked={allUsers} onChange={(e) => onAllUsersChange(e.target.checked)} className="h-3.5 w-3.5" />
+        {str("admin_assessments.target_all_users")}
+      </label>
+      {!allUsers && (
+        <div className="flex max-h-40 flex-col gap-1 overflow-auto rounded-lg border border-line bg-surface p-2">
+          {users?.length ? users.map((u) => (
+            <label key={u.id} className="flex items-center gap-2 text-xs text-ink-soft">
+              <input type="checkbox" checked={selectedUserIds.has(u.id)} onChange={() => toggleUser(u.id)} className="h-3.5 w-3.5" />
+              {u.full_name}
+            </label>
+          )) : <p className="text-[11px] text-ink-faint">{str("users_admin.no_users_match_search")}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AssignmentDialog({
   open, onOpenChange, assessmentId, existing, str,
 }: {
@@ -85,8 +133,14 @@ function AssignmentDialog({
   const update = useUpdateAssignment();
   const mutation = existing ? update : create;
 
+  // Team/Group/Course rows only now — all_users/user targets are the
+  // dedicated checkbox/checklist below instead (see UserTargetPicker).
   const [targets, setTargets] = useState<AssignmentTargetInput[]>(
-    existing ? existing.targets.map((t) => ({ target_type: t.target_type, target_id: t.target_id })) : [],
+    existing ? existing.targets.filter((t) => t.target_type === "team" || t.target_type === "group" || t.target_type === "course").map((t) => ({ target_type: t.target_type, target_id: t.target_id })) : [],
+  );
+  const [allUsers, setAllUsers] = useState(existing ? existing.targets.some((t) => t.target_type === "all_users") : false);
+  const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(
+    new Set(existing ? existing.targets.filter((t) => t.target_type === "user" && t.target_id).map((t) => t.target_id as string) : []),
   );
   const [startAt, setStartAt] = useState(existing?.start_at ? isoToLocal(existing.start_at) : "");
   const [dueAt, setDueAt] = useState(existing?.due_at ? isoToLocal(existing.due_at) : "");
@@ -94,12 +148,17 @@ function AssignmentDialog({
   const [lateOk, setLateOk] = useState(existing?.late_submission_allowed ?? false);
   const [maxOverride, setMaxOverride] = useState<string>(existing?.max_attempts_override?.toString() ?? "");
 
+  const hasAnyTarget = allUsers || selectedUserIds.size > 0 || targets.length > 0;
+
   const submit = () => {
-    if (targets.length === 0) return;
+    if (!hasAnyTarget) return;
+    const userTargets: AssignmentTargetInput[] = allUsers
+      ? [{ target_type: "all_users", target_id: null }]
+      : [...selectedUserIds].map((id) => ({ target_type: "user" as const, target_id: id }));
     const body: AssessmentAssignmentInput = {
       start_at: startAt ? localToIso(startAt) : null, due_at: dueAt ? localToIso(dueAt) : null,
       end_at: endAt ? localToIso(endAt) : null, late_submission_allowed: lateOk,
-      max_attempts_override: maxOverride === "" ? null : Number(maxOverride), targets,
+      max_attempts_override: maxOverride === "" ? null : Number(maxOverride), targets: [...userTargets, ...targets],
     };
     if (existing) {
       update.mutate({ id: existing.id, body }, { onSuccess: () => onOpenChange(false) });
@@ -114,7 +173,14 @@ function AssignmentDialog({
         <DialogHeader><DialogTitle>{str("admin_assessments.new_assignment")}</DialogTitle></DialogHeader>
         <div className="flex flex-col gap-3 p-6">
           {mutation.isError && <p className="text-xs text-danger">{str("admin_assessments.assignment_error")}</p>}
+
           <p className="text-[11px] text-ink-soft">{str("admin_assessments.target_type_label")}</p>
+          <UserTargetPicker
+            allUsers={allUsers} onAllUsersChange={setAllUsers}
+            selectedUserIds={selectedUserIds} onSelectedUserIdsChange={setSelectedUserIds}
+            str={str}
+          />
+
           <div className="flex flex-col gap-1.5">
             {targets.map((t, i) => (
               <TargetRow
@@ -125,12 +191,12 @@ function AssignmentDialog({
             ))}
             <button
               type="button"
-              onClick={() => setTargets((prev) => [...prev, { target_type: "all_users", target_id: null }])}
+              onClick={() => setTargets((prev) => [...prev, { target_type: "team", target_id: null }])}
               className="flex items-center gap-1 self-start text-[11px] text-primary"
             >
               <Plus className="h-3 w-3" /> {str("admin_assessments.add_target")}
             </button>
-            {targets.length === 0 && <p className="text-xs text-danger">{str("admin_assessments.need_one_target_error")}</p>}
+            {!hasAnyTarget && <p className="text-xs text-danger">{str("admin_assessments.need_one_target_error")}</p>}
           </div>
 
           <div className="grid grid-cols-3 gap-2">
@@ -155,7 +221,7 @@ function AssignmentDialog({
             <p className="mb-1 text-[11px] text-ink-soft">{str("admin_assessments.max_attempts_override_label")}</p>
             <Input type="number" min={1} value={maxOverride} onChange={(e) => setMaxOverride(e.target.value)} className="h-9 w-32 text-xs" />
           </div>
-          <Button type="button" onClick={submit} disabled={mutation.isPending || targets.length === 0}>
+          <Button type="button" onClick={submit} disabled={mutation.isPending || !hasAnyTarget}>
             {mutation.isPending ? str("admin_assessments.saving_assignment") : str("admin_assessments.save_assignment")}
           </Button>
         </div>

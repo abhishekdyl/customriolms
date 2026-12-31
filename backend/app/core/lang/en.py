@@ -868,6 +868,8 @@ STRINGS: dict[str, str] = {
     "admin_assessments.select_assignment_label": "Assignment",
     "admin_assessments.no_assignment_selected": "Create an assignment first to see its attempts here.",
     "admin_assessments.col_user": "Attempt",
+    "admin_assessments.col_username": "Username",
+    "admin_assessments.col_email": "Email",
     "admin_assessments.col_attempt_number": "#",
     "admin_assessments.col_status": "Status",
     "admin_assessments.col_score": "Score",

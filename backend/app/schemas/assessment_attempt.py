@@ -15,6 +15,13 @@ class AttemptAnswerIn(BaseModel):
     selected_option_id: str | None = None
     text_answer: str | None = None
     file_key: str | None = None
+    # The browser's own File.name/File.type at upload time — the
+    # frontend already has these for free (no extra round trip), and
+    # persisting them alongside file_key is what lets to_answer_out
+    # serve the file back out with its real Content-Type/filename
+    # instead of guessing from the extension-less content-addressed key.
+    file_name: str | None = None
+    file_mimetype: str | None = None
 
 
 class AttemptAutosaveIn(BaseModel):
@@ -37,6 +44,13 @@ class AttemptAnswerOut(BaseModel):
     selected_option_id: str | None
     text_answer: str | None
     file_key: str | None
+    # The original upload's name/content-type (see the model's own
+    # docstring) — round-tripped back to the learner too, not just used
+    # server-side to build file_url/file_download_url, so that resuming
+    # an in-progress attempt and autosaving again doesn't send these
+    # back as null and blank out what upload_attempt_answer_file set.
+    file_name: str | None
+    file_mimetype: str | None
     # Fresh presigned (or local-storage) GET url for file_key, rebuilt on
     # every read the same way a Module's own file_url is (see
     # storage_service's docstring) — never stored, so a grader/learner
@@ -87,6 +101,8 @@ class AttemptSummaryOut(BaseModel):
     assignment_id: uuid.UUID
     user_id: uuid.UUID
     user_name: str
+    username: str | None = None
+    user_email: str | None = None
     attempt_number: int
     status: AttemptStatus
     started_at: datetime

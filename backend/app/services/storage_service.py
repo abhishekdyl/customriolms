@@ -270,16 +270,32 @@ def get_bytes(key: str) -> bytes | None:
         return None
 
 
-def presigned_get_url(key: str, expires_in: int = 3600, *, force_download: bool = False) -> str | None:
+def presigned_get_url(
+    key: str, expires_in: int = 3600, *, force_download: bool = False,
+    content_type: str | None = None, filename: str | None = None,
+) -> str | None:
     """force_download=True hands back a link that makes the browser save
     the file instead of opening it inline — used for an admin's "Download"
     affordance on a learner's FILE_UPLOAD submission (assessment_attempt_
     service.to_answer_out's own file_download_url), alongside the plain
     "Open"/file_url link this same function already returns for viewing.
+
+    content_type/filename matter for BOTH variants, not just download:
+    a content-addressed key (filedir/xx/yy/<sha256>) carries no file
+    extension, so with neither of these the browser (or app/api/v1/
+    files.py's own mimetypes.guess_type(key) fallback) has nothing to
+    go on but the raw bytes — Content-Type ends up "application/
+    octet-stream", which most browsers refuse to render inline and
+    download instead, regardless of Content-Disposition. Passing the
+    real values (known by the caller — either the just-uploaded
+    UploadFile, or the files-ledger row to_answer_out looked up) is
+    what makes "Open" actually open an image/PDF instead of saving it.
+
     Query-string-only for local storage (app/api/v1/files.py reads
-    ?download=1 and sets Content-Disposition itself); for R2/S3 it's
-    baked into the signature via ResponseContentDisposition, since a
-    presigned URL's query string can't be appended to afterward without
+    ?download=1/?mime=.../?name=... and sets the response headers
+    itself); for R2/S3 both are baked into the signature via
+    ResponseContentType/ResponseContentDisposition, since a presigned
+    URL's query string can't be appended to afterward without
     invalidating the signature."""
     if not key:
         return None
@@ -291,10 +307,22 @@ def presigned_get_url(key: str, expires_in: int = 3600, *, force_download: bool 
         # S3 presigned URL has, minus the expiry.
         base = settings.PUBLIC_API_BASE_URL.rstrip("/")
         url = f"{base}/api/v1/files/{quote(key)}"
-        return f"{url}?download=1" if force_download else url
+        params = []
+        if force_download:
+            params.append("download=1")
+        if content_type:
+            params.append(f"mime={quote(content_type)}")
+        if filename:
+            params.append(f"name={quote(filename)}")
+        return f"{url}?{'&'.join(params)}" if params else url
     try:
         params = {"Bucket": settings.R2_BUCKET_NAME, "Key": key}
-        if force_download:
+        if content_type:
+            params["ResponseContentType"] = content_type
+        disposition_kind = "attachment" if force_download else "inline"
+        if filename:
+            params["ResponseContentDisposition"] = f'{disposition_kind}; filename="{filename}"'
+        elif force_download:
             params["ResponseContentDisposition"] = "attachment"
         return _client().generate_presigned_url("get_object", Params=params, ExpiresIn=expires_in)
     except (BotoCoreError, ClientError, HTTPException):

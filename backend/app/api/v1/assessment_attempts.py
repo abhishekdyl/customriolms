@@ -104,6 +104,7 @@ async def list_my_attempts(db: AsyncSession = Depends(get_db), current_user: Use
         AttemptSummaryOut(
             id=a.id, assessment_id=a.assessment_id, assessment_name=a.assessment.name, assignment_id=a.assignment_id,
             user_id=current_user.id, user_name=current_user.full_name,
+            username=current_user.username, user_email=current_user.email,
             attempt_number=a.attempt_number, status=a.status, started_at=a.started_at,
             submitted_at=a.submitted_at, score_percent=a.score_percent, passed=a.passed,
         )
@@ -134,6 +135,8 @@ async def list_attempts_for_assignment(assignment_id: uuid.UUID, db: AsyncSessio
         AttemptSummaryOut(
             id=a.id, assessment_id=a.assessment_id, assessment_name=a.assessment.name, assignment_id=a.assignment_id,
             user_id=a.user_id, user_name=users_by_id[a.user_id].full_name if a.user_id in users_by_id else "—",
+            username=users_by_id[a.user_id].username if a.user_id in users_by_id else None,
+            user_email=users_by_id[a.user_id].email if a.user_id in users_by_id else None,
             attempt_number=a.attempt_number, status=a.status, started_at=a.started_at,
             submitted_at=a.submitted_at, score_percent=a.score_percent, passed=a.passed,
         )
@@ -191,10 +194,11 @@ async def upload_attempt_answer_file(
     # for why the caller must commit.
     await db.commit()
     key = storage_service.file_key(record)
+    name = file.filename or "file"
     return AttemptFileUploadOut(
-        file_key=key, file_name=file.filename or "file",
-        file_url=storage_service.presigned_get_url(key),
-        file_download_url=storage_service.presigned_get_url(key, force_download=True),
+        file_key=key, file_name=name,
+        file_url=storage_service.presigned_get_url(key, content_type=record.mimetype, filename=name),
+        file_download_url=storage_service.presigned_get_url(key, force_download=True, content_type=record.mimetype, filename=name),
     )
 
 

@@ -62,12 +62,13 @@ const USER_MANAGEMENT_SUBMENU: NavSubItem[] = [
 // see lib/hooks/use-course-groups-admin.ts), Question Bank (renamed
 // from "Question Banks") and Live Classes (both already their own
 // pages, just regrouped in here), and Assessments — the Independent
-// Assessment Management System's own All Assessments list. Create
-// Assessment is a modal opened from that same page (no separate
-// "/assessments/add" route/tab — see assessments/page.tsx's own
-// "New Assessment" button), and a row's own detail page
-// (assessments/[id].tsx) is reached by clicking it, same as Courses'
-// own drill-down; backend built across Phases 1-3, admin UI Phase 4.
+// Assessment Management System's own All Assessments list. "New
+// Assessment" on that list page navigates to its own real page
+// (assessments/add/page.tsx) — not a popup/modal — but that page is
+// still not its own nav tab/entry here, same drill-down relationship
+// Courses' own "Add Course" has to "All Courses"; a row's own detail
+// page (assessments/[id].tsx) is reached by clicking it, same pattern
+// again. Backend built across Phases 1-3, admin UI Phase 4.
 const LEARNING_MANAGEMENT_SUBMENU: NavSubItem[] = [
   { href: "/courses", label: "All Courses" },
   { href: "/categories", label: "Course Categories" },

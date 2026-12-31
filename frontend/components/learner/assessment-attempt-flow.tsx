@@ -74,6 +74,7 @@ export function AssessmentAttemptFlow({
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, {
     selected_option_id: string | null; text_answer: string | null; file_key?: string | null; file_url?: string | null;
+    file_name?: string | null; file_mimetype?: string | null;
   }>>({});
   const [now, setNow] = useState(() => Date.now());
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -106,6 +107,7 @@ export function AssessmentAttemptFlow({
     if (liveAttempt) {
       setAnswers(Object.fromEntries(liveAttempt.answers.map((a) => [a.id, {
         selected_option_id: a.selected_option_id, text_answer: a.text_answer, file_key: a.file_key, file_url: a.file_url,
+        file_name: a.file_name, file_mimetype: a.file_mimetype,
       }])));
     }
   }, [liveAttempt?.id]);
@@ -145,12 +147,17 @@ export function AssessmentAttemptFlow({
           selected_option_id: nextAnswers[a.id]?.selected_option_id ?? null,
           text_answer: nextAnswers[a.id]?.text_answer ?? null,
           file_key: nextAnswers[a.id]?.file_key ?? null,
+          file_name: nextAnswers[a.id]?.file_name ?? null,
+          file_mimetype: nextAnswers[a.id]?.file_mimetype ?? null,
         }));
       autosave.mutate({ attemptId: liveAttempt.id, answers: payload });
     }, 1200);
   };
 
-  const setAnswer = (answerId: string, value: { selected_option_id: string | null; text_answer: string | null; file_key?: string | null; file_url?: string | null }) => {
+  const setAnswer = (answerId: string, value: {
+    selected_option_id: string | null; text_answer: string | null;
+    file_key?: string | null; file_url?: string | null; file_name?: string | null; file_mimetype?: string | null;
+  }) => {
     setAnswers((prev) => {
       const next = { ...prev, [answerId]: value };
       queueAutosave(next);
@@ -254,6 +261,13 @@ export function AssessmentAttemptFlow({
                       {
                         onSuccess: (res) => setAnswer(q.id, {
                           selected_option_id: null, text_answer: null, file_key: res.file_key, file_url: res.file_url,
+                          // The browser's own File object's name/type — the
+                          // one place that's free to read it, and exactly
+                          // what the backend needs (via the next autosave)
+                          // to serve this upload back out with a real
+                          // Content-Type instead of guessing from the
+                          // extension-less storage key (see files.py).
+                          file_name: file.name || null, file_mimetype: file.type || null,
                         }),
                       },
                     );
