@@ -813,6 +813,8 @@ STRINGS: dict[str, str] = {
     "admin_assessments.question_type_file_upload": "File upload (manually graded)",
     "admin_assessments.question_text_placeholder": "Question text",
     "admin_assessments.points_label": "Points",
+    "admin_assessments.marks_per_question_label": "Marks per question",
+    "admin_assessments.apply_to_all_button": "Apply to all",
     "admin_assessments.negative_marks_label": "Negative marks override (blank = assessment default)",
     "admin_assessments.add_option": "Add option",
     "admin_assessments.accepted_answer_placeholder": "Accepted answer",

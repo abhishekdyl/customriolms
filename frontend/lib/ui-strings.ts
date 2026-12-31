@@ -793,6 +793,8 @@ export const UI_STRINGS: UIStringDef[] = [
   { key: "admin_assessments.question_type_file_upload", section: "Assessments", default: "File upload (manually graded)" },
   { key: "admin_assessments.question_text_placeholder", section: "Assessments", default: "Question text" },
   { key: "admin_assessments.points_label", section: "Assessments", default: "Points" },
+  { key: "admin_assessments.marks_per_question_label", section: "Assessments", default: "Marks per question" },
+  { key: "admin_assessments.apply_to_all_button", section: "Assessments", default: "Apply to all" },
   { key: "admin_assessments.negative_marks_label", section: "Assessments", default: "Negative marks override (blank = assessment default)" },
   { key: "admin_assessments.add_option", section: "Assessments", default: "Add option" },
   { key: "admin_assessments.accepted_answer_placeholder", section: "Assessments", default: "Accepted answer" },

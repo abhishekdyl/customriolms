@@ -1142,6 +1142,8 @@ UI_STRINGS: list[UIString] = [
     UIString("admin_assessments.question_type_file_upload", "Assessments", "File upload (manually graded)"),
     UIString("admin_assessments.question_text_placeholder", "Assessments", "Question text"),
     UIString("admin_assessments.points_label", "Assessments", "Points"),
+    UIString("admin_assessments.marks_per_question_label", "Assessments", "Marks per question"),
+    UIString("admin_assessments.apply_to_all_button", "Assessments", "Apply to all"),
     UIString("admin_assessments.negative_marks_label", "Assessments", "Negative marks override (blank = assessment default)"),
     UIString("admin_assessments.add_option", "Assessments", "Add option"),
     UIString("admin_assessments.accepted_answer_placeholder", "Assessments", "Accepted answer"),

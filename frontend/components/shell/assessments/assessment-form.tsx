@@ -162,6 +162,18 @@ export function AssessmentForm({
   const [multiAttemptRule, setMultiAttemptRule] = useState(initial.multi_attempt_rule);
   const [questions, setQuestions] = useState<AssessmentQuestionInput[]>(initial.questions);
   const [importOpen, setImportOpen] = useState(false);
+  // "Marks per question" bulk-set, right above the question list —
+  // setting questions one at a time was tricky with many of them, per
+  // the org admin's own request. An explicit "Apply to All" button
+  // (rather than applying on every keystroke) so it only overwrites
+  // every question's points when deliberately clicked; a question that
+  // needs MORE than the bulk value can still be bumped up individually
+  // afterward, right in its own points field, exactly as before.
+  const [bulkPoints, setBulkPoints] = useState<string>("");
+  const applyBulkPoints = () => {
+    const n = Math.max(1, Number(bulkPoints) || 1);
+    setQuestions((prev) => prev.map((q) => ({ ...q, points: n })));
+  };
 
   const toggleSkill = (id: string) => setSkillIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   const totalMarks = questions.reduce((sum, q) => sum + q.points, 0);
@@ -285,6 +297,19 @@ export function AssessmentForm({
             </Button>
           </div>
         </div>
+        {questions.length > 0 && (
+          <div className="flex items-center gap-2 rounded-lg border border-line-soft bg-line-soft/40 px-3 py-2">
+            <p className="text-[11px] text-ink-soft">{str("admin_assessments.marks_per_question_label")}</p>
+            <Input
+              type="number" min={1} value={bulkPoints}
+              onChange={(e) => setBulkPoints(e.target.value)}
+              className="h-8 w-20 text-xs"
+            />
+            <Button type="button" variant="secondary" size="sm" onClick={applyBulkPoints} disabled={!bulkPoints}>
+              {str("admin_assessments.apply_to_all_button")}
+            </Button>
+          </div>
+        )}
         {questions.length === 0 && <p className="text-xs text-ink-faint">{str("admin_assessments.no_questions_yet")}</p>}
         {questions.map((q, i) => (
           <AssessmentQuestionEditor
