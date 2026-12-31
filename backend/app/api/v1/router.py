@@ -22,6 +22,7 @@ from app.api.v1.course_fields import router as course_fields_router
 from app.api.v1.audit_log import router as audit_log_router
 from app.api.v1.reports import router as reports_router
 from app.api.v1.admin_reports import router as admin_reports_router
+from app.api.v1.assessment_attempts import assignment_attempts_router, router as assessment_attempts_router
 from app.api.v1.assessments import assignments_router as assessment_assignments_router, router as assessments_router
 from app.api.v1.custom_roles import router as custom_roles_router
 from app.api.v1.billing import router as billing_router
@@ -56,6 +57,8 @@ api_router.include_router(reports_router)
 api_router.include_router(admin_reports_router)
 api_router.include_router(assessments_router)
 api_router.include_router(assessment_assignments_router)
+api_router.include_router(assessment_attempts_router)
+api_router.include_router(assignment_attempts_router)
 api_router.include_router(custom_roles_router)
 api_router.include_router(billing_router)
 api_router.include_router(point_rules_router)

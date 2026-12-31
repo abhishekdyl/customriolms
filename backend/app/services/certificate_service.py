@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.assessment import Assessment
 from app.models.certificate import Certificate, CertTemplate
 from app.models.course import Course
 from app.models.user import User
@@ -139,11 +140,85 @@ async def issue_certificate(db: AsyncSession, org_id: uuid.UUID, user_id: uuid.U
     return cert
 
 
+async def issue_certificate_for_assessment(
+    db: AsyncSession, org_id: uuid.UUID, user_id: uuid.UUID, assessment_id: uuid.UUID, template_id: uuid.UUID | None,
+) -> Certificate:
+    """Same shape and same savepoint/retry-on-deleted-template behavior
+    as issue_certificate above (kept as a separate function rather than
+    a shared "subject_type" branch inside one — the course path is
+    already live and working; this stays additive rather than risking
+    it) — called from assessment_attempt_service once an attempt is
+    evaluated as PASSED, only when Assessment.cert_template_id is set
+    (see that column's own docstring)."""
+    user_result = await db.execute(select(User).where(User.id == user_id, User.org_id == org_id))
+    user = user_result.scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found in this organization")
+
+    assessment_result = await db.execute(select(Assessment).where(Assessment.id == assessment_id, Assessment.org_id == org_id))
+    assessment = assessment_result.scalar_one_or_none()
+    if assessment is None:
+        raise HTTPException(status_code=404, detail="Assessment not found in this organization")
+
+    if template_id:
+        await get_template_or_404(db, template_id, org_id)
+    else:
+        template_id = (await ensure_org_has_a_template(db, org_id)).id
+
+    assessment_name = assessment.name
+    learner_name = user.full_name
+
+    async def _insert(tid: uuid.UUID) -> Certificate:
+        c = Certificate(
+            org_id=org_id, user_id=user_id, assessment_id=assessment_id, template_id=tid,
+            code=_generate_code(assessment_name, learner_name),
+        )
+        db.add(c)
+        await db.flush()
+        return c
+
+    try:
+        async with db.begin_nested():
+            cert = await _insert(template_id)
+    except IntegrityError:
+        logger.warning(
+            "issue_certificate_for_assessment: template %s wasn't valid at flush time for org %s — creating a fresh default template and retrying once",
+            template_id, org_id,
+        )
+        try:
+            async with db.begin_nested():
+                fresh = CertTemplate(
+                    id=uuid.uuid4(), org_id=org_id, name="Default",
+                    fields=DEFAULT_TEMPLATE_FIELDS, field_positions=DEFAULT_FIELD_POSITIONS,
+                )
+                db.add(fresh)
+                cert = await _insert(fresh.id)
+        except IntegrityError:
+            raise HTTPException(
+                status_code=500,
+                detail="Couldn't issue the certificate right now — your assessment pass was still recorded. Try again shortly.",
+            )
+
+    await db.commit()
+    await db.refresh(cert)
+    await whatsapp_service.send_certificate_notification(db, user, assessment_name)
+    return cert
+
+
 async def list_certificates(db: AsyncSession, org_id: uuid.UUID) -> list[dict]:
+    # LEFT JOINs, not inner joins — a certificate earned from an
+    # Assessment pass has no course_id at all (see Certificate's own
+    # docstring on exactly-one-of-course_id/assessment_id), and an inner
+    # join on Course would silently drop it from this list entirely.
+    # subject_title falls back to whichever of the two is actually set.
     result = await db.execute(
-        select(Certificate, _FULL_NAME.label("learner_name"), Course.title.label("course_title"))
+        select(
+            Certificate, _FULL_NAME.label("learner_name"),
+            func.coalesce(Course.title, Assessment.name).label("course_title"),
+        )
         .join(User, Certificate.user_id == User.id)
-        .join(Course, Certificate.course_id == Course.id)
+        .outerjoin(Course, Certificate.course_id == Course.id)
+        .outerjoin(Assessment, Certificate.assessment_id == Assessment.id)
         .where(Certificate.org_id == org_id)
     )
     return [
@@ -164,9 +239,13 @@ async def get_certificate_public(db: AsyncSession, code: str) -> dict:
     """No org scoping — this backs the public verification page, reachable by
     anyone with the link or QR code, same as the frontend's CertificateSharePage."""
     result = await db.execute(
-        select(Certificate, _FULL_NAME.label("learner_name"), Course.title.label("course_title"))
+        select(
+            Certificate, _FULL_NAME.label("learner_name"),
+            func.coalesce(Course.title, Assessment.name).label("course_title"),
+        )
         .join(User, Certificate.user_id == User.id)
-        .join(Course, Certificate.course_id == Course.id)
+        .outerjoin(Course, Certificate.course_id == Course.id)
+        .outerjoin(Assessment, Certificate.assessment_id == Assessment.id)
         .where(Certificate.code == code)
     )
     row = result.first()

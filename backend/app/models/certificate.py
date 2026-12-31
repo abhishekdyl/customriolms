@@ -79,7 +79,17 @@ class Certificate(Base):
     # validated at the application layer (see certificate_service.py,
     # which already queries them through the request's own tenant
     # search_path) rather than by a constraint that can't be correct.
-    course_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    #
+    # course_id became nullable (migration d8f3a1c6e9b2) once a
+    # certificate could also be earned from an Assessment pass instead
+    # of a course — assessment_id is the same kind of plain, per-tenant-
+    # schema soft reference for exactly the same reason. Exactly one of
+    # course_id/assessment_id is set on any given row (enforced in
+    # certificate_service.issue_certificate/issue_certificate_for_
+    # assessment, not by a DB constraint — same app-layer-only
+    # validation already used for these columns).
+    course_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    assessment_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     template_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
     code: Mapped[str] = mapped_column(String(40), unique=True, index=True, nullable=False)
