@@ -191,7 +191,11 @@ async def upload_attempt_answer_file(
     # for why the caller must commit.
     await db.commit()
     key = storage_service.file_key(record)
-    return AttemptFileUploadOut(file_key=key, file_name=file.filename or "file", file_url=storage_service.presigned_get_url(key))
+    return AttemptFileUploadOut(
+        file_key=key, file_name=file.filename or "file",
+        file_url=storage_service.presigned_get_url(key),
+        file_download_url=storage_service.presigned_get_url(key, force_download=True),
+    )
 
 
 @router.post("/{attempt_id}/submit", response_model=AttemptOut)

@@ -270,7 +270,17 @@ def get_bytes(key: str) -> bytes | None:
         return None
 
 
-def presigned_get_url(key: str, expires_in: int = 3600) -> str | None:
+def presigned_get_url(key: str, expires_in: int = 3600, *, force_download: bool = False) -> str | None:
+    """force_download=True hands back a link that makes the browser save
+    the file instead of opening it inline — used for an admin's "Download"
+    affordance on a learner's FILE_UPLOAD submission (assessment_attempt_
+    service.to_answer_out's own file_download_url), alongside the plain
+    "Open"/file_url link this same function already returns for viewing.
+    Query-string-only for local storage (app/api/v1/files.py reads
+    ?download=1 and sets Content-Disposition itself); for R2/S3 it's
+    baked into the signature via ResponseContentDisposition, since a
+    presigned URL's query string can't be appended to afterward without
+    invalidating the signature."""
     if not key:
         return None
     if not _using_s3():
@@ -280,11 +290,13 @@ def presigned_get_url(key: str, expires_in: int = 3600) -> str | None:
         # what keeps it from being guessable, same trust model a short
         # S3 presigned URL has, minus the expiry.
         base = settings.PUBLIC_API_BASE_URL.rstrip("/")
-        return f"{base}/api/v1/files/{quote(key)}"
+        url = f"{base}/api/v1/files/{quote(key)}"
+        return f"{url}?download=1" if force_download else url
     try:
-        return _client().generate_presigned_url(
-            "get_object", Params={"Bucket": settings.R2_BUCKET_NAME, "Key": key}, ExpiresIn=expires_in,
-        )
+        params = {"Bucket": settings.R2_BUCKET_NAME, "Key": key}
+        if force_download:
+            params["ResponseContentDisposition"] = "attachment"
+        return _client().generate_presigned_url("get_object", Params=params, ExpiresIn=expires_in)
     except (BotoCoreError, ClientError, HTTPException):
         # Don't 500 a whole course page just because a presign call failed —
         # the module shows up with no playable file link, which is visible

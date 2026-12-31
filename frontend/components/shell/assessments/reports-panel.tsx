@@ -2,9 +2,25 @@
 import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useAssignments, useAttemptsForAssignment, useAttemptAnswersBatch } from "@/lib/hooks/use-assessments";
+import { useAssessment, useAssignments, useAttemptsForAssignment, useAttemptAnswersBatch } from "@/lib/hooks/use-assessments";
 import { exportRowsAsCsv } from "@/lib/report-export";
+import { resolveMlang } from "@/lib/mlang";
 import type { AttemptStatus } from "@/lib/types";
+
+/** mm:ss (or h:mm:ss past an hour) between two ISO timestamps — the
+ * Participant Report's own "Time Spent" column. null when either side
+ * is missing (an attempt that was never actually submitted, e.g. still
+ * in_progress at read time). */
+function timeSpentLabel(startedAt: string, submittedAt: string | null): string | null {
+  if (!submittedAt) return null;
+  const ms = new Date(submittedAt).getTime() - new Date(startedAt).getTime();
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h > 0 ? `${h}h ${m}m` : m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
 
 function selectClass() {
   return "h-9 rounded-lg border border-line bg-surface px-2.5 text-xs outline-none focus-visible:border-primary";
@@ -27,6 +43,7 @@ export function ReportsPanel({
 }: {
   assessmentId: string; str: (key: string, vars?: Record<string, string | number>) => string;
 }) {
+  const { data: assessment } = useAssessment(assessmentId);
   const { data: assignments } = useAssignments(assessmentId);
   const [assignmentId, setAssignmentId] = useState<string>("");
   const assignment = assignments?.find((a) => a.id === assignmentId);
@@ -35,7 +52,16 @@ export function ReportsPanel({
 
   const finalizedAttempts = attempts?.filter((a) => FINALIZED.includes(a.status)) ?? [];
   const attemptIds = useMemo(() => finalizedAttempts.map((a) => a.id), [finalizedAttempts]);
-  const answerQueries = useAttemptAnswersBatch(reportTab === "question" ? attemptIds : []);
+  // Participant Report's own per-row question counts/time-spent need one
+  // attempt's full answers (not just the AttemptSummaryOut list), same
+  // fan-out this already does for Question Analysis — so it now also
+  // runs for the participant tab, not only "question".
+  const answerQueries = useAttemptAnswersBatch(reportTab === "question" || reportTab === "participant" ? attemptIds : []);
+  const attemptDetailById = useMemo(() => {
+    const m = new Map<string, (typeof answerQueries)[number]["data"]>();
+    for (const q of answerQueries) if (q.data) m.set(q.data.id, q.data);
+    return m;
+  }, [answerQueries]);
 
   if (!assignmentId) {
     return (
@@ -63,18 +89,35 @@ export function ReportsPanel({
   const passPct = finalizedAttempts.length ? Math.round((passed / finalizedAttempts.length) * 100) : null;
   const completionPct = totalAssigned > 0 ? Math.round((uniqueUsers.size / totalAssigned) * 100) : null;
 
-  // Participant Report — one row per user, best score across their own attempts.
-  const byUser = new Map<string, { name: string; best: number | null; latestStatus: AttemptStatus; used: number }>();
+  // Participant Report — one row per user. Best Score/Attempts Used/
+  // Latest Status come straight from the AttemptSummaryOut list (as
+  // before); Total/Attempted Questions and Time Spent read the best-
+  // scoring attempt's own full answers (attemptDetailById) — a second,
+  // lower-scoring attempt's counts aren't meaningful next to "Best
+  // Score" from a different attempt, so every per-question column here
+  // is about that SAME best attempt, not just averaged across all of them.
+  const byUser = new Map<string, { name: string; best: number | null; bestAttemptId: string | null; latestStatus: AttemptStatus; used: number }>();
   for (const a of attempts ?? []) {
     const existing = byUser.get(a.user_id);
-    const best = Math.max(existing?.best ?? -1, a.score_percent ?? -1);
+    const prevBest = existing?.best ?? -1;
+    const thisScore = a.score_percent ?? -1;
+    const isNewBest = thisScore > prevBest;
     byUser.set(a.user_id, {
-      name: a.user_name, best: best < 0 ? null : best,
-      latestStatus: a.status, // attempts arrive newest-first (see list_attempts_for_assignment's own order_by)
+      name: a.user_name, best: Math.max(prevBest, thisScore) < 0 ? null : Math.max(prevBest, thisScore),
+      bestAttemptId: isNewBest ? a.id : existing?.bestAttemptId ?? null,
+      latestStatus: existing?.latestStatus ?? a.status, // attempts arrive newest-first (see list_attempts_for_assignment's own order_by) — first one seen per user IS the latest
       used: (existing?.used ?? 0) + 1,
     });
   }
-  const participantRows = [...byUser.entries()].map(([userId, row]) => ({ userId, ...row }));
+  const participantRows = [...byUser.entries()].map(([userId, row]) => {
+    const detail = row.bestAttemptId ? attemptDetailById.get(row.bestAttemptId) : undefined;
+    const totalQuestions = detail?.answers.length ?? null;
+    const attempted = detail?.answers.filter((ans) => ans.selected_option_id !== null || (ans.text_answer ?? "").trim() !== "" || ans.file_key !== null).length ?? null;
+    const correct = detail?.answers.filter((ans) => ans.is_correct === true).length ?? null;
+    const timeSpent = detail ? timeSpentLabel(detail.started_at, detail.submitted_at) : null;
+    return { userId, ...row, totalQuestions, attempted, correct, timeSpent };
+  });
+  const participantDetailLoading = reportTab === "participant" && answerQueries.some((q) => q.isLoading);
 
   // Question Analysis — tally correct/wrong/skipped per question_id,
   // across every finalized attempt's own frozen answer snapshot.
@@ -84,9 +127,16 @@ export function ReportsPanel({
       if (!q.data) continue;
       for (const ans of q.data.answers) {
         const key = ans.question_id ?? ans.id;
-        const row = questionStats.get(key) ?? { text: ans.question_text ?? "—", correct: 0, wrong: 0, skipped: 0, total: 0 };
+        // Resolved to English by default — an admin report is read by
+        // staff, not the learner the {mlang xx} tag was authored for, and
+        // showing the full raw multi-language block (every language's
+        // text concatenated) makes the table unreadable. Same resolver
+        // as the learner attempt screen (lib/mlang.ts), just a fixed
+        // "en" instead of a switchable language.
+        const text = ans.question_text ? resolveMlang(ans.question_text, "en") ?? ans.question_text : "—";
+        const row = questionStats.get(key) ?? { text, correct: 0, wrong: 0, skipped: 0, total: 0 };
         row.total += 1;
-        const answered = ans.selected_option_id !== null || (ans.text_answer ?? "").trim() !== "";
+        const answered = ans.selected_option_id !== null || (ans.text_answer ?? "").trim() !== "" || ans.file_key !== null;
         if (!answered) row.skipped += 1;
         else if (ans.is_correct) row.correct += 1;
         else if (ans.is_correct === false) row.wrong += 1;
@@ -102,10 +152,21 @@ export function ReportsPanel({
     [str("assessments.col_name"), str("admin_assessments.summary_total_assigned"), str("admin_assessments.summary_not_started"), str("admin_assessments.summary_in_progress"), str("admin_assessments.summary_submitted"), str("admin_assessments.summary_passed"), str("admin_assessments.summary_failed"), str("admin_assessments.summary_abandoned"), str("admin_assessments.summary_avg_score"), str("admin_assessments.summary_pass_pct"), str("admin_assessments.summary_completion_pct")],
     [[assignmentId, totalAssigned, notStarted, inProgress, submitted, passed, failed, abandoned, avgScore, passPct, completionPct]],
   );
+  const showDuration = assessment?.duration_minutes != null;
+  const participantHeaders = [
+    str("admin_assessments.col_participant"), str("admin_assessments.col_total_questions"),
+    str("admin_assessments.col_attempted_questions"), str("admin_assessments.col_correct"),
+    str("admin_assessments.col_best_score"), str("admin_assessments.col_latest_status"),
+    str("admin_assessments.col_attempts_used"), str("admin_assessments.col_time_spent"),
+    ...(showDuration ? [str("admin_assessments.col_duration")] : []),
+  ];
+  const participantRowValues = (r: (typeof participantRows)[number]) => [
+    r.name, r.totalQuestions ?? "—", r.attempted ?? "—", r.correct ?? "—",
+    r.best !== null ? `${r.best}%` : "—", r.latestStatus, r.used, r.timeSpent ?? "—",
+    ...(showDuration ? [assessment?.duration_minutes != null ? `${assessment.duration_minutes} min` : "—"] : []),
+  ];
   const exportParticipant = () => exportRowsAsCsv(
-    "assessment-participants",
-    [str("admin_assessments.col_participant"), str("admin_assessments.col_best_score"), str("admin_assessments.col_latest_status"), str("admin_assessments.col_attempts_used")],
-    participantRows.map((r) => [r.name, r.best, r.latestStatus, r.used]),
+    "assessment-participants", participantHeaders, participantRows.map(participantRowValues),
   );
   const exportQuestions = () => exportRowsAsCsv(
     "assessment-question-analysis",
@@ -166,23 +227,20 @@ export function ReportsPanel({
 
       {!isLoading && !!attempts?.length && reportTab === "participant" && (
         <div className="flex flex-col gap-3">
+          {participantDetailLoading && <p className="text-xs text-ink-faint">{str("assessments.loading")}</p>}
           <div className="overflow-hidden rounded-[10px] border border-line">
             <table className="w-full text-left text-[12.5px]">
               <thead>
                 <tr className="bg-line-soft text-[11px] text-ink-faint">
-                  <th className="px-3 py-2 font-medium">{str("admin_assessments.col_participant")}</th>
-                  <th className="px-3 py-2 font-medium">{str("admin_assessments.col_best_score")}</th>
-                  <th className="px-3 py-2 font-medium">{str("admin_assessments.col_latest_status")}</th>
-                  <th className="px-3 py-2 font-medium">{str("admin_assessments.col_attempts_used")}</th>
+                  {participantHeaders.map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {participantRows.map((r) => (
                   <tr key={r.userId} className="border-t border-line-soft">
-                    <td className="px-3 py-2.5 text-ink">{r.name}</td>
-                    <td className="px-3 py-2.5 text-ink-faint">{r.best !== null ? `${r.best}%` : "—"}</td>
-                    <td className="px-3 py-2.5 text-ink-faint">{r.latestStatus}</td>
-                    <td className="px-3 py-2.5 text-ink-faint">{r.used}</td>
+                    {participantRowValues(r).map((v, i) => (
+                      <td key={i} className={`px-3 py-2.5 ${i === 0 ? "text-ink" : "text-ink-faint"}`}>{v}</td>
+                    ))}
                   </tr>
                 ))}
               </tbody>

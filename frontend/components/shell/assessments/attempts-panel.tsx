@@ -26,11 +26,45 @@ const STATUS_COLOR: Record<AttemptStatus, string> = {
   expired: "bg-line-soft text-ink-faint",
 };
 
-/** Manual grading modal for one attempt's FILE_UPLOAD (and any other
- * still-needs_manual_review) answers — the only answers submit_attempt
- * never auto-scores (see assessment_attempt_service.submit_attempt).
- * Finalizes to Passed/Failed once every flagged answer here is graded. */
-function GradeDialog({
+/** One answer's submitted file — "Open" (inline, new tab) and
+ * "Download" (Content-Disposition: attachment, see storage_service.
+ * presigned_get_url's own force_download docstring) side by side.
+ * Shown unconditionally whenever file_key is set — grading status
+ * never hides it, so admin can still open/download what was submitted
+ * after marks have already been given. */
+function AttemptFileLinks({
+  fileKey, fileUrl, fileDownloadUrl, str,
+}: {
+  fileKey: string; fileUrl: string | null; fileDownloadUrl: string | null;
+  str: (key: string) => string;
+}) {
+  if (!fileUrl && !fileDownloadUrl) return <p className="text-[11px] text-ink-faint">{fileKey}</p>;
+  return (
+    <div className="flex items-center gap-3">
+      {fileUrl && (
+        <a href={fileUrl} target="_blank" rel="noreferrer" className="text-[11px] text-primary underline">
+          {str("admin_assessments.view_submitted_file")}
+        </a>
+      )}
+      {fileDownloadUrl && (
+        <a href={fileDownloadUrl} className="text-[11px] text-primary underline">
+          {str("admin_assessments.download_submitted_file")}
+        </a>
+      )}
+    </div>
+  );
+}
+
+/** One attempt's full submission, for the admin's Attempts & Submissions
+ * screen — every answer (not just the still-pending ones), always
+ * reachable via each row's own View/Grade button regardless of the
+ * attempt's status. An answer still needing manual review
+ * (needs_manual_review — FILE_UPLOAD today, see AssessmentAttemptAnswer's
+ * own docstring) gets grading controls inline; every other answer
+ * (already graded, or auto-scored MCQ/true-false/short-answer) renders
+ * read-only — including its file's Open/Download links, which stay
+ * available here even once grading is done, not just while pending. */
+function AttemptDialog({
   attemptId, onClose, str,
 }: {
   attemptId: string; onClose: () => void; str: (key: string, vars?: Record<string, string | number>) => string;
@@ -39,7 +73,8 @@ function GradeDialog({
   const grade = useGradePendingAnswers();
   const [draft, setDraft] = useState<Record<string, { is_correct: boolean; awarded_points: number }>>({});
 
-  const pending = attempt?.answers.filter((a) => a.needs_manual_review) ?? [];
+  const answers = attempt?.answers ?? [];
+  const pending = answers.filter((a) => a.needs_manual_review);
 
   const setAnswer = (id: string, is_correct: boolean, points: number, awarded_points: number) =>
     setDraft((prev) => ({ ...prev, [id]: { is_correct, awarded_points: is_correct ? (prev[id]?.awarded_points ?? points) : 0 } }));
@@ -50,50 +85,57 @@ function GradeDialog({
       is_correct: draft[a.id]?.is_correct ?? false,
       awarded_points: draft[a.id]?.awarded_points ?? 0,
     }));
-    grade.mutate({ attemptId, grades }, { onSuccess: onClose });
+    grade.mutate({ attemptId, grades }, { onSuccess: () => setDraft({}) });
   };
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-w-xl">
-        <DialogHeader><DialogTitle>{str("admin_assessments.grade_pending_heading")}</DialogTitle></DialogHeader>
-        <div className="flex flex-col gap-3 p-6">
-          {pending.length === 0 && <p className="text-xs text-ink-faint">{str("admin_assessments.no_pending_answers")}</p>}
-          {pending.map((a) => (
+        <DialogHeader><DialogTitle>{str("admin_assessments.attempt_detail_heading")}</DialogTitle></DialogHeader>
+        <div className="flex max-h-[70vh] flex-col gap-3 overflow-auto p-6">
+          {answers.map((a) => (
             <div key={a.id} className="flex flex-col gap-2 rounded-lg border border-line p-3">
               <p className="text-xs font-medium text-ink">{a.question_text}</p>
-              {a.file_key && (
-                a.file_url ? (
-                  <a href={a.file_url} target="_blank" rel="noreferrer" className="text-[11px] text-primary underline">
-                    {str("admin_assessments.view_submitted_file")}
-                  </a>
-                ) : (
-                  <p className="text-[11px] text-ink-faint">{a.file_key}</p>
-                )
+              {a.selected_option_id && (
+                <p className="text-[11px] text-ink-soft">
+                  {a.options.find((o) => o.id === a.selected_option_id)?.text ?? a.selected_option_id}
+                </p>
               )}
               {a.text_answer && <p className="text-[11px] text-ink-soft">{a.text_answer}</p>}
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button" size="sm" variant={draft[a.id]?.is_correct ? "default" : "secondary"}
-                  onClick={() => setAnswer(a.id, true, a.points, a.points)}
-                >
-                  {str("admin_assessments.mark_correct")}
-                </Button>
-                <Button
-                  type="button" size="sm" variant={draft[a.id] && !draft[a.id].is_correct ? "destructive" : "secondary"}
-                  onClick={() => setAnswer(a.id, false, a.points, 0)}
-                >
-                  {str("admin_assessments.mark_incorrect")}
-                </Button>
-                <input
-                  type="number" min={0} max={a.points}
-                  value={draft[a.id]?.awarded_points ?? ""}
-                  onChange={(e) => setDraft((prev) => ({ ...prev, [a.id]: { is_correct: prev[a.id]?.is_correct ?? false, awarded_points: Number(e.target.value) || 0 } }))}
-                  placeholder={str("admin_assessments.awarded_points_label")}
-                  className="h-8 w-24 rounded-md border border-line bg-surface px-2 text-xs outline-none focus-visible:border-primary"
-                />
-                <span className="text-[11px] text-ink-faint">/ {a.points}</span>
-              </div>
+              {a.file_key && (
+                <AttemptFileLinks fileKey={a.file_key} fileUrl={a.file_url} fileDownloadUrl={a.file_download_url} str={str} />
+              )}
+
+              {a.needs_manual_review ? (
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button" size="sm" variant={draft[a.id]?.is_correct ? "default" : "secondary"}
+                    onClick={() => setAnswer(a.id, true, a.points, a.points)}
+                  >
+                    {str("admin_assessments.mark_correct")}
+                  </Button>
+                  <Button
+                    type="button" size="sm" variant={draft[a.id] && !draft[a.id].is_correct ? "destructive" : "secondary"}
+                    onClick={() => setAnswer(a.id, false, a.points, 0)}
+                  >
+                    {str("admin_assessments.mark_incorrect")}
+                  </Button>
+                  <input
+                    type="number" min={0} max={a.points}
+                    value={draft[a.id]?.awarded_points ?? ""}
+                    onChange={(e) => setDraft((prev) => ({ ...prev, [a.id]: { is_correct: prev[a.id]?.is_correct ?? false, awarded_points: Number(e.target.value) || 0 } }))}
+                    placeholder={str("admin_assessments.awarded_points_label")}
+                    className="h-8 w-24 rounded-md border border-line bg-surface px-2 text-xs outline-none focus-visible:border-primary"
+                  />
+                  <span className="text-[11px] text-ink-faint">/ {a.points}</span>
+                </div>
+              ) : (
+                a.awarded_points !== null && (
+                  <p className={`text-[11px] font-medium ${a.is_correct ? "text-success" : "text-danger"}`}>
+                    {str("admin_assessments.awarded_points_label")}: {a.awarded_points} / {a.points}
+                  </p>
+                )
+              )}
             </div>
           ))}
           {grade.isError && <p className="text-xs text-danger">{str("admin_assessments.grade_error")}</p>}
@@ -116,7 +158,7 @@ export function AttemptsPanel({
   const { data: assignments } = useAssignments(assessmentId);
   const [assignmentId, setAssignmentId] = useState<string>("");
   const { data: attempts, isLoading } = useAttemptsForAssignment(assignmentId || null);
-  const [gradingId, setGradingId] = useState<string | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -159,8 +201,10 @@ export function AttemptsPanel({
                   <td className="px-3 py-2.5 text-ink-faint">{new Date(a.started_at).toLocaleString()}</td>
                   <td className="px-3 py-2.5 text-ink-faint">{a.submitted_at ? new Date(a.submitted_at).toLocaleString() : "—"}</td>
                   <td className="px-3 py-2.5 text-right">
-                    {a.status === "pending_evaluation" && (
-                      <Button size="sm" variant="secondary" onClick={() => setGradingId(a.id)}>{str("admin_assessments.grade_button")}</Button>
+                    {a.status !== "in_progress" && (
+                      <Button size="sm" variant="secondary" onClick={() => setViewingId(a.id)}>
+                        {a.status === "pending_evaluation" ? str("admin_assessments.grade_button") : str("admin_assessments.view_attempt")}
+                      </Button>
                     )}
                   </td>
                 </tr>
@@ -170,7 +214,7 @@ export function AttemptsPanel({
         </div>
       )}
 
-      {gradingId && <GradeDialog attemptId={gradingId} onClose={() => setGradingId(null)} str={str} />}
+      {viewingId && <AttemptDialog attemptId={viewingId} onClose={() => setViewingId(null)} str={str} />}
     </div>
   );
 }

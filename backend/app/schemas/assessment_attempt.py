@@ -41,7 +41,11 @@ class AttemptAnswerOut(BaseModel):
     # every read the same way a Module's own file_url is (see
     # storage_service's docstring) — never stored, so a grader/learner
     # always gets a link that still works even if the backend is on R2.
+    # file_url opens it inline; file_download_url (force_download=True)
+    # is the same object with a "save this" disposition — both always
+    # present whenever file_key is, grading status doesn't hide either.
     file_url: str | None
+    file_download_url: str | None
     is_correct: bool | None
     awarded_points: int | None
     needs_manual_review: bool
@@ -120,3 +124,4 @@ class AttemptFileUploadOut(BaseModel):
     file_key: str
     file_name: str
     file_url: str | None
+    file_download_url: str | None

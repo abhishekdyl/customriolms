@@ -10,7 +10,6 @@ import { useCategories } from "@/lib/hooks/use-categories";
 import { useCertTemplates } from "@/lib/hooks/use-cert-templates";
 import { useSkills } from "@/lib/hooks/use-skills";
 import { useQuestionBanks, useQuestionBank } from "@/lib/hooks/use-question-banks";
-import { useImportQuestionsFromBank } from "@/lib/hooks/use-assessments";
 import { AssessmentQuestionEditor, blankQuestion } from "./assessment-question-editor";
 import type { AssessmentInput, AssessmentQuestionInput } from "@/lib/types";
 
@@ -22,21 +21,23 @@ function selectClass() {
  * its questions, and copies them in as new AssessmentQuestionInput rows
  * (default points=1, same "copy not live reference" convention as
  * question_bank_service.import_into_module / assessment_service.
- * import_questions_from_bank). Only usable once the assessment already
- * exists (needs a real assessment_id to POST to) — so this modal is
- * only reachable from the detail page's Builder tab, not the Create
- * page (see AssessmentForm's assessmentId prop). */
+ * import_questions_from_bank). Purely client-side: it builds the new
+ * question rows and hands them to the parent form's own `questions`
+ * state via onImport — same as clicking "Add Question" — rather than
+ * POSTing to the assessment-scoped /import-from-bank endpoint. That's
+ * what makes this usable on the Create page too (no assessment_id
+ * exists yet there), and it only actually lands once the admin hits
+ * the form's own Save button, same as every other edit here. */
 function ImportFromBankDialog({
-  open, onOpenChange, assessmentId, onImported, str,
+  open, onOpenChange, onImport, str,
 }: {
-  open: boolean; onOpenChange: (v: boolean) => void; assessmentId: string;
-  onImported: () => void; str: (key: string) => string;
+  open: boolean; onOpenChange: (v: boolean) => void;
+  onImport: (questions: AssessmentQuestionInput[]) => void; str: (key: string) => string;
 }) {
   const { data: banks } = useQuestionBanks();
   const [bankId, setBankId] = useState<string>("");
   const { data: bank } = useQuestionBank(bankId || null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const importMutation = useImportQuestionsFromBank();
 
   const toggle = (id: string) => setSelected((prev) => {
     const next = new Set(prev);
@@ -45,11 +46,18 @@ function ImportFromBankDialog({
   });
 
   const submit = () => {
-    if (selected.size === 0) return;
-    importMutation.mutate(
-      { assessmentId, bankQuestionIds: [...selected] },
-      { onSuccess: () => { onImported(); setSelected(new Set()); onOpenChange(false); } },
-    );
+    if (selected.size === 0 || !bank) return;
+    const imported: AssessmentQuestionInput[] = bank.questions
+      .filter((q) => selected.has(q.id))
+      .map((q) => ({
+        type: q.type, text: q.text, image_key: q.image_key,
+        options: q.options.map((o) => ({ id: o.id, text: o.text, image_key: o.image_key ?? null })),
+        correct_option_id: q.correct_option_id, accepted_answers: q.accepted_answers,
+        points: 1, negative_marks: null,
+      }));
+    onImport(imported);
+    setSelected(new Set());
+    onOpenChange(false);
   };
 
   return (
@@ -72,8 +80,7 @@ function ImportFromBankDialog({
               {bank.questions.length === 0 && <p className="px-2 py-1 text-xs text-ink-faint">—</p>}
             </div>
           )}
-          {importMutation.isError && <p className="text-xs text-danger">{str("admin_assessments.import_bank_none_selected")}</p>}
-          <Button type="button" onClick={submit} disabled={selected.size === 0 || importMutation.isPending}>
+          <Button type="button" onClick={submit} disabled={selected.size === 0}>
             <Upload className="h-3.5 w-3.5" /> {str("admin_assessments.import_bank_button")}
           </Button>
         </div>
@@ -108,9 +115,13 @@ export function assessmentToInput(a: {
 }
 
 /** The shared builder — identity + settings + question list — used both
- * by the Create Assessment page (assessmentId=null) and the detail
- * page's own Builder tab (assessmentId set, so Import-from-bank is
- * available and the save button calls onSave with a PUT, not a POST).
+ * for a brand-new assessment (assessmentId=null, opened from the New
+ * Assessment modal on the list page) and the detail page's own Builder
+ * tab (assessmentId set; the save button calls onSave with a PUT, not
+ * a POST). assessmentId isn't otherwise read here anymore — Import
+ * from Question Bank works purely off local `questions` state (see
+ * ImportFromBankDialog's own docstring) so it's available in both
+ * modes, including before the assessment is ever saved.
  * AssessmentCreate/AssessmentUpdate share this exact shape server-side
  * (full-replace, no PATCH) — see schemas/assessment.py — so one form
  * component covers both. */
@@ -262,11 +273,9 @@ export function AssessmentForm({
             {str("admin_assessments.questions_heading")} — {str("admin_assessments.total_marks_label")}: {totalMarks}
           </h3>
           <div className="flex gap-2">
-            {assessmentId && (
-              <Button type="button" variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
-                <Upload className="h-3.5 w-3.5" /> {str("admin_assessments.import_from_bank")}
-              </Button>
-            )}
+            <Button type="button" variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
+              <Upload className="h-3.5 w-3.5" /> {str("admin_assessments.import_from_bank")}
+            </Button>
             <Button type="button" variant="secondary" size="sm" onClick={() => setQuestions((prev) => [...prev, blankQuestion()])}>
               <Plus className="h-3.5 w-3.5" /> {str("admin_assessments.add_question")}
             </Button>
@@ -286,12 +295,10 @@ export function AssessmentForm({
         {saving ? savingLabel : saveLabel}
       </Button>
 
-      {assessmentId && (
-        <ImportFromBankDialog
-          open={importOpen} onOpenChange={setImportOpen} assessmentId={assessmentId} str={str}
-          onImported={() => { /* parent re-fetches via useAssessment invalidation; this form's local question list stays as-is until a fresh mount */ }}
-        />
-      )}
+      <ImportFromBankDialog
+        open={importOpen} onOpenChange={setImportOpen} str={str}
+        onImport={(imported) => setQuestions((prev) => [...prev, ...imported])}
+      />
     </form>
   );
 }

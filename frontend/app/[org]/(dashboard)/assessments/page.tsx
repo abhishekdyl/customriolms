@@ -1,13 +1,18 @@
 "use client";
-import { use } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ClipboardList, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SectionTabs, LEARNING_MANAGEMENT_TABS } from "@/components/shell/settings/org-settings-tabs";
-import { useAssessments, usePublishAssessment, useArchiveAssessment, useDeleteAssessment } from "@/lib/hooks/use-assessments";
+import { AssessmentForm } from "@/components/shell/assessments/assessment-form";
+import {
+  useAssessments, usePublishAssessment, useArchiveAssessment, useDeleteAssessment, useCreateAssessment,
+} from "@/lib/hooks/use-assessments";
+import { ApiError } from "@/lib/api-client";
 import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
 import { UI_STRING_DEFAULTS } from "@/lib/ui-strings";
-import type { AssessmentStatus } from "@/lib/types";
+import type { AssessmentInput, AssessmentStatus } from "@/lib/types";
 
 function useStr() {
   const { data: resolvedStrings } = useResolvedUIStrings();
@@ -25,12 +30,23 @@ const STATUS_KEY: Record<AssessmentStatus, string> = {
   draft: "assessments.status_draft", published: "assessments.status_published", archived: "assessments.status_archived",
 };
 
+const BLANK_ASSESSMENT: AssessmentInput = {
+  name: "", description: null, instructions: null, category_id: null, skill_ids: [], cert_template_id: null,
+  passing_marks: 0, duration_minutes: null, max_attempts: 1, negative_marking: false, negative_marks_per_wrong: 0,
+  shuffle_questions: false, result_visibility: "immediate", allow_answer_review: true, multi_attempt_rule: "highest",
+  questions: [],
+};
+
 /** All Assessments — Phase 4 admin UI's list page for the Independent
  * Assessment Management System (replaces the earlier placeholder — see
  * backend Phases 1-3, already built and pushed, for the full data
- * model this reads/writes). Create/edit live on their own routes
- * (assessments/add, assessments/[id]) — same split as the Courses list
- * vs. courses/add vs. courses/[id]. */
+ * model this reads/writes). "New Assessment" opens the builder as a
+ * modal right here (no separate /assessments/add route/nav tab — the
+ * whole create flow lives inside this one page, per the org admin's
+ * own request) — only a published row's own Assignments/Attempts/
+ * Reports still live on their drill-down detail page
+ * (assessments/[id].tsx), same as a Course's own row click, not a
+ * second top-level tab. */
 export default function AssessmentsPage({ params }: { params: Promise<{ org: string }> }) {
   const { org: orgSlug } = use(params);
   const router = useRouter();
@@ -38,8 +54,11 @@ export default function AssessmentsPage({ params }: { params: Promise<{ org: str
   const publish = usePublishAssessment();
   const archive = useArchiveAssessment();
   const del = useDeleteAssessment();
+  const create = useCreateAssessment();
   const str = useStr();
   const pageTitle = useUIString("nav.assessments");
+  const addTitle = useUIString("nav.assessments_add");
+  const [createOpen, setCreateOpen] = useState(false);
 
   return (
     <div className="p-8">
@@ -48,10 +67,30 @@ export default function AssessmentsPage({ params }: { params: Promise<{ org: str
 
       <div className="mb-4 flex items-start justify-between gap-3">
         <p className="max-w-[640px] text-[11.5px] text-ink-faint">{str("assessments.page_description")}</p>
-        <Button size="sm" onClick={() => router.push(`/${orgSlug}/assessments/add`)} className="shrink-0">
+        <Button size="sm" onClick={() => setCreateOpen(true)} className="shrink-0">
           <Plus className="h-3.5 w-3.5" /> {str("assessments.new_button")}
         </Button>
       </div>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader><DialogTitle>{addTitle}</DialogTitle></DialogHeader>
+          <div className="max-h-[75vh] overflow-auto p-6 pt-0">
+            <AssessmentForm
+              initial={BLANK_ASSESSMENT}
+              assessmentId={null}
+              saving={create.isPending}
+              saveLabel={str("admin_assessments.create_button")}
+              savingLabel={str("admin_assessments.creating")}
+              error={create.isError ? (create.error instanceof ApiError ? create.error.message : str("admin_assessments.create_error")) : null}
+              str={str}
+              onSave={(body) => create.mutate(body, {
+                onSuccess: (a) => { setCreateOpen(false); router.push(`/${orgSlug}/assessments/${a.id}`); },
+              })}
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {isLoading && <p className="text-sm text-ink-faint">{str("assessments.loading")}</p>}
       {isError && <p className="text-sm text-danger">{str("assessments.load_error")}</p>}
