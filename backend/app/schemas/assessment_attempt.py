@@ -67,11 +67,17 @@ class AttemptOut(BaseModel):
 
 class AttemptSummaryOut(BaseModel):
     """List-view row for 'My Assessments'/'Attempts & Submissions' — no
-    per-question answers."""
+    per-question answers. user_id/user_name are only meaningful on the
+    admin-side 'by-assignment' listing (Phase 5's Participant/Attempt
+    reports need to show WHO, not just attempt #N) — the learner's own
+    'mine' listing sets user_name to their own name too, for the same
+    shape, but the frontend never needs to show it back to them."""
     id: uuid.UUID
     assessment_id: uuid.UUID
     assessment_name: str
     assignment_id: uuid.UUID
+    user_id: uuid.UUID
+    user_name: str
     attempt_number: int
     status: AttemptStatus
     started_at: datetime

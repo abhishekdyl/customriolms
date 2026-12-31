@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Award, BookOpen, CalendarDays, Home, LogOut, Receipt, User as UserIcon } from "lucide-react";
+import { Award, BookOpen, CalendarDays, ClipboardList, Home, LogOut, Receipt, User as UserIcon } from "lucide-react";
 import { useCurrentUser, useLogout } from "@/lib/hooks/use-auth";
 import { useMyOrg } from "@/lib/hooks/use-orgs";
 import { useResolvedUIStrings } from "@/lib/hooks/use-ui-strings";
@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 const NAV_ITEMS = [
   { href: "/learn", label: "Home", icon: Home },
   { href: "/learn/courses", label: "My Courses", icon: BookOpen },
+  { href: "/learn/assessments", label: "My Assessments", icon: ClipboardList },
   { href: "/learn/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/learn/progress", label: "Progress", icon: Award },
   { href: "/learn/payments", label: "Payments", icon: Receipt },
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
 const LEARNER_NAV_LABEL_KEYS: Record<string, string> = {
   "Home": "learner_nav.home",
   "My Courses": "learner_nav.my_courses",
+  "My Assessments": "learner_nav.my_assessments",
   "Calendar": "learner_nav.calendar",
   "Progress": "learner_nav.progress",
   "Payments": "learner_nav.payments",

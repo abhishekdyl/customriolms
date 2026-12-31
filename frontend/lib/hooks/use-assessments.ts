@@ -1,9 +1,9 @@
 "use client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import type {
   Assessment, AssessmentAssignment, AssessmentAssignmentInput, AssessmentInput, AssessmentSummary,
-  Attempt, AttemptSummary, GradeAnswerInput,
+  Attempt, AttemptAnswerAutosaveInput, AttemptSummary, EligibilityOut, GradeAnswerInput, MyAssignment,
 } from "@/lib/types";
 
 // ---------- Assessment (Phase 1) ----------
@@ -154,5 +154,60 @@ export function useGradePendingAnswers() {
       qc.invalidateQueries({ queryKey: ["assessment-attempts", data.id] });
       qc.invalidateQueries({ queryKey: ["assessment-attempts", "by-assignment", data.assignment_id] });
     },
+  });
+}
+
+// ---------- Phase 5: learner-facing (My Assessments + course-embedded
+// tab + the attempt-taking flow itself) ----------
+
+export function useMyAssignments() {
+  return useQuery({ queryKey: ["assessment-assignments", "mine"], queryFn: () => api.get<MyAssignment[]>("/api/v1/assessment-assignments/mine") });
+}
+
+export function useEligibility(assignmentId: string | null) {
+  return useQuery({
+    queryKey: ["assessment-assignments", assignmentId, "eligibility"],
+    queryFn: () => api.get<EligibilityOut>(`/api/v1/assessment-assignments/${assignmentId}/eligibility`),
+    enabled: !!assignmentId,
+  });
+}
+
+export function useStartOrResumeAttempt() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (assignmentId: string) => api.post<Attempt>(`/api/v1/assessment-assignments/${assignmentId}/attempts/start`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["assessment-assignments", "mine"] }),
+  });
+}
+
+export function useAutosaveAttempt() {
+  return useMutation({
+    mutationFn: ({ attemptId, answers }: { attemptId: string; answers: AttemptAnswerAutosaveInput[] }) =>
+      api.patch<Attempt>(`/api/v1/assessment-attempts/${attemptId}/autosave`, { answers }),
+  });
+}
+
+export function useSubmitAttempt() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (attemptId: string) => api.post<Attempt>(`/api/v1/assessment-attempts/${attemptId}/submit`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["assessment-assignments", "mine"] }),
+  });
+}
+
+/** Question Analysis (Reports & Analytics tab) needs every finalized
+ * attempt's own per-question answers, which AttemptSummaryOut doesn't
+ * carry (by design — it's the list-view row). Rather than adding a
+ * dedicated report endpoint, this fans out GET /assessment-attempts/{id}
+ * per attempt (admin already has assessments.view, same capability the
+ * by-assignment list itself requires) — fine at the scale one
+ * assignment's attempts list is ever expected to reach; a real
+ * aggregate endpoint is the move if that stops being true. */
+export function useAttemptAnswersBatch(attemptIds: string[]) {
+  return useQueries({
+    queries: attemptIds.map((id) => ({
+      queryKey: ["assessment-attempts", id],
+      queryFn: () => api.get<Attempt>(`/api/v1/assessment-attempts/${id}`),
+    })),
   });
 }

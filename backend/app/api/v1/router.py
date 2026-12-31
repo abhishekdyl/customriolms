@@ -56,9 +56,20 @@ api_router.include_router(audit_log_router)
 api_router.include_router(reports_router)
 api_router.include_router(admin_reports_router)
 api_router.include_router(assessments_router)
+# assignment_attempts_router MUST be included before
+# assessment_assignments_router — both mount at the same
+# /api/v1/assessment-assignments prefix, and assignment_attempts_router
+# now also declares a literal "/mine" (Phase 5's list_my_assignments) that
+# would otherwise be shadowed by assessment_assignments_router's bare
+# GET "/{assignment_id}" (Starlette tries routes in registration order
+# across the whole app, not per-router, for two routes sharing a prefix;
+# "mine" failing UUID validation there would 422 before ever reaching
+# "/mine"'s own handler). See assessment_attempts.py's own route-ordering
+# comment for the equivalent, already-handled case within one router.
+api_router.include_router(assignment_attempts_router)
 api_router.include_router(assessment_assignments_router)
 api_router.include_router(assessment_attempts_router)
-api_router.include_router(assignment_attempts_router)
+
 api_router.include_router(custom_roles_router)
 api_router.include_router(billing_router)
 api_router.include_router(point_rules_router)

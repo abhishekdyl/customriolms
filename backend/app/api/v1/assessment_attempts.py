@@ -1,11 +1,14 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, require_capability
 from app.core.database import get_db
 from app.models.user import User
+from app.models.assessment_assignment import AssignmentTargetType
+from app.schemas.assessment_assignment import MyAssignmentOut
 from app.schemas.assessment_attempt import (
     AttemptAutosaveIn, AttemptOut, AttemptSummaryOut, EligibilityOut, GradeAnswerIn,
 )
@@ -51,6 +54,33 @@ def _require_owner(attempt, current_user: User) -> None:
         raise HTTPException(status_code=403, detail="Not allowed to act on this attempt")
 
 
+@assignment_attempts_router.get("/mine", response_model=list[MyAssignmentOut])
+async def list_my_assignments(db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Phase 5's 'My Assessments' + course-embedded Assessments tab —
+    the one list a learner needs before they can even name an
+    assignment id (every other learner-facing route below takes one as
+    a path param). No capability gate — any authenticated user sees
+    their own eligible assignments, same as /assessment-attempts/mine."""
+    assignments = await assessment_assignment_service.list_eligible_assignments_for_user(db, current_user.org_id, current_user.id)
+    out: list[MyAssignmentOut] = []
+    for assignment in assignments:
+        assessment = await assessment_service.get_assessment_or_404(db, assignment.assessment_id, current_user.org_id)
+        latest = await assessment_attempt_service.get_latest_attempt_for_assignment(db, current_user.id, assignment.id)
+        attempts_used = await assessment_attempt_service.attempts_used_count(db, current_user.id, assignment.id)
+        out.append(MyAssignmentOut(
+            assignment_id=assignment.id, assessment_id=assessment.id, assessment_name=assessment.name,
+            total_marks=assessment_service.total_marks(assessment), passing_marks=assessment.passing_marks,
+            duration_minutes=assessment.duration_minutes,
+            availability_state=assessment_assignment_service.availability_state(assignment),
+            start_at=assignment.start_at, due_at=assignment.due_at, end_at=assignment.end_at,
+            max_attempts=assignment.max_attempts_override or assessment.max_attempts, attempts_used=attempts_used,
+            my_latest_attempt_id=latest.id if latest else None,
+            my_latest_attempt_status=latest.status.value if latest else None,
+            course_ids=[t.target_id for t in assignment.targets if t.target_type == AssignmentTargetType.COURSE and t.target_id],
+        ))
+    return out
+
+
 @assignment_attempts_router.get("/{assignment_id}/eligibility", response_model=EligibilityOut)
 async def get_eligibility(assignment_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     assignment = await assessment_assignment_service.get_assignment_or_404(db, assignment_id, current_user.org_id)
@@ -72,6 +102,7 @@ async def list_my_attempts(db: AsyncSession = Depends(get_db), current_user: Use
     return [
         AttemptSummaryOut(
             id=a.id, assessment_id=a.assessment_id, assessment_name=a.assessment.name, assignment_id=a.assignment_id,
+            user_id=current_user.id, user_name=current_user.full_name,
             attempt_number=a.attempt_number, status=a.status, started_at=a.started_at,
             submitted_at=a.submitted_at, score_percent=a.score_percent, passed=a.passed,
         )
@@ -85,12 +116,23 @@ async def list_my_attempts(db: AsyncSession = Depends(get_db), current_user: Use
 )
 async def list_attempts_for_assignment(assignment_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Admin 'Attempts & Submissions' screen, scoped to one assignment —
-    independent reporting per the doc's own point 8."""
+    independent reporting per the doc's own point 8. Also backs Phase
+    5's Participant/Attempt reports, which is why each row now carries
+    who took it (user_id/user_name) — Phase 4's own first pass at this
+    screen didn't need that yet (attempt #N was enough for a quick
+    glance), but a report literally named "Participant Report" can't
+    omit the participant."""
     await assessment_assignment_service.get_assignment_or_404(db, assignment_id, current_user.org_id)  # 404s if not this org's
     attempts = await assessment_attempt_service.list_attempts_for_assignment(db, current_user.org_id, assignment_id)
+    user_ids = {a.user_id for a in attempts}
+    users_by_id: dict[uuid.UUID, User] = {}
+    if user_ids:
+        result = await db.execute(select(User).where(User.id.in_(user_ids)))
+        users_by_id = {u.id: u for u in result.scalars().all()}
     return [
         AttemptSummaryOut(
             id=a.id, assessment_id=a.assessment_id, assessment_name=a.assessment.name, assignment_id=a.assignment_id,
+            user_id=a.user_id, user_name=users_by_id[a.user_id].full_name if a.user_id in users_by_id else "—",
             attempt_number=a.attempt_number, status=a.status, started_at=a.started_at,
             submitted_at=a.submitted_at, score_percent=a.score_percent, passed=a.passed,
         )

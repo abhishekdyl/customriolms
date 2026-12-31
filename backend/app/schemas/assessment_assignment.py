@@ -74,3 +74,30 @@ class AssessmentAssignmentOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class MyAssignmentOut(BaseModel):
+    """Phase 5's own 'My Assessments'/course-embedded listing row — one
+    per assignment this learner is eligible for, with just enough of
+    the assessment and their own latest-attempt state to drive the
+    Available/In Progress/Completed/Expired tabs client-side (no
+    separate stored category — same "derive it, don't store a 5th
+    status value" reasoning used throughout this feature). course_ids
+    carries every COURSE-type target's id so the course-embedded
+    Assessments tab can filter this same list down to one course
+    without a second, course-scoped endpoint."""
+    assignment_id: uuid.UUID
+    assessment_id: uuid.UUID
+    assessment_name: str
+    total_marks: int
+    passing_marks: int
+    duration_minutes: int | None
+    availability_state: str
+    start_at: datetime | None
+    due_at: datetime | None
+    end_at: datetime | None
+    max_attempts: int
+    attempts_used: int
+    my_latest_attempt_id: uuid.UUID | None
+    my_latest_attempt_status: str | None
+    course_ids: list[uuid.UUID]

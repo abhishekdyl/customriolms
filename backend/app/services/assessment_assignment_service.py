@@ -159,3 +159,27 @@ async def resolve_eligible_user_ids(db: AsyncSession, org_id: uuid.UUID, assignm
             eligible.add(target.target_id)
 
     return eligible
+
+
+async def list_eligible_assignments_for_user(db: AsyncSession, org_id: uuid.UUID, user_id: uuid.UUID) -> list[AssessmentAssignment]:
+    """Backs Phase 5's 'My Assessments'/course-embedded listing — the
+    one thing Phase 2/3 never needed: a learner doesn't know an
+    assignment's id up front (admin-side screens always start from one
+    specific assessment/assignment they're already looking at), so
+    there was no "which assignments am I even eligible for" query
+    before this. Scans every PUBLISHED assignment in the org and keeps
+    the ones resolve_eligible_user_ids actually includes this user in —
+    fine at this feature's expected scale (same org-wide scan shape as
+    the admin assignment-list screen's own per-row eligible_user_count
+    computation); a dedicated eligibility index isn't worth building
+    until a real org shows this is slow."""
+    result = await db.execute(
+        select(AssessmentAssignment).where(AssessmentAssignment.org_id == org_id, AssessmentAssignment.status == AssignmentStatus.PUBLISHED)
+    )
+    assignments = result.scalars().all()
+    eligible_assignments = []
+    for assignment in assignments:
+        eligible_ids = await resolve_eligible_user_ids(db, org_id, assignment)
+        if user_id in eligible_ids:
+            eligible_assignments.append(assignment)
+    return eligible_assignments

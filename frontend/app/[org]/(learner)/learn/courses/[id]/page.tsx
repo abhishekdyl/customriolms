@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
-  ArrowLeft, BookOpen, CheckCircle2, ChevronRight, Circle, Clock, HelpCircle, Languages, Loader2, Lock, Megaphone, PlayCircle,
+  ArrowLeft, BookOpen, CheckCircle2, ChevronRight, Circle, Clock, ClipboardList, HelpCircle, Languages, Loader2, Lock, Megaphone, PlayCircle,
   Sparkles, Star, XCircle,
 } from "lucide-react";
 import { CourseReviewsPanel } from "@/components/learner/course-rating";
 import { CourseAnnouncementsPanel } from "@/components/learner/course-announcements";
+import { CourseAssessmentsPanel } from "@/components/learner/course-assessments-panel";
 import { Video, VideoPlayer, VideoSkin } from "@videojs/react/video";
 import {
   useCheckpointScormProgress, useCheckpointWatchProgress, useCompleteModule, useLogResourceDownload, useMyCourse,
@@ -154,6 +155,11 @@ const TABS = [
   { id: "content", label: "Modules", icon: BookOpen },
   { id: "announcements", label: "Announcements", icon: Megaphone },
   { id: "quiz", label: "Quiz", icon: HelpCircle },
+  // Independent Assessment Management System's own course-embedded
+  // tab (doc's rule 6) — unrelated to the Quiz tab above, which is the
+  // older Module-type-Quiz feature (quiz_attempt.py). Reuses
+  // AssessmentCard/My Assessments' own list, filtered to this course.
+  { id: "assessments", label: "Assessments", icon: ClipboardList },
   { id: "reviews", label: "Reviews", icon: Star },
   { id: "summary", label: "AI summary", icon: Sparkles },
 ] as const;
@@ -1088,6 +1094,8 @@ export default function CourseViewPage() {
           )}
 
           {tab === "announcements" && <CourseAnnouncementsPanel courseId={course.id} />}
+
+          {tab === "assessments" && <CourseAssessmentsPanel courseId={course.id} />}
 
           {tab === "reviews" && <CourseReviewsPanel courseId={course.id} />}
         </div>

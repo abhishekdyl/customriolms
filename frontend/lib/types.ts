@@ -1894,12 +1894,49 @@ export interface AttemptSummary {
   assessment_id: string;
   assessment_name: string;
   assignment_id: string;
+  user_id: string;
+  user_name: string;
   attempt_number: number;
   status: AttemptStatus;
   started_at: string;
   submitted_at: string | null;
   score_percent: number | null;
   passed: boolean | null;
+}
+
+/** Phase 5 — "My Assessments"/course-embedded listing row. Mirrors
+ * backend/app/schemas/assessment_assignment.py's MyAssignmentOut. */
+export interface MyAssignment {
+  assignment_id: string;
+  assessment_id: string;
+  assessment_name: string;
+  total_marks: number;
+  passing_marks: number;
+  duration_minutes: number | null;
+  availability_state: string;
+  start_at: string | null;
+  due_at: string | null;
+  end_at: string | null;
+  max_attempts: number;
+  attempts_used: number;
+  my_latest_attempt_id: string | null;
+  my_latest_attempt_status: AttemptStatus | null;
+  course_ids: string[];
+}
+
+export interface AttemptAnswerAutosaveInput {
+  question_id: string;
+  selected_option_id: string | null;
+  text_answer: string | null;
+  file_key: string | null;
+}
+
+export interface EligibilityOut {
+  eligible: boolean;
+  reason: string | null;
+  attempts_used: number;
+  max_attempts: number;
+  attempts_remaining: number;
 }
 
 export interface GradeAnswerInput {

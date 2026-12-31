@@ -1,10 +1,11 @@
 "use client";
 import { use, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, BookOpen, ClipboardCheck, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, BookOpen, ClipboardCheck, Users } from "lucide-react";
 import { AssessmentForm, assessmentToInput } from "@/components/shell/assessments/assessment-form";
 import { AssignmentsPanel } from "@/components/shell/assessments/assignment-panel";
 import { AttemptsPanel } from "@/components/shell/assessments/attempts-panel";
+import { ReportsPanel } from "@/components/shell/assessments/reports-panel";
 import { useAssessment, useUpdateAssessment } from "@/lib/hooks/use-assessments";
 import { ApiError } from "@/lib/api-client";
 import { useResolvedUIStrings, useUIString } from "@/lib/hooks/use-ui-strings";
@@ -24,6 +25,7 @@ const TABS = [
   { id: "builder", icon: BookOpen },
   { id: "assignments", icon: Users },
   { id: "attempts", icon: ClipboardCheck },
+  { id: "reports", icon: BarChart3 },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -45,7 +47,8 @@ export default function AssessmentDetailPage({ params }: { params: Promise<{ org
   const [tab, setTab] = useState<TabId>("builder");
 
   const tabLabel = (t: TabId) => str({
-    builder: "admin_assessments.tab_builder", assignments: "admin_assessments.tab_assignments", attempts: "admin_assessments.tab_attempts",
+    builder: "admin_assessments.tab_builder", assignments: "admin_assessments.tab_assignments",
+    attempts: "admin_assessments.tab_attempts", reports: "admin_assessments.tab_reports",
   }[t]);
 
   if (isLoading) return <div className="p-8"><p className="text-sm text-ink-faint">{str("assessments.loading")}</p></div>;
@@ -96,6 +99,7 @@ export default function AssessmentDetailPage({ params }: { params: Promise<{ org
 
       {tab === "assignments" && <AssignmentsPanel assessmentId={assessment.id} assessmentStatus={assessment.status} str={str} />}
       {tab === "attempts" && <AttemptsPanel assessmentId={assessment.id} str={str} />}
+      {tab === "reports" && <ReportsPanel assessmentId={assessment.id} str={str} />}
     </div>
   );
 }

@@ -40,7 +40,7 @@ def _short_answer_correct(picked: str | None, accepted: list[str]) -> bool:
     return bool(picked) and any(picked == (a or "").strip().lower() for a in accepted)
 
 
-async def _attempts_used_count(db: AsyncSession, user_id: uuid.UUID, assignment_id: uuid.UUID) -> int:
+async def attempts_used_count(db: AsyncSession, user_id: uuid.UUID, assignment_id: uuid.UUID) -> int:
     result = await db.execute(
         select(func.count(AssessmentAttempt.id)).where(
             AssessmentAttempt.user_id == user_id,
@@ -58,7 +58,7 @@ async def check_eligibility(
     Attempt Limit Check' sequence, answered in one call before the
     learner ever reaches the Instructions screen."""
     max_attempts = assignment.max_attempts_override or assessment.max_attempts
-    attempts_used = await _attempts_used_count(db, user.id, assignment.id)
+    attempts_used = await attempts_used_count(db, user.id, assignment.id)
     remaining = max(0, max_attempts - attempts_used)
 
     def _result(eligible: bool, reason: str | None) -> EligibilityOut:
@@ -144,7 +144,7 @@ async def start_or_resume_attempt(
     if not eligibility.eligible:
         raise HTTPException(status_code=400, detail=eligibility.reason)
 
-    attempt_number = await _attempts_used_count(db, user.id, assignment.id) + 1
+    attempt_number = await attempts_used_count(db, user.id, assignment.id) + 1
     questions = list(assessment.questions)
     if assessment.shuffle_questions:
         questions = questions[:]
@@ -344,3 +344,20 @@ async def list_attempts_for_user(db: AsyncSession, org_id: uuid.UUID, user_id: u
         .order_by(AssessmentAttempt.started_at.desc())
     )
     return list(result.scalars().all())
+
+
+async def get_latest_attempt_for_assignment(db: AsyncSession, user_id: uuid.UUID, assignment_id: uuid.UUID) -> AssessmentAttempt | None:
+    """One row per (user, assignment) for the 'My Assessments'/
+    course-embedded listing — Phase 5's own need, not Phase 3's: that
+    screen has to show "you're In Progress / Passed / Failed" per
+    assignment without the learner picking an attempt number first.
+    Picks the most recent by started_at (not status-recompute-aware —
+    the caller already gets an assignment-level availability_state
+    separately; this is just "what happened last time")."""
+    result = await db.execute(
+        select(AssessmentAttempt)
+        .where(AssessmentAttempt.user_id == user_id, AssessmentAttempt.assignment_id == assignment_id)
+        .order_by(AssessmentAttempt.started_at.desc())
+        .limit(1)
+    )
+    return result.scalar_one_or_none()
